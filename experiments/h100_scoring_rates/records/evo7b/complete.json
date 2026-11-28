@@ -1,0 +1,37 @@
+{
+  "job": "/jk/rates595-evo7b-h100-20261128-153543/0:0",
+  "configuration": "evo7b",
+  "rows": 9490,
+  "artifacts": [
+    {
+      "file": "benchmark.json",
+      "sha256": "a1218604e21dc74c168b49bee4d8f345809dd6104b3895c724eb4da2746472ce",
+      "bytes": 1196
+    },
+    {
+      "file": "environment.txt",
+      "sha256": "6eda8cf88f1c0db1ffff06b93ca723b57fabb8e87219040695e680621e2a10a3",
+      "bytes": 22027
+    },
+    {
+      "file": "scores.parquet",
+      "sha256": "a326700aac5010dc006865e3045e251dd70e2ebcdbfdb0cb9beced17a7a27242",
+      "bytes": 313249569
+    },
+    {
+      "file": "strand-+.json",
+      "sha256": "57f087ec55dfb221ed3089a4cb3e011df34e95e1e5522555cea3bddac97e74c2",
+      "bytes": 28602
+    },
+    {
+      "file": "strand--.json",
+      "sha256": "78155c9091e75cba83216d98530306c24a13298e52ee689662b7ced8c271a429",
+      "bytes": 28611
+    },
+    {
+      "file": "score.log",
+      "sha256": "f3269738b509270a44e5c0e7b3edc74b164ded01bc3ab0c38af98d78f7fda2dc",
+      "bytes": 199701
+    }
+  ]
+}

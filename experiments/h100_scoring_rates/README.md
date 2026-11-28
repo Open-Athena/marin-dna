@@ -14,8 +14,6 @@ Each segment saved wall-clock endpoints outside the timed region. We aligned the
 
 The median paired-strand durations were 43.03 seconds for BF16 and 53.71 seconds for FP8. The resulting rates were 793,924 and 636,094 complete variants per H100-hour, respectively. BF16's first three durations were 34.45, 33.83 and 33.81 seconds, and its last three were 51.61, 60.14 and 61.84 seconds. The six FP8 durations were 52.57, 68.98, 54.85, 50.43, 47.89 and 61.10 seconds. Median sampled GPU utilization was zero in eight of twelve timed FP8 strand intervals and one of twelve BF16 intervals. None of the covered cgroup sampling intervals showed CPU throttling. The cause of the idle periods remains undetermined.
 
-**Run status:** The four same-GPU segments and the four original completed configurations have verified outputs. The final Evo 2 7B output is pending.
-
 ## Timing definitions
 
 | Configuration | Context | Batch size in variants | Scoring interval |

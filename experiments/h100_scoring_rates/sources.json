@@ -187,6 +187,59 @@
         "sha256": "1e7de2cd053b8f5110cf35d8ada700ce876bb962719be1af75a7c2b7010addc1"
       }
     },
+    "evo7b": {
+      "job_id": "/jk/rates595-evo7b-h100-20261128-153543",
+      "iris": "https://iris.oa.dev/#/job/%2Fjk%2Frates595-evo7b-h100-20261128-153543",
+      "container": "nvcr.io/nvidia/pytorch@sha256:36c950490fed05b87814bd831929ec7dbdd8282d9c21a2f6691836fbeb6054e2",
+      "gpus_per_task": 1,
+      "input": {
+        "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/evo595-h100-heldout-20261128-123306/inputs.tar",
+        "bytes": 1129144320,
+        "sha256": "044f8ab2bc5b0685aa473de8f06b7d85a9c5e4a1c860ea2d559acbe17c6a9995"
+      },
+      "runner": {
+        "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/runner.tar.gz",
+        "bytes": 8331,
+        "sha256": "4932662b465a12dff71b358b9a51cd308b9bff87df03e608537750932798cf0f"
+      },
+      "timing_inputs": {
+        "benchmark.json": {
+          "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/benchmark.json",
+          "bytes": 1196,
+          "sha256": "a1218604e21dc74c168b49bee4d8f345809dd6104b3895c724eb4da2746472ce"
+        },
+        "strand-+.json": {
+          "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/strand-+.json",
+          "bytes": 28602,
+          "sha256": "57f087ec55dfb221ed3089a4cb3e011df34e95e1e5522555cea3bddac97e74c2"
+        },
+        "strand--.json": {
+          "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/strand--.json",
+          "bytes": 28611,
+          "sha256": "78155c9091e75cba83216d98530306c24a13298e52ee689662b7ced8c271a429"
+        }
+      },
+      "scores": {
+        "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/scores.parquet",
+        "bytes": 313249569,
+        "sha256": "a326700aac5010dc006865e3045e251dd70e2ebcdbfdb0cb9beced17a7a27242"
+      },
+      "receipt": {
+        "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/complete.json",
+        "bytes": 1022,
+        "sha256": "e5fc74ad120101675e3b0e0f3d51e437763536065d054c1f2cace866ee9ce390"
+      },
+      "environment": {
+        "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/environment.txt",
+        "bytes": 22027,
+        "sha256": "6eda8cf88f1c0db1ffff06b93ca723b57fabb8e87219040695e680621e2a10a3"
+      },
+      "run_metadata": {
+        "uri": "s3://marin-us-east-02a/marin/experiments/issue-595/rates595-evo7b-h100-20261128-153543/run.json",
+        "bytes": 1707,
+        "sha256": "7cbd3c8f1a29b18a9a1c4003e3cb7d4242f5f00420a6b76fe02aaacc96cf7c1e"
+      }
+    },
     "bf16": {
       "job_id": "/jk/rates595-bf16-h100-r2-20261128-162808",
       "iris": "https://iris.oa.dev/#/job/%2Fjk%2Frates595-bf16-h100-r2-20261128-162808",
