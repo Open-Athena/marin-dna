@@ -41,6 +41,7 @@ def test_h100_smoke_retains_the_balanced_training_recipe(tmp_path):
     assert gpu.optimizer == source.optimizer and gpu.model == source.model
     assert gpu.trainer.train_batch_size == 8192 and gpu.trainer.per_device_parallelism == 32
     assert isinstance(gpu.trainer.tracker, JsonLoggerConfig)
+    assert not gpu.trainer.distributed.initialize_jax_distributed
     assert gpu.trainer.num_train_steps == 20 and gpu.hf_export_labels == (9, 19)
     restore = smoke_config(tmp_path / "data", tmp_path / "output", restore=True)
     assert restore.trainer.load_checkpoint

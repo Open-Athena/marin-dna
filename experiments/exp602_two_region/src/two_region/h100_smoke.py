@@ -20,6 +20,7 @@ def smoke_config(data: Path, output: Path, restore: bool = False) -> train_lm.Tr
     }
     ckpt = output / "native"
     trainer = replace(base.trainer, id="dna-exp602-balanced-h100-smoke", per_device_parallelism=32,
+                      distributed=replace(base.trainer.distributed, initialize_jax_distributed=False),
                       tracker=JsonLoggerConfig(), load_checkpoint=restore,
                       load_checkpoint_path=str(ckpt / "step-19") if restore else None,
                       checkpointer=replace(base.trainer.checkpointer, base_path=str(output / "restore-check" if restore else ckpt),
