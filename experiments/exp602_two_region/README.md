@@ -18,7 +18,7 @@ The bundled tokenizer comes from marin-dna/tokenizer-char-bos at a73e9d9ee636f72
 git clone https://github.com/marin-community/marin.git runtime
 cd runtime
 git switch --detach eb6b279bd827b2b239a7a853c2c3764cb98b8cd1
-git apply "$EXP/hf-export.patch"
+git apply "$EXP/hf-export.patch" "$EXP/repeated-first-row.patch"
 cp -r "$EXP/src/two_region" experiments/
 uv sync --locked --all-packages --extra cpu
 .venv/bin/python -m pytest -q "$EXP/tests"
@@ -77,7 +77,7 @@ Choose a fresh job name per submission. Only submit after obtaining approval.
 scratch=$(mktemp -d)
 mkdir "$scratch/runtime"
 git archive HEAD | tar -x -C "$scratch/runtime"
-git -C "$scratch/runtime" apply "$EXP/hf-export.patch" "$EXP/h100/wait-for-checkpoint.patch"
+git -C "$scratch/runtime" apply "$EXP/hf-export.patch" "$EXP/repeated-first-row.patch" "$EXP/h100/wait-for-checkpoint.patch"
 cp -r "$EXP/src/two_region" "$scratch/runtime/experiments/"
 cp "$(command -v uv)" "$scratch/uv"
 .venv/bin/python -m experiments.two_region.prepare_smoke "$scratch/data"
