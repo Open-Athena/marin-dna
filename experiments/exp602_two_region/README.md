@@ -77,10 +77,12 @@ Choose a fresh job name per submission. Only submit after obtaining approval.
 scratch=$(mktemp -d)
 mkdir "$scratch/runtime"
 git archive HEAD | tar -x -C "$scratch/runtime"
-git -C "$scratch/runtime" apply "$EXP/hf-export.patch"
+git -C "$scratch/runtime" apply "$EXP/hf-export.patch" "$EXP/h100/wait-for-checkpoint.patch"
 cp -r "$EXP/src/two_region" "$scratch/runtime/experiments/"
 cp "$(command -v uv)" "$scratch/uv"
 .venv/bin/python -m experiments.two_region.prepare_smoke "$scratch/data"
 tar -czf "$scratch/input.tar.gz" -C "$scratch" runtime data uv
 uv run --no-project --isolated --with boto3==1.44.1 python "$EXP/h100/submit.py" "$scratch/input.tar.gz" --launcher "$CURRENT_MARIN" --job-name "$JOB_NAME"
 ```
+
+When recovering from an archived update-10 checkpoint, pass `--resume-job PREVIOUS_JOB_NAME` to the H100 submitter. The receipt pins the checkpoint key and SHA-256. The replacement runs updates 11 through 20 and writes the final checkpoint to its own output prefix.
