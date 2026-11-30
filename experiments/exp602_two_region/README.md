@@ -78,6 +78,8 @@ scratch=$(mktemp -d)
 mkdir "$scratch/runtime"
 git archive HEAD | tar -x -C "$scratch/runtime"
 git -C "$scratch/runtime" apply "$EXP/hf-export.patch" "$EXP/repeated-first-row.patch" "$EXP/h100/wait-for-checkpoint.patch"
+git -C "$scratch/runtime" apply "$EXP/h100/replicate-checkpoint.patch"
+git -C "$scratch/runtime" apply "$EXP/h100/limit-prefetch.patch"
 cp -r "$EXP/src/two_region" "$scratch/runtime/experiments/"
 cp "$(command -v uv)" "$scratch/uv"
 .venv/bin/python -m experiments.two_region.prepare_smoke "$scratch/data"
@@ -93,11 +95,12 @@ Each arm uses one Iris worker with four local 80 GB H100s, batch priority, 44 CP
 
 The worker verifies the SHA-256 of every compressed input shard against the Git LFS hash at the pinned Hugging Face revision in `h100/shards.json`. It reads the regional mirrors, with a fallback to the pinned release. It stores the original case-preserving sequences in shard and row order on local NVMe. The input reader obtains token IDs and target weights from the pinned DNA preprocessor and checks the complete region counts. Levanter applies the same shuffling, mixture sampling and loss as the experiment definition.
 
-Prepare a bundle using the pinned runtime and tokenizer above. The production bundle needs the runtime and uv. Full input shards are fetched on the worker. Apply all four patches to a fresh checkout in the order shown.
+Prepare a bundle using the pinned runtime and tokenizer above. The production bundle needs the runtime and uv. Full input shards are fetched on the worker. Apply the patches to a fresh checkout in the order shown.
 
 ```bash
 git -C "$scratch/runtime" apply "$EXP/hf-export.patch" "$EXP/repeated-first-row.patch" "$EXP/h100/wait-for-checkpoint.patch"
 git -C "$scratch/runtime" apply "$EXP/h100/replicate-checkpoint.patch"
+git -C "$scratch/runtime" apply "$EXP/h100/limit-prefetch.patch"
 cp -r "$EXP/src/two_region" "$scratch/runtime/experiments/"
 tar -czf "$scratch/full.tar.gz" -C "$scratch" runtime uv
 for arm in upstream_only cds_only balanced proportional; do

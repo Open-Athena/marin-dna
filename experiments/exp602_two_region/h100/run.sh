@@ -15,20 +15,13 @@ out=$PWD/outputs
 mkdir -p "$out"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
 trap '../uv run --no-project --isolated --with boto3==1.44.1 --python 3.12 python "$workspace/publish.py" "$out"/train.log || true' EXIT
-labels=(9 19)
+export EXP602_UV="$PWD/../uv" EXP602_CHECKPOINT_IO="$workspace/checkpoint_io.py"
 restart=()
 if [[ -n ${RESUME_KEY:-} ]]; then
     ../uv run --no-project --isolated --with boto3==1.44.1 --python 3.12 python "$workspace/publish.py" --fetch-resume "$out"
-    labels=(19)
     restart=(--resume)
 fi
 "$train_python" -m experiments.two_region.h100_smoke --data ../data --output "$out" "${restart[@]}" 2>&1 | tee "$out/train.log"
-for label in "${labels[@]}"; do
-    test -f "$out/native/step-$label/metadata.json"
-    test -f "$out/hf/step-$label/config.json"
-    tar -cf "$out/checkpoint-$label.tar" -C "$out" "native/step-$label" "hf/step-$label"
-    ../uv run --no-project --isolated --with boto3==1.44.1 --python 3.12 python "$workspace/publish.py" "$out/checkpoint-$label.tar"
-done
 "$train_python" -m experiments.two_region.h100_smoke --data ../data --output "$out" --restore 2>&1 | tee "$out/restore.log"
 grep -F 'Training already complete at step 20' "$out/restore.log"
 "$train_python" - <<'PY' 2>&1 | tee -a "$out/restore.log"

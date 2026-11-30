@@ -3,8 +3,7 @@ import argparse
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 import logging
-import os
-import subprocess
+from functools import partial
 import string
 
 import jax
@@ -14,6 +13,7 @@ from levanter.data.text import LmDataConfig
 from levanter.main import train_lm
 from levanter.tracker.json_logger import JsonLoggerConfig
 
+from .archive import publish
 from .experiment import ARMS, DATA, TOKENIZER, reference, training
 
 
@@ -90,9 +90,4 @@ if __name__ == "__main__":
     if len(devices) != 4 or any("H100" not in dev.device_kind for dev in devices):
         raise RuntimeError(f"Expected four local H100s, found {devices}")
     print(f"Training {args.arm} on {devices}", flush=True)
-    def archive(step):
-        subprocess.run([os.environ["EXP602_UV"], "run", "--no-project", "--isolated", "--with", "boto3==1.44.1",
-                        "--python", "3.12", "python", os.environ["EXP602_CHECKPOINT_IO"], args.output,
-                        "--step", str(step)], check=True)
-
-    train_lm.main(full_config(args.arm, args.data.resolve(), args.output), checkpoint_callback=archive)
+    train_lm.main(full_config(args.arm, args.data.resolve(), args.output), checkpoint_callback=partial(publish, args.output))
