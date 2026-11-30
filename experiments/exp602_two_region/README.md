@@ -82,5 +82,5 @@ cp -r "$EXP/src/two_region" "$scratch/runtime/experiments/"
 cp "$(command -v uv)" "$scratch/uv"
 .venv/bin/python -m experiments.two_region.prepare_smoke "$scratch/data"
 tar -czf "$scratch/input.tar.gz" -C "$scratch" runtime data uv
-.venv/bin/python "$EXP/h100/submit.py" "$scratch/input.tar.gz" --launcher "$CURRENT_MARIN" --job-name "$JOB_NAME"
+uv run --no-project --isolated --with boto3==1.44.1 python "$EXP/h100/submit.py" "$scratch/input.tar.gz" --launcher "$CURRENT_MARIN" --job-name "$JOB_NAME"
 ```
