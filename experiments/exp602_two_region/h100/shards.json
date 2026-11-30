@@ -1,0 +1,656 @@
+{
+  "upstream": {
+    "repo": "marin-dna/genomes-v5-genome_set-animals-intervals-v1_255_128",
+    "revision": "5acb6fef8a444609896724c9c28f0ec1eea503ef",
+    "mirror": "s3://marin-us-east-02a/marin/raw/dna/functional-regions/genomes-v5-promoter_08913e95",
+    "shards": [
+      {
+        "path": "data/train/shard_0000.jsonl.zst",
+        "sha256": "a34339b969cceaa3d6d6d53ba6cfceaa1de41158f80e2e8186ebe5412dacbfc6",
+        "size": 113392446
+      },
+      {
+        "path": "data/train/shard_0001.jsonl.zst",
+        "sha256": "9f0ba845118827e7e5d0c788e5bc4996365bd4d285a110ac4d210110103142ec",
+        "size": 113391946
+      },
+      {
+        "path": "data/train/shard_0002.jsonl.zst",
+        "sha256": "977f883fc7e3f2da8f003c1f07ab40e4e1db8caf36b4ce0fd9ac998b5cdd7109",
+        "size": 113389771
+      },
+      {
+        "path": "data/train/shard_0003.jsonl.zst",
+        "sha256": "8a116d73ede1b47ab9356ced90f14512eb913693baf612a44dd209a925394282",
+        "size": 113388437
+      },
+      {
+        "path": "data/train/shard_0004.jsonl.zst",
+        "sha256": "d18e1750d1b5bc8584b6397864228b8f6c94437af9a8b0c95d6adce08b5ce691",
+        "size": 113396788
+      },
+      {
+        "path": "data/train/shard_0005.jsonl.zst",
+        "sha256": "596527fb1d3b7ac92a9092699f74a9adcc14b5355fde7fad0d58819ec439e800",
+        "size": 113380722
+      },
+      {
+        "path": "data/train/shard_0006.jsonl.zst",
+        "sha256": "5163adbd2eb4600adb8b6d03ee00b5f4496fc05cb1be789c1a49eb97ae74382f",
+        "size": 113381140
+      },
+      {
+        "path": "data/train/shard_0007.jsonl.zst",
+        "sha256": "35ac8c85537cf655ed7661f597364d7f695cdef8c94d451977542db4c8523e2f",
+        "size": 113386658
+      },
+      {
+        "path": "data/train/shard_0008.jsonl.zst",
+        "sha256": "92d4b0356944e6802ebeb9f3667cb564beabd6c8581ca6ec8dd21597df69c7ca",
+        "size": 113388316
+      },
+      {
+        "path": "data/train/shard_0009.jsonl.zst",
+        "sha256": "d709358b38129f28d53f1038ad17d670645041328613463546a573505bda0e3f",
+        "size": 113385218
+      },
+      {
+        "path": "data/train/shard_0010.jsonl.zst",
+        "sha256": "7c4608a1d76f5b6fd7cf503d5dbf9201e0aece2810ba82f1b2a2120a33b16720",
+        "size": 113387803
+      },
+      {
+        "path": "data/train/shard_0011.jsonl.zst",
+        "sha256": "bd85a000c8d0a1b2924061349f442c5a74245a520e933d7b7537971aa8bc1ec2",
+        "size": 113385314
+      },
+      {
+        "path": "data/train/shard_0012.jsonl.zst",
+        "sha256": "81cc0b0d6f7caa9d5920df7a308a31ece5d141366dfd5f3a3807f58db6eea3b6",
+        "size": 113382222
+      },
+      {
+        "path": "data/train/shard_0013.jsonl.zst",
+        "sha256": "d9a4d05dd705642c8044fb8e2d46f22e3032c003bc8ab7c1900ed9b6bfb2e4ad",
+        "size": 113397511
+      },
+      {
+        "path": "data/train/shard_0014.jsonl.zst",
+        "sha256": "de1a41219df33b0b8552c8149c9c12edd75cf15a9f54d1aba9ce7949c82109c4",
+        "size": 113383890
+      },
+      {
+        "path": "data/train/shard_0015.jsonl.zst",
+        "sha256": "2fd49aec052bcd0f3aca4e2586cccabe0c3dc49902a99c65aaf195ea58438248",
+        "size": 113383983
+      },
+      {
+        "path": "data/train/shard_0016.jsonl.zst",
+        "sha256": "ae82bf2d8988c2aaf147effdabdc9c355dfe32c3b09aef920a1c59be22250a5c",
+        "size": 113392331
+      },
+      {
+        "path": "data/train/shard_0017.jsonl.zst",
+        "sha256": "f3a41e531eb0229d87a8cfa4f7c13c84eae6d1fc429e0c559230016cef604270",
+        "size": 113382676
+      },
+      {
+        "path": "data/train/shard_0018.jsonl.zst",
+        "sha256": "fdb666979f88723230c830d901d32a3e92aa0685c167109233e832ac350105f2",
+        "size": 113388188
+      },
+      {
+        "path": "data/train/shard_0019.jsonl.zst",
+        "sha256": "b95646be2d0915aff808747d6e851dbc40d1425b5f82fa304ade25c2415697e3",
+        "size": 113383318
+      },
+      {
+        "path": "data/train/shard_0020.jsonl.zst",
+        "sha256": "61c062d45e2bd86e2aa01b1b9e14915bbbef2b09787cebbeae3889e392eb3bfc",
+        "size": 113385535
+      },
+      {
+        "path": "data/train/shard_0021.jsonl.zst",
+        "sha256": "f6242f430fdc7f97b6bc38201b0689f8d94773a56baad4d2137d1d0839729784",
+        "size": 113390885
+      },
+      {
+        "path": "data/train/shard_0022.jsonl.zst",
+        "sha256": "0b6a7e58076984ba62546cb60e2c9715f544c15471b89740c1bd84bce8355bc8",
+        "size": 113391776
+      },
+      {
+        "path": "data/train/shard_0023.jsonl.zst",
+        "sha256": "6d1b49217b68513e23a8905d04ff30654f776b22b55fcd4b2bab011c37f833e5",
+        "size": 113391168
+      },
+      {
+        "path": "data/train/shard_0024.jsonl.zst",
+        "sha256": "941cadb8a6f0a619c8e665d6f14ed4ed05b8d147601f99293473678167b266da",
+        "size": 113382357
+      },
+      {
+        "path": "data/train/shard_0025.jsonl.zst",
+        "sha256": "750af346a8236b36447f9bf770a2a76ab9b7d850912e132644760cd7f4ab51ad",
+        "size": 113390283
+      },
+      {
+        "path": "data/train/shard_0026.jsonl.zst",
+        "sha256": "4655f4aa9e287676e4014352a3f15f1ea3400910148cbf6ca3718c0f885c2a27",
+        "size": 113388090
+      },
+      {
+        "path": "data/train/shard_0027.jsonl.zst",
+        "sha256": "b3f31969ddc46175233acd77279b87714eb8f4bc31432502500d7b329c991086",
+        "size": 113378339
+      },
+      {
+        "path": "data/train/shard_0028.jsonl.zst",
+        "sha256": "ccb6a5b3327338b9c93bdd28c7c0fbea46920f7e1e6b742955992cd3c9bad615",
+        "size": 113386328
+      },
+      {
+        "path": "data/train/shard_0029.jsonl.zst",
+        "sha256": "4303bc2b234ad167f8645b267e300df17008f13387a3e26351311e8e46bcc774",
+        "size": 113394282
+      },
+      {
+        "path": "data/train/shard_0030.jsonl.zst",
+        "sha256": "dea4168bebe20b151a6d03269fd40ce8ea9cabd5efa9f8bb16a548cb6d8d96fa",
+        "size": 113393677
+      },
+      {
+        "path": "data/train/shard_0031.jsonl.zst",
+        "sha256": "cb91bedd858c205f1c3452a4045da41c034cb3b91e10e3675585d3a683ff819f",
+        "size": 113379592
+      },
+      {
+        "path": "data/train/shard_0032.jsonl.zst",
+        "sha256": "2f97745faa0887e2135955f28462d0fe0048028e211c937c0fa19ec4e1a61b09",
+        "size": 113374940
+      },
+      {
+        "path": "data/train/shard_0033.jsonl.zst",
+        "sha256": "c94d4a403daa9e2fa20ffb789652b8cdaad42505ba2aba2cb6a36fab57744084",
+        "size": 113374790
+      },
+      {
+        "path": "data/train/shard_0034.jsonl.zst",
+        "sha256": "b0974cce3c1aa14c6e413c8ac596fe27b159189614c7ababd22af5168fb6017f",
+        "size": 113380994
+      },
+      {
+        "path": "data/train/shard_0035.jsonl.zst",
+        "sha256": "0ff28b9ad4c5dad43cdd2f21155f30be327e1487193b713c4df7a20d6001555a",
+        "size": 113391806
+      },
+      {
+        "path": "data/train/shard_0036.jsonl.zst",
+        "sha256": "bc3aac02b0c2bc23008108f73a85cc0f75c1d0cbbf3069c2b84ce67d1942d247",
+        "size": 113383709
+      },
+      {
+        "path": "data/train/shard_0037.jsonl.zst",
+        "sha256": "8c03bef0c3570d91942ce2391df2dd22cd30ea64a9987b1761791877b3174e89",
+        "size": 113386335
+      },
+      {
+        "path": "data/train/shard_0038.jsonl.zst",
+        "sha256": "6248c783dbdee5bcf8239ba0db92c4f2541347f3f0977e5ac1ba27d38daf89aa",
+        "size": 113388215
+      },
+      {
+        "path": "data/train/shard_0039.jsonl.zst",
+        "sha256": "aaa67631028d79219584664df40a2756b90b37a823725743a079dd4b86616926",
+        "size": 113398833
+      },
+      {
+        "path": "data/train/shard_0040.jsonl.zst",
+        "sha256": "52f1a0d08484cd1147ff947de5896e7dfb991181c13864fc3b6ef42bf9c36316",
+        "size": 113384675
+      },
+      {
+        "path": "data/train/shard_0041.jsonl.zst",
+        "sha256": "a80bca870df58869d130c787fa663ae442e5a0293e472019adafd97594d70eff",
+        "size": 113395207
+      },
+      {
+        "path": "data/train/shard_0042.jsonl.zst",
+        "sha256": "07bb43cb0ad120c72765a2210d4e63f46324ff3aa5ef9df84e4046511d5d8d86",
+        "size": 113387417
+      },
+      {
+        "path": "data/train/shard_0043.jsonl.zst",
+        "sha256": "0e2f822cfdc1aee9bfa85b453ceb925aa46bbd0d7bea7a256323b3dd9b14e1ea",
+        "size": 113384773
+      },
+      {
+        "path": "data/train/shard_0044.jsonl.zst",
+        "sha256": "7fa64c06edfb99cfd18f27c723359fa104234c6eaa33a367ac1a9978927181cc",
+        "size": 113388425
+      },
+      {
+        "path": "data/train/shard_0045.jsonl.zst",
+        "sha256": "47b7cc23b5164dd6019471d89a354c2fa7ff4afea596201c05907549ac8d05bc",
+        "size": 113389532
+      },
+      {
+        "path": "data/train/shard_0046.jsonl.zst",
+        "sha256": "14efbb16081c03fbbeae974a35bc5faf56a3a5b272e84cec21e03ecb5c4d9e74",
+        "size": 113394016
+      },
+      {
+        "path": "data/train/shard_0047.jsonl.zst",
+        "sha256": "b68dd13b95b4517bc6321646e5ba771568b0da99bf4802a0a845cfc4e1e4dc24",
+        "size": 113380962
+      },
+      {
+        "path": "data/train/shard_0048.jsonl.zst",
+        "sha256": "4e8939253e60af9da8dfe4eb763f774ad48c896e6be4d929762d8eb90d33cb58",
+        "size": 113384071
+      },
+      {
+        "path": "data/train/shard_0049.jsonl.zst",
+        "sha256": "3f6a9343f0d0adaed3c86efd224d38902a9fc24bf0fcd53cbb7438104ea3f093",
+        "size": 113385964
+      },
+      {
+        "path": "data/train/shard_0050.jsonl.zst",
+        "sha256": "0bbc8aa3dd5d73759f2e9af7f18b9192411241678676724aeaddcd0df4696254",
+        "size": 113386988
+      },
+      {
+        "path": "data/train/shard_0051.jsonl.zst",
+        "sha256": "bcf7c50852e44839b4419102cae791d8200e7d9f031393aff873aa5d419201de",
+        "size": 113384753
+      },
+      {
+        "path": "data/train/shard_0052.jsonl.zst",
+        "sha256": "f86bc554ae3731a58ee9fc21a1103a42269003aaee05d27344c4a465b5fe226d",
+        "size": 113385184
+      },
+      {
+        "path": "data/train/shard_0053.jsonl.zst",
+        "sha256": "2e0f382b0c3cb3414dcb11614cc644d888ebde658d27be4f79f979bcc6b0c13e",
+        "size": 113387555
+      },
+      {
+        "path": "data/train/shard_0054.jsonl.zst",
+        "sha256": "464e04b01a6da9a0cde0ea2fb378c7fe3bf6d36584d92d57b41455cc4ec2651a",
+        "size": 113389586
+      },
+      {
+        "path": "data/train/shard_0055.jsonl.zst",
+        "sha256": "d8ad3f0ef43c5d2829f79714d1d010e2e57a10ae8b4e263a49357b7c79d31894",
+        "size": 113394014
+      },
+      {
+        "path": "data/train/shard_0056.jsonl.zst",
+        "sha256": "2b74c5424acd03f616fce2b953e990681623d3186bdc6f71523490ee6bf6c4c0",
+        "size": 113385667
+      },
+      {
+        "path": "data/train/shard_0057.jsonl.zst",
+        "sha256": "f0ea494b40158599f59e81cc64e0737565bc3231d66d4f7d5930bcbdcf1e5887",
+        "size": 113392447
+      },
+      {
+        "path": "data/train/shard_0058.jsonl.zst",
+        "sha256": "e8fbca648e9e8d1a538de0b8b2270e67d08928dee85d31fd9d773bef479502fe",
+        "size": 113382234
+      },
+      {
+        "path": "data/train/shard_0059.jsonl.zst",
+        "sha256": "4377bc0e902ecd29ccab589e396635d83c9c4a4845b6d2360e4dcebb34642097",
+        "size": 113384399
+      },
+      {
+        "path": "data/train/shard_0060.jsonl.zst",
+        "sha256": "e055ec1bcf394e25efcfc300cbc7b423b4c16e1027719afb155a48fffc80fc8d",
+        "size": 113384761
+      },
+      {
+        "path": "data/train/shard_0061.jsonl.zst",
+        "sha256": "6d889c78f3e4535a853df847b23857486ab7cdf60dfb3c066032732903e7573d",
+        "size": 113388385
+      },
+      {
+        "path": "data/train/shard_0062.jsonl.zst",
+        "sha256": "a9d90101608d73233362cace7479451595412023a00f798f3a148b3aa32f2bf0",
+        "size": 113394816
+      },
+      {
+        "path": "data/train/shard_0063.jsonl.zst",
+        "sha256": "821ea4c77544998e312d8df05725fc343b15d1dff212bf0f8e84acd9d742576f",
+        "size": 113380347
+      }
+    ]
+  },
+  "cds": {
+    "repo": "marin-dna/genomes-v5-genome_set-animals-intervals-v5_255_128",
+    "revision": "be993cd299dae650d6426d07d743404fdafba156",
+    "mirror": "s3://marin-us-east-02a/marin/raw/dna/functional-regions/genomes-v5-cds_09b8ee08",
+    "shards": [
+      {
+        "path": "data/train/shard_0000.jsonl.zst",
+        "sha256": "b885e8db9ea8b846c484b4e522c7c753374974e0a1539bdb6957f9b0864943fb",
+        "size": 396624892
+      },
+      {
+        "path": "data/train/shard_0001.jsonl.zst",
+        "sha256": "037fddc9fa8bb23355d32a1107278c34bfb9cb9cc13df34fb356409cade17658",
+        "size": 396635506
+      },
+      {
+        "path": "data/train/shard_0002.jsonl.zst",
+        "sha256": "dd15025b42866b25d503310a8c967e9a77d8b05339f5f43e0b05deee0ebd1f30",
+        "size": 396644535
+      },
+      {
+        "path": "data/train/shard_0003.jsonl.zst",
+        "sha256": "96601831240c1b07046dcf7660e20279f076543d259a50c5134453a0f6a89591",
+        "size": 396631248
+      },
+      {
+        "path": "data/train/shard_0004.jsonl.zst",
+        "sha256": "ad12c7694b8247d0f3fb88e858058b4747076b2ce4fd5a5d043002558afc135d",
+        "size": 396619158
+      },
+      {
+        "path": "data/train/shard_0005.jsonl.zst",
+        "sha256": "8798465a6b3810579728fc2bdb7544d7bd4a7fb43e1efec35ccf285a9627aaa5",
+        "size": 396637515
+      },
+      {
+        "path": "data/train/shard_0006.jsonl.zst",
+        "sha256": "30ed4dc2d72081c61abff3387e681f49f27dd6ed74baf7b8a88de736be1b5738",
+        "size": 396628829
+      },
+      {
+        "path": "data/train/shard_0007.jsonl.zst",
+        "sha256": "d314d07c5f8e6de0389a839608b81441de40285ca415a7bd520203603f0ef6a8",
+        "size": 396661916
+      },
+      {
+        "path": "data/train/shard_0008.jsonl.zst",
+        "sha256": "3f864abdc5a24d022557f5dcff88d95c03228c0e7d580e23dbe76bb9383288f8",
+        "size": 396650606
+      },
+      {
+        "path": "data/train/shard_0009.jsonl.zst",
+        "sha256": "e0bfb6f2fae8b9debf74a47a31f9dfd063878c3808adf4826d9e84a0e2ee955f",
+        "size": 396648151
+      },
+      {
+        "path": "data/train/shard_0010.jsonl.zst",
+        "sha256": "659aedaee478b5f19f3905f7f5fb0e117239a461444c188a46371da95d9c48d0",
+        "size": 396645576
+      },
+      {
+        "path": "data/train/shard_0011.jsonl.zst",
+        "sha256": "5a45c3fb312b428f83c9357778cc1c76e2b2de62862946cc5a8fe41b17e6553a",
+        "size": 396644048
+      },
+      {
+        "path": "data/train/shard_0012.jsonl.zst",
+        "sha256": "175b6e2f32515e79650e308d88ca7050e98b0b6381ca1b2f05501563a0481ae4",
+        "size": 396637288
+      },
+      {
+        "path": "data/train/shard_0013.jsonl.zst",
+        "sha256": "bc765eaaeb1eb3c1c9d04cbeb6ed26c863e0b333dfb81962fb46736be91ab9c5",
+        "size": 396644940
+      },
+      {
+        "path": "data/train/shard_0014.jsonl.zst",
+        "sha256": "72ed8e6a1654a668542013f1f17e6ee044d89f8010f3bed59ad6db22872e34f3",
+        "size": 396658625
+      },
+      {
+        "path": "data/train/shard_0015.jsonl.zst",
+        "sha256": "624886bdfcd94b7f8e056557fbafd8f9868e34484bdd689c05405c012a814dac",
+        "size": 396649077
+      },
+      {
+        "path": "data/train/shard_0016.jsonl.zst",
+        "sha256": "ad35bee3edca38eabc193d27fb796017a71887f1a5be8d99a5f571a8dece2121",
+        "size": 396649853
+      },
+      {
+        "path": "data/train/shard_0017.jsonl.zst",
+        "sha256": "c5562bbc1ff8976b964b197ce67797d02a7d73acbd750939bbe3b481f29950c9",
+        "size": 396640159
+      },
+      {
+        "path": "data/train/shard_0018.jsonl.zst",
+        "sha256": "7772510ca0c2469190bbd845d05b26c3293935ad12a0a37c06e06bd7d76f4693",
+        "size": 396645523
+      },
+      {
+        "path": "data/train/shard_0019.jsonl.zst",
+        "sha256": "92f2515375d7fedeed597d074b06679d6b22fda32d0ba984dcd1f4cfc8a310ab",
+        "size": 396636384
+      },
+      {
+        "path": "data/train/shard_0020.jsonl.zst",
+        "sha256": "5205cb6726684bc92ce00a8867ba68945b08c92ae3708572125f8e4d8efad129",
+        "size": 396638780
+      },
+      {
+        "path": "data/train/shard_0021.jsonl.zst",
+        "sha256": "8cde39f1a9170920adf20ff12c649a3b5f33a91cd21d8c7258c842f1548e73a5",
+        "size": 396635664
+      },
+      {
+        "path": "data/train/shard_0022.jsonl.zst",
+        "sha256": "5b2a3f09d0dfa97b4a960bd8ed058b3dc1cc1381c389fb883a6b6eba1a7aacce",
+        "size": 396633257
+      },
+      {
+        "path": "data/train/shard_0023.jsonl.zst",
+        "sha256": "9ff792ad3a7217db4b10c83dd3e383a0319fbcfb98ce2c4fc18af93d27580230",
+        "size": 396646026
+      },
+      {
+        "path": "data/train/shard_0024.jsonl.zst",
+        "sha256": "45f54efec89dad208ff1f18c43c7b11d49fabc9315416eb9b12dce26258c6a0c",
+        "size": 396634801
+      },
+      {
+        "path": "data/train/shard_0025.jsonl.zst",
+        "sha256": "567ff6fd3d67649aea85a5a7180b709ece63a0f563a73b51c3983dc48e877adf",
+        "size": 396636598
+      },
+      {
+        "path": "data/train/shard_0026.jsonl.zst",
+        "sha256": "e6acb1921ea7e629662df8e804fee732afb84e8ca8c5598eeae2ed1783c2d919",
+        "size": 396647410
+      },
+      {
+        "path": "data/train/shard_0027.jsonl.zst",
+        "sha256": "81b622be5c372642a63946c0c4f5fce852e3850ac99da9d2d6ad558cf7a11f46",
+        "size": 396645509
+      },
+      {
+        "path": "data/train/shard_0028.jsonl.zst",
+        "sha256": "68828de4129f0cf067a68949df7d40eb50d0a3c1978b869bfa7eeb4252a809e5",
+        "size": 396666056
+      },
+      {
+        "path": "data/train/shard_0029.jsonl.zst",
+        "sha256": "c4da5e5c41ecbb707affc7e059313992731dbce16382b373f9c1a794216fbfdc",
+        "size": 396647387
+      },
+      {
+        "path": "data/train/shard_0030.jsonl.zst",
+        "sha256": "0b0e28ca2a75ae27ee1a9372baf214d4f1c4eb63a42ef659cc1302408e0e6f86",
+        "size": 396645073
+      },
+      {
+        "path": "data/train/shard_0031.jsonl.zst",
+        "sha256": "e9211cecf2ab95d2c611e53f864c27a8236ac624fe57363704f1269182224a80",
+        "size": 396639309
+      },
+      {
+        "path": "data/train/shard_0032.jsonl.zst",
+        "sha256": "5d30426acbabc8fb6379d0f65fe7cc88dbcf398990342fc223ac587449751250",
+        "size": 396644908
+      },
+      {
+        "path": "data/train/shard_0033.jsonl.zst",
+        "sha256": "10744ae56fc9fd1dac7176feb7ebb8c1f33863fb919fe8899d715c7bb0851d11",
+        "size": 396638851
+      },
+      {
+        "path": "data/train/shard_0034.jsonl.zst",
+        "sha256": "cbd6b3aab070d4df6cfe039dd39c151ce2ce02c95856ea65561d1c2644285c08",
+        "size": 396644588
+      },
+      {
+        "path": "data/train/shard_0035.jsonl.zst",
+        "sha256": "6ba2425435645e87b60b27e4d46321260f31fbfece10a358e6f8edb64c11380e",
+        "size": 396638445
+      },
+      {
+        "path": "data/train/shard_0036.jsonl.zst",
+        "sha256": "82eab3ef060cd22a831b12eff727d55609630b4012c19a1c3eee014c454e6333",
+        "size": 396612416
+      },
+      {
+        "path": "data/train/shard_0037.jsonl.zst",
+        "sha256": "a8fd76ad416ef9b311894d5c1191a3734eb15a0f2632f24b279e4191e13c9167",
+        "size": 396629337
+      },
+      {
+        "path": "data/train/shard_0038.jsonl.zst",
+        "sha256": "c6d98ef9f0a744aab305f27954863390c4bb281e3b265722c7a1cf56a20d02b1",
+        "size": 396645531
+      },
+      {
+        "path": "data/train/shard_0039.jsonl.zst",
+        "sha256": "dda66ff6c9f25ef5748687902f490b4ce90a9fd9a81cdb8d34143e79a534f6aa",
+        "size": 396636126
+      },
+      {
+        "path": "data/train/shard_0040.jsonl.zst",
+        "sha256": "d55115e96e612d83ca873b196262d87fd4c0f3c5859301dbf42b74ad1ebe4cce",
+        "size": 396644017
+      },
+      {
+        "path": "data/train/shard_0041.jsonl.zst",
+        "sha256": "83656217e7ed762bd9f1dc2424e42c5d7340d3a2f61932b494f0e973f4d8efd9",
+        "size": 396640557
+      },
+      {
+        "path": "data/train/shard_0042.jsonl.zst",
+        "sha256": "2233f9636a80c110b7abb7add3c8540beb59284d8e354342d8e9b194cf1565f2",
+        "size": 396663073
+      },
+      {
+        "path": "data/train/shard_0043.jsonl.zst",
+        "sha256": "8a8198dbae5d0cb91baec416c65aa2e1b8687f62e2bf5f338f07b3f32e9eae8e",
+        "size": 396622239
+      },
+      {
+        "path": "data/train/shard_0044.jsonl.zst",
+        "sha256": "314ac36353c1e138fc92e76c4d9e6d5a19bf085e623e6602826e565b33f8a23d",
+        "size": 396656786
+      },
+      {
+        "path": "data/train/shard_0045.jsonl.zst",
+        "sha256": "ae572189e38deb4dcf2578c41557c8e5172e3bc3b54e524df0bf4e0e91928901",
+        "size": 396646760
+      },
+      {
+        "path": "data/train/shard_0046.jsonl.zst",
+        "sha256": "61ec24355aebeafd2cf19d472d55a477cce13170d993c05945ee990502296b76",
+        "size": 396631887
+      },
+      {
+        "path": "data/train/shard_0047.jsonl.zst",
+        "sha256": "9f0df437fc64a81de7a0000b23ee740710428c2bff45a7727ec6880140b43d1b",
+        "size": 396623159
+      },
+      {
+        "path": "data/train/shard_0048.jsonl.zst",
+        "sha256": "0a4afa33a605c804f4b0e9923f2122fd2f29d1149799db465459a8a0f877ce99",
+        "size": 396635020
+      },
+      {
+        "path": "data/train/shard_0049.jsonl.zst",
+        "sha256": "51a0c02725f2be3badad53d82445c5b9b5955efaee49f49d290e9a1d1ec99a61",
+        "size": 396639277
+      },
+      {
+        "path": "data/train/shard_0050.jsonl.zst",
+        "sha256": "e518d87d9e40c1aaf5ac7f983c36486b920f535f60e28aacdbe479371d487d52",
+        "size": 396659976
+      },
+      {
+        "path": "data/train/shard_0051.jsonl.zst",
+        "sha256": "cbe66fda16f46053b4058cc8e333e34d000e296beaf925516d3c37e3be113ae5",
+        "size": 396638045
+      },
+      {
+        "path": "data/train/shard_0052.jsonl.zst",
+        "sha256": "1694f4b2fdead75cd2a8b8e6cacb3dfe304d250c2f2158463f3ad669afff8806",
+        "size": 396649363
+      },
+      {
+        "path": "data/train/shard_0053.jsonl.zst",
+        "sha256": "bf08340e84029636135d353a79377922f2ccea6d9fd659ac468ece14126ec21a",
+        "size": 396646642
+      },
+      {
+        "path": "data/train/shard_0054.jsonl.zst",
+        "sha256": "c17b1dcb76eb7f71c637f523486f851b387e343cf54ae0ba83d240e7e00ec568",
+        "size": 396631206
+      },
+      {
+        "path": "data/train/shard_0055.jsonl.zst",
+        "sha256": "2864ab3cb2f2279374a3e9c79d69d6eab0bf9b5697c14b09628be25abf55c70f",
+        "size": 396637485
+      },
+      {
+        "path": "data/train/shard_0056.jsonl.zst",
+        "sha256": "37545e01a83095010d3c495eadc15263247f8a212d8f145b92179084b5a1c43f",
+        "size": 396637416
+      },
+      {
+        "path": "data/train/shard_0057.jsonl.zst",
+        "sha256": "e4ad3f81364201ebde50120d922840e30c1b7d22599501c8ede6e752127ba1e1",
+        "size": 396636859
+      },
+      {
+        "path": "data/train/shard_0058.jsonl.zst",
+        "sha256": "bb1a67e948bec2fb1e6bdc1c0baf30ac0c0fab55dc2660af0cdd575bfe127cf3",
+        "size": 396631959
+      },
+      {
+        "path": "data/train/shard_0059.jsonl.zst",
+        "sha256": "995213649d7fd13e08d6186bdff6f9378af845326e4b4a5a077547e1be25e529",
+        "size": 396632253
+      },
+      {
+        "path": "data/train/shard_0060.jsonl.zst",
+        "sha256": "536bff086d4e1e05c20676cf01275de8904617478cd235aa2a06fe0575e4089e",
+        "size": 396653941
+      },
+      {
+        "path": "data/train/shard_0061.jsonl.zst",
+        "sha256": "f4b8dcead53fa4c55187eb93d4aa4b26971309310351a3744f6c822684d1da02",
+        "size": 396640370
+      },
+      {
+        "path": "data/train/shard_0062.jsonl.zst",
+        "sha256": "0911953926246ea046edae67ec5eb6f4a66fb8f2e76691e8bfd65a34d906cb7c",
+        "size": 396635214
+      },
+      {
+        "path": "data/train/shard_0063.jsonl.zst",
+        "sha256": "dcde6e55f8efdbe3d9467afc26915e009d7d427ca3eb7f96a4c29aec2a4456a0",
+        "size": 396646965
+      }
+    ]
+  }
+}

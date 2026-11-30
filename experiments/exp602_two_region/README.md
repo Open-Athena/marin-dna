@@ -86,3 +86,25 @@ uv run --no-project --isolated --with boto3==1.44.1 python "$EXP/h100/submit.py"
 ```
 
 When recovering from an archived update-10 checkpoint, pass `--resume-job PREVIOUS_JOB_NAME` to the H100 submitter. The receipt pins the checkpoint key and SHA-256. The replacement runs updates 11 through 20 and writes the final checkpoint to its own output prefix.
+
+## Four-H100 production arms on CoreWeave
+
+Each arm uses one Iris worker with four local 80 GB H100s, batch priority, 44 CPUs and 384 GB of host memory. Each optimizer update accumulates 64 microbatches of 32 sequences per device, for 8,192 sequences in total. The four arm names and training schedule are defined in `src/two_region/experiment.py`. Each arm starts from the same seed. Each consumes 23,068,672,000 tokens in 11,000 updates.
+
+The worker verifies the SHA-256 of every compressed input shard against the Git LFS hash at the pinned Hugging Face revision in `h100/shards.json`. It reads the regional mirrors, with a fallback to the pinned release. It stores the original case-preserving sequences in shard and row order on local NVMe. The input reader obtains token IDs and target weights from the pinned DNA preprocessor and checks the complete region counts. Levanter applies the same shuffling, mixture sampling and loss as the experiment definition.
+
+Prepare a bundle using the pinned runtime and tokenizer above. The production bundle needs the runtime and uv. Full input shards are fetched on the worker. Apply all four patches to a fresh checkout in the order shown.
+
+```bash
+git -C "$scratch/runtime" apply "$EXP/hf-export.patch" "$EXP/repeated-first-row.patch" "$EXP/h100/wait-for-checkpoint.patch"
+git -C "$scratch/runtime" apply "$EXP/h100/replicate-checkpoint.patch"
+cp -r "$EXP/src/two_region" "$scratch/runtime/experiments/"
+tar -czf "$scratch/full.tar.gz" -C "$scratch" runtime uv
+for arm in upstream_only cds_only balanced proportional; do
+  uv run --no-project --isolated --with boto3==1.44.1 python "$EXP/h100/submit.py" \
+    "$scratch/full.tar.gz" --launcher "$CURRENT_MARIN" \
+    --job-name "exp602-${arm//_/-}-h100-full-v1" --full-arm "$arm"
+done
+```
+
+Each submission writes its code revision, image, input manifest digest and bundle digest to `submission.json` in its CoreWeave output prefix. Every scheduled checkpoint archive contains the native trainer state and the Hugging Face model. Between scheduled exports the worker rotates two native recovery archives. It updates `resume.json` after verifying each upload. On an Iris restart it validates and loads the last committed archive. Iris retains live metrics and the worker archives a timestamped log on exit.
