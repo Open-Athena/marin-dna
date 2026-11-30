@@ -58,3 +58,29 @@ Score the same development alleles with minus_llr_avg at every checkpoint.
 Report pooled AUPRC for tss_proximal and missense_variant, matched-group bootstrap uncertainty and the unweighted two-class mean.
 Compare balanced and proportional at 11,000 completed updates and use the specialists to interpret class-specific trade-offs.
 The paper export should pin the 24 score artifact locations, checksums and this experiment commit.
+
+## Batch-priority H100 smoke on CoreWeave
+
+The H100 smoke uses one 80 GB H100 on cw-us-east-02a, global batch 8,192, BF16 compute and a per-device microbatch of 32.
+It reuses the balanced configuration, optimizer and 20-update smoke horizon.
+It takes 98,304 consecutive 255-base examples from the first pinned upstream shard and the same number from the first CDS shard.
+The local DNA preprocessor preserves case-dependent loss weights and inserts BOS.
+This small input supports measuring the training loop and checkpoint behavior. Production input preprocessing needs a separate time estimate.
+The worker writes structured Levanter metrics to Iris stdout and archives the log, native state and HF weights in the CoreWeave bucket.
+It starts a second trainer process to restore the terminal native state and also opens the terminal HF model.
+
+From the prepared runtime above, stage a fresh bundle as follows.
+The launcher uses an authenticated current Iris CLI and CoreWeave object storage credentials in CW_KEY_ID and CW_KEY_SECRET.
+Choose a fresh job name per submission. Only submit after obtaining approval.
+
+```bash
+scratch=$(mktemp -d)
+mkdir "$scratch/runtime"
+git archive HEAD | tar -x -C "$scratch/runtime"
+git -C "$scratch/runtime" apply "$EXP/hf-export.patch"
+cp -r "$EXP/src/two_region" "$scratch/runtime/experiments/"
+cp "$(command -v uv)" "$scratch/uv"
+.venv/bin/python -m experiments.two_region.prepare_smoke "$scratch/data"
+tar -czf "$scratch/input.tar.gz" -C "$scratch" runtime data uv
+.venv/bin/python "$EXP/h100/submit.py" "$scratch/input.tar.gz" --launcher "$CURRENT_MARIN" --job-name "$JOB_NAME"
+```

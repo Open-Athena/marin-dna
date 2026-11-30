@@ -29,3 +29,20 @@ def test_smoke_has_distinct_inputs_and_resume_path():
     assert smoke.optimizer == production.optimizer
     for component in smoke.data.components.values():
         assert "shard_0000" in component.cache_dir.step.config.train_paths[0]
+
+
+def test_h100_smoke_retains_the_balanced_training_recipe(tmp_path):
+    from experiments.two_region.h100_smoke import smoke_config
+    from levanter.tracker.json_logger import JsonLoggerConfig
+
+    source = training("balanced", True, "test").config.train_config
+    gpu = smoke_config(tmp_path / "data", tmp_path / "output")
+    assert gpu.data.train_weights == {"cds": 0.5, "upstream": 0.5}
+    assert gpu.optimizer == source.optimizer and gpu.model == source.model
+    assert gpu.trainer.train_batch_size == 8192 and gpu.trainer.per_device_parallelism == 32
+    assert isinstance(gpu.trainer.tracker, JsonLoggerConfig)
+    assert gpu.trainer.num_train_steps == 20 and gpu.hf_export_labels == (9, 19)
+    restore = smoke_config(tmp_path / "data", tmp_path / "output", restore=True)
+    assert restore.trainer.load_checkpoint
+    assert restore.trainer.load_checkpoint_path == str(tmp_path / "output/native/step-19")
+    assert restore.hf_save_path is None

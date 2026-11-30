@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+workspace=$PWD
+mkdir -p /tmp/exp602
+cd /tmp/exp602
+python3 "$workspace/fetch.py"
+cd runtime
+export PYTHONUNBUFFERED=1 WANDB_MODE=disabled TOKENIZERS_PARALLELISM=false
+unset VIRTUAL_ENV PYTHONHOME PIP_CONSTRAINT
+../uv sync --locked --all-packages --extra gpu --no-dev --python 3.12
+out=$PWD/outputs
+mkdir -p "$out"
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
+trap '.venv/bin/python "$workspace/publish.py" "$out"/train.log || true' EXIT
+.venv/bin/python -m experiments.two_region.h100_smoke --data ../data --output "$out" 2>&1 | tee "$out/train.log"
+for label in 9 19; do
+    test -f "$out/native/step-$label/metadata.json"
+    test -f "$out/hf/step-$label/config.json"
+    tar -cf "$out/checkpoint-$label.tar" -C "$out" "native/step-$label" "hf/step-$label"
+    .venv/bin/python "$workspace/publish.py" "$out/checkpoint-$label.tar"
+done
+.venv/bin/python -m experiments.two_region.h100_smoke --data ../data --output "$out" --restore 2>&1 | tee "$out/restore.log"
+grep -F 'Training already complete at step 20' "$out/restore.log"
+.venv/bin/python - <<'PY'
+from transformers import AutoModelForCausalLM
+model = AutoModelForCausalLM.from_pretrained("outputs/hf/step-19", local_files_only=True)
+print("Restored HF parameters:", model.num_parameters())
+PY
+.venv/bin/python "$workspace/publish.py" "$out/restore.log" "$out/train.log"
