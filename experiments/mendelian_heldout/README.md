@@ -39,3 +39,21 @@ uvx --from uv==0.11.31 uv run --locked python -m marin_dna_evals.mendelian_holdo
     --evo2-40b "$DATA/evo2_test_predictions.parquet" --output "$DATA/mendelian_test_comparison.csv"
 cmp "$DATA/mendelian_test_comparison.csv" ../../../experiments/mendelian_heldout/mendelian_test_comparison.csv
 ```
+
+## Accuracy of the timed H100 configurations
+
+The [configuration-specific export](h100_test_accuracy.csv) contains eight-class zero-shot macro-AUPRC on the same 9,480 eligible test variants for each measured configuration.
+The two repeat segments of each Marin precision yielded identical variant-level zero-shot scores.
+The paired accuracy comparison above uses the original Marin test predictions. The throughput comparison uses the predictions produced by each timed H100 configuration.
+The smaller Evo models contribute zero-shot results. The primary frozen-probe comparison covers Marin 1B and Evo 2 40B.
+Each standard error uses the standard deviation of 1,000 eight-class macro estimates from matched-group draws within class (seed 0).
+
+Download the `scores` objects for `evo1b`, `evo7b` and `evo40b`, and each paired-control segment's `scores.parquet`, from the [pinned timing manifest](https://github.com/jeromekelleher-bot/marin-dna/blob/2900797c66ee749d18dae35426244fc57023ec6d/experiments/h100_scoring_rates/sources.json).
+Save the manifest as `$DATA/timing-sources.json`. Place each Evo score file in `$DATA/archive/<configuration>/` under its original basename and each paired file in `$DATA/archive/paired/<segment>/scores.parquet`.
+From `snakemake/analysis/evals_v2`, run the exporter in the same locked environment as the paired comparison.
+
+```bash
+uvx --from uv==0.11.31 uv run --locked python ../../../experiments/mendelian_heldout/h100_accuracy.py \
+    "$DATA/test.parquet" "$DATA/archive" "$DATA/timing-sources.json" "$DATA/h100_test_accuracy.csv"
+cmp "$DATA/h100_test_accuracy.csv" ../../../experiments/mendelian_heldout/h100_test_accuracy.csv
+```
