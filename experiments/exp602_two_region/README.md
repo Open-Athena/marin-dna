@@ -35,7 +35,7 @@ The historical training checkout's cluster configuration predates the current co
 Use an authorized W&B entity in WANDB_ENTITY and make its key available to the launcher as WANDB_API_KEY.
 
 ```bash
-"$IRIS_CLI" --config "$IRIS_CONFIG" job run --user jk --no-wait \
+"$IRIS_CLI" --config "$IRIS_CONFIG" job run --user jk --priority batch --no-wait \
   --job-name exp602-balanced-smoke --cpu 2 --memory 8G --extra cpu --region us-east5 \
   --secret-behavior isolate --secret WANDB_API_KEY env:WANDB_API_KEY \
   -e WANDB_ENTITY "$WANDB_ENTITY" -e MARIN_PREFIX "$prefix" \

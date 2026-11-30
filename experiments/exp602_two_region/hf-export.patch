@@ -1,5 +1,5 @@
 diff --git a/lib/levanter/src/levanter/main/train_lm.py b/lib/levanter/src/levanter/main/train_lm.py
-index 968c33751b..9efd097c67 100644
+index 968c33751b..5c9f221eae 100644
 --- a/lib/levanter/src/levanter/main/train_lm.py
 +++ b/lib/levanter/src/levanter/main/train_lm.py
 @@ -58,6 +58,7 @@ class TrainLmConfig:
@@ -10,7 +10,7 @@ index 968c33751b..9efd097c67 100644
      hf_save_steps: int = 10000
      hf_save_dtype: Optional[str] = None
      hf_generation_eos_token_ids: Optional[list[int]] = None
-@@ -268,16 +269,19 @@ def main(config: TrainLmConfig):
+@@ -268,16 +269,22 @@ def main(config: TrainLmConfig):
 
              _generation_config = build_generation_config(tokenizer, config.hf_generation_eos_token_ids)
 
@@ -28,10 +28,13 @@ index 968c33751b..9efd097c67 100644
 +                save_dtype=save_dtype, generation_config=_generation_config,
              )
 +            if config.hf_export_labels:
-+                def export_selected(info, *, force=False):
-+                    # The trainer calls terminal hooks twice, then forces the final export.
-+                    if info.step in config.hf_export_labels and force == (info.step == config.hf_export_labels[-1]):
++                last_export = None
++
++                def export_selected(info):
++                    nonlocal last_export
++                    if info.step in config.hf_export_labels and info.step != last_export:
 +                        save_hf(info)
++                        last_export = info.step
 +
 +                trainer.add_hook(export_selected, every=1)
 +            else:
