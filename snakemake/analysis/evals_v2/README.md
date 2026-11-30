@@ -471,3 +471,21 @@ These are tested at `tests/evals/test_grouped_vep_metrics.py`,
 `tests/evals/test_metrics.py`,
 `tests/evals/test_inference.py`,
 `tests/evals/test_ll_gap.py`, and `tests/model/test_scoring.py`.
+
+### Native Evo 2 variant scoring
+
+Run the scorer inside an Evo 2 runtime with the chosen GPU devices visible.
+It reads a local Parquet with `chrom`, 1-based `pos`, `ref`, and `alt` SNV columns and an indexed FASTA.
+It preserves input row order and metadata.
+The result includes forward, reverse-complement and averaged LLR and Jensen–Shannon scores.
+The optional embeddings are float32 pooled reference and alternate vectors averaged over strands.
+
+```sh
+python -m marin_dna_evals.model.evo2 --model evo2_40b --checkpoint evo2_40b.pt \
+    --variants variants.parquet --reference genome.fa.gz --batch-size 1 \
+    --embeddings --output scores.parquet
+```
+
+Use `--timings DIRECTORY` to warm up one batch per strand and record per-batch durations and total strand time after staging the inputs on device.
+The default scores every batch once.
+The standalone module can also run by file path in a pinned native Evo 2 image containing the lightweight `marin_dna.data.dna` primitives.
