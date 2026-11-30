@@ -489,3 +489,4 @@ python -m marin_dna_evals.model.evo2 --model evo2_40b --checkpoint evo2_40b.pt \
 Use `--timings DIRECTORY` to warm up one batch per strand and record per-batch durations and total strand time after staging the inputs on device.
 The default scores every batch once.
 The standalone module can also run by file path in a pinned native Evo 2 image containing the lightweight `marin_dna.data.dna` primitives.
+The scorer preserves the original treatment of ambiguous downstream bases, including boundary padding. Their input tokens remain ambiguous and the four-base likelihood calculation uses the A column for their target.

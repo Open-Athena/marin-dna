@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
-from marin_dna_evals.model.evo2 import compute_evo2_bundle
+from marin_dna_evals.model.evo2 import compute_evo2_bundle, main
 
 
 @pytest.mark.parametrize("timed", [False, True])
@@ -34,7 +34,7 @@ def test_local_checkpoint_and_two_strands(tmp_path, monkeypatch, timed):
     fasta = tmp_path / "reference.fa"
     fasta.write_text(">1\nAAACGTACGTAA\n")
     variants = pd.DataFrame(
-        {"chrom": ["1", "1"], "pos": [4, 5], "ref": ["C", "G"], "alt": ["T", "C"]}
+        {"chrom": [1, 1], "pos": [4, 5], "ref": ["C", "G"], "alt": ["T", "C"]}
     )
     checkpoint = tmp_path / "local.pt"
     result = compute_evo2_bundle(
@@ -62,3 +62,32 @@ def test_local_checkpoint_and_two_strands(tmp_path, monkeypatch, timed):
             record = json.loads(path.read_text())
             assert [n for n, _ in record["batches"]] == [1, 1]
             assert record["seconds"] >= 0 and record["warmup_seconds"] >= 0
+
+    fractional = variants.assign(pos=[4.5, 5.0])
+    with pytest.raises(TypeError, match="integer position"):
+        compute_evo2_bundle("test-model", fractional, fasta, checkpoint=checkpoint)
+
+
+def test_reject_output_alias_before_loading_model(tmp_path, monkeypatch):
+    path = str(tmp_path / "input")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "score",
+            "--variants",
+            path,
+            "--output",
+            path,
+            "--model",
+            "test",
+            "--reference",
+            "reference.fa",
+            "--checkpoint",
+            "weights.pt",
+            "--batch-size",
+            "1",
+        ],
+    )
+    with pytest.raises(SystemExit):
+        main()

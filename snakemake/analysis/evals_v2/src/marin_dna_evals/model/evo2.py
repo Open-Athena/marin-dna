@@ -10,7 +10,9 @@ import argparse
 import json
 import math
 import time
+from numbers import Integral
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Literal
 
 import numpy as np
@@ -49,7 +51,10 @@ def _get_variant_window(
     strand: Literal["+", "-"],
 ) -> tuple[str, int, str]:
     """Convert the 1-based variant position to a centered, padded strand window."""
-    assert len(ref) == 1 and len(alt) == 1, f"SNV only; got ref={ref!r} alt={alt!r}"
+    if ref not in {"A", "C", "G", "T"} or alt not in {"A", "C", "G", "T"} or ref == alt:
+        raise ValueError(f"Expected distinct A/C/G/T alleles at {chrom}:{pos}")
+    if not 1 <= pos <= len(fa[chrom]):
+        raise ValueError(f"Position outside the reference chromosome: {chrom}:{pos}")
     var_idx = pos - 1
     left = window_size // 2
     start = var_idx - left
@@ -65,23 +70,13 @@ def _get_variant_window(
         seq = str(fa[chrom][start:end]).upper()
     assert len(seq) == window_size
 
+    if seq[left] != ref:
+        raise ValueError(
+            f"Reference mismatch at {chrom}:{pos}: expected {ref}, found {seq[left]}"
+        )
     if strand == "+":
-        var_pos = left
-        assert seq[var_pos] == ref, (
-            f"ref mismatch at {chrom}:{pos} (FWD): expected {ref!r}, "
-            f"got {seq[var_pos]!r} in seq[{var_pos}]"
-        )
-        return seq, var_pos, alt
-    else:
-        seq_rc = reverse_complement(seq)
-        var_pos = window_size - 1 - left
-        ref_rc = complement_base(ref)
-        alt_rc = complement_base(alt)
-        assert seq_rc[var_pos] == ref_rc, (
-            f"ref mismatch at {chrom}:{pos} (RC): expected {ref_rc!r}, "
-            f"got {seq_rc[var_pos]!r} in seq_rc[{var_pos}]"
-        )
-        return seq_rc, var_pos, alt_rc
+        return seq, left, alt
+    return reverse_complement(seq), window_size - 1 - left, complement_base(alt)
 
 
 def _compute_evo2_kernel(
@@ -178,9 +173,13 @@ def _build_token_arrays(
     refs = df["ref"].to_numpy()
     alts = df["alt"].to_numpy()
     for i in range(n):
+        if not isinstance(positions[i], Integral) or isinstance(
+            positions[i], (bool, np.bool_)
+        ):
+            raise TypeError(f"Expected an integer position, got {positions[i]!r}")
         seq, var_pos, alt_in_window = _get_variant_window(
             fa,
-            chroms[i],
+            str(chroms[i]),
             int(positions[i]),
             refs[i],
             alts[i],
@@ -379,6 +378,14 @@ def main() -> None:
     )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    inputs = {
+        path.resolve() for path in (args.variants, args.checkpoint, args.reference)
+    }
+    destinations = [args.output]
+    if args.timings:
+        destinations.extend(args.timings / f"strand-{strand}.json" for strand in "+-")
+    if len({p.resolve() for p in destinations} - inputs) != len(destinations):
+        parser.error("Use separate paths for inputs, scores and timings")
     variants = pd.read_parquet(args.variants)
     scores = compute_evo2_bundle(
         args.model,
@@ -392,9 +399,13 @@ def main() -> None:
     )
     if not scores.columns.intersection(variants.columns).empty:
         raise ValueError("Input already contains output score columns")
-    pd.concat([variants.reset_index(drop=True), scores], axis=1).to_parquet(
-        args.output, index=False
-    )
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=args.output.parent) as tmp:
+        staged = Path(tmp) / "scores.parquet"
+        pd.concat([variants.reset_index(drop=True), scores], axis=1).to_parquet(
+            staged, index=False
+        )
+        staged.replace(args.output)
 
 
 if __name__ == "__main__":
