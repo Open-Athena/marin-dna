@@ -20,6 +20,7 @@ def main() -> None:
     parser.add_argument("--job-name", required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--full-arm", choices=("balanced", "proportional", "upstream_only", "cds_only"))
+    mode.add_argument("--evaluate-arm", choices=("balanced", "proportional", "upstream_only", "cds_only"))
     mode.add_argument("--resume-job", help="Resume from a prior balanced smoke job's update-10 archive")
     args = parser.parse_args()
     storage_args = dict(region_name="US-EAST-02A", aws_access_key_id=os.environ["CW_KEY_ID"],
@@ -28,7 +29,16 @@ def main() -> None:
     with args.bundle.open("rb") as src:
         checksum = hashlib.file_digest(src, "sha256").hexdigest()
     key = f"marin/experiments/issue-602/inputs/{checksum}.tar.gz"
-    remote.upload_file(str(args.bundle), BUCKET, key, ExtraArgs={"Metadata": {"sha256": checksum}})
+    from botocore.exceptions import ClientError
+    try:
+        staged = remote.head_object(Bucket=BUCKET, Key=key)
+    except ClientError as exc:
+        if exc.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
+            raise
+        remote.upload_file(str(args.bundle), BUCKET, key, ExtraArgs={"Metadata": {"sha256": checksum}})
+    else:
+        if staged.get("Metadata", {}).get("sha256") != checksum:
+            raise ValueError(f"Existing bundle metadata disagrees at {key}")
     assert remote.head_object(Bucket=BUCKET, Key=key)["ContentLength"] == args.bundle.stat().st_size
     internal = boto3.client("s3", endpoint_url="http://cwlota.com", **storage_args)
     env = dict(os.environ, INPUT_URL=internal.generate_presigned_url("get_object", Params={"Bucket": BUCKET, "Key": key}, ExpiresIn=604800))
@@ -50,6 +60,12 @@ def main() -> None:
                        hashlib.sha256((source / "shards.json").read_bytes()).hexdigest(),
                        experiment_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip())
         resume_env = ["-e", "ARM", args.full_arm]
+    if args.evaluate_arm:
+        script = "run_eval.sh"
+        receipt.update(arm=args.evaluate_arm, h100s=1, split="train", score="minus_llr_avg",
+                       experiment_commit=subprocess.check_output(
+                           ["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, text=True).strip())
+        resume_env = ["-e", "ARM", args.evaluate_arm]
     cmd = [str(args.launcher/".venv/bin/iris"), "--config", str(args.launcher/"lib/iris/config/marin.yaml"),
            "job", "run", "--target-cluster", "cw-us-east-02a", "--priority", "batch", "--enable-extra-resources",
            "--gpu", f"H100x{devices}", "--cpu", cpu, "--memory", memory, "--disk", disk, "--task-image", IMAGE,

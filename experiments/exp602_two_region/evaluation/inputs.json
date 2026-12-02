@@ -1,0 +1,219 @@
+{
+  "bucket": "marin-us-east-02a",
+  "inputs": {
+    "genome.fa.gz": {
+      "uri": "s3://oa-bolinas/data/genomes/homo_sapiens/GRCh38/ensembl-release-115/Homo_sapiens.GRCh38.dna_sm.primary_assembly.fa.gz",
+      "bytes": 966122234,
+      "sha256": "10b63e0e06faa6b7ea3a4bafb32094dc1a127f9ce38589f76921da6d7d89574e"
+    },
+    "genome.fa.gz.fai": {
+      "uri": "s3://oa-bolinas/data/genomes/homo_sapiens/GRCh38/ensembl-release-115/Homo_sapiens.GRCh38.dna_sm.primary_assembly.fa.gz.fai",
+      "bytes": 6406,
+      "sha256": "04f94041d71ce5d27e71b73ef972f07c600fd27c147504dd9a2a2ca1944095f0"
+    },
+    "genome.fa.gz.gzi": {
+      "uri": "s3://oa-bolinas/data/genomes/homo_sapiens/GRCh38/ensembl-release-115/Homo_sapiens.GRCh38.dna_sm.primary_assembly.fa.gz.gzi",
+      "bytes": 772408,
+      "sha256": "5fde466a284690b86166b6d2686ad36a6e81f0d32d4f9d50efeb87b788eec5a2"
+    },
+    "train.parquet": {
+      "uri": "https://huggingface.co/datasets/bolinas-dna/evals_mendelian_traits/resolve/4aed58e50c5dea0b878a665007af2ef9e5108e9f/train.parquet",
+      "bytes": 1071404,
+      "sha256": "919abf532debd9f5e339b94cd4eef9868cbfa92dbe4fc57a0b1398da481f469f"
+    }
+  },
+  "checkpoints": [
+    {
+      "arm": "balanced",
+      "label": 999,
+      "completed_updates": 1000,
+      "key": "marin/experiments/issue-602/exp602-balanced-h100-full-v1/checkpoint-999.tar",
+      "bytes": 17932451840,
+      "sha256": "b26d7165d586e6c69ff51558ef125ac4a0312dd63b58826226688a0c28f14253"
+    },
+    {
+      "arm": "balanced",
+      "label": 2999,
+      "completed_updates": 3000,
+      "key": "marin/experiments/issue-602/exp602-balanced-h100-full-v1/checkpoint-2999.tar",
+      "bytes": 17932462080,
+      "sha256": "8d0861314d877377fadd9adbfdf0a19a37033b512aae3d0f8d093dae1443133f"
+    },
+    {
+      "arm": "balanced",
+      "label": 4999,
+      "completed_updates": 5000,
+      "key": "marin/experiments/issue-602/exp602-balanced-h100-full-v1/checkpoint-4999.tar",
+      "bytes": 17932451840,
+      "sha256": "5efc377c33a176b96ca57435011dee7592880efddf901b4a9651c41d868dc6cb"
+    },
+    {
+      "arm": "balanced",
+      "label": 6999,
+      "completed_updates": 7000,
+      "key": "marin/experiments/issue-602/exp602-balanced-h100-full-v1/checkpoint-6999.tar",
+      "bytes": 17932451840,
+      "sha256": "884386201fb6cf029839bfafb058d31de84b95182ac0628a938ff62c62a9e448"
+    },
+    {
+      "arm": "balanced",
+      "label": 8999,
+      "completed_updates": 9000,
+      "key": "marin/experiments/issue-602/exp602-balanced-h100-full-v1/checkpoint-8999.tar",
+      "bytes": 17932462080,
+      "sha256": "a176fcc05307d2c20d66bf5823a4fdd23ccd400fdb13660848ca520f30f0e9a2"
+    },
+    {
+      "arm": "balanced",
+      "label": 10999,
+      "completed_updates": 11000,
+      "key": "marin/experiments/issue-602/exp602-balanced-h100-full-v1/checkpoint-10999.tar",
+      "bytes": 17932462080,
+      "sha256": "e745daf647deee97bcc0c28f4130f46430f05eb9d4d62652ff5580cce38b6516"
+    },
+    {
+      "arm": "proportional",
+      "label": 999,
+      "completed_updates": 1000,
+      "key": "marin/experiments/issue-602/exp602-proportional-h100-full-v1/checkpoint-999.tar",
+      "bytes": 17932451840,
+      "sha256": "fe7a94ad53b731a01158bdb131401d98c360884dda223fd279e04d3cbd6341b0"
+    },
+    {
+      "arm": "proportional",
+      "label": 2999,
+      "completed_updates": 3000,
+      "key": "marin/experiments/issue-602/exp602-proportional-h100-full-v1/checkpoint-2999.tar",
+      "bytes": 17932451840,
+      "sha256": "dde558bf1eafe9f2cce68827889613789bd99b4303768cf745a7800c66b2c63c"
+    },
+    {
+      "arm": "proportional",
+      "label": 4999,
+      "completed_updates": 5000,
+      "key": "marin/experiments/issue-602/exp602-proportional-h100-full-v1/checkpoint-4999.tar",
+      "bytes": 17932462080,
+      "sha256": "5d1003eed9f2ea14b0c37194d9066477891d08d43aa1ec6e7393ce403c8aa2e3"
+    },
+    {
+      "arm": "proportional",
+      "label": 6999,
+      "completed_updates": 7000,
+      "key": "marin/experiments/issue-602/exp602-proportional-h100-full-v1/checkpoint-6999.tar",
+      "bytes": 17932451840,
+      "sha256": "337de9371437f2428db90587d7d342fbfb977a689a7700ff42b1d5468b3a7be6"
+    },
+    {
+      "arm": "proportional",
+      "label": 8999,
+      "completed_updates": 9000,
+      "key": "marin/experiments/issue-602/exp602-proportional-h100-full-v1/checkpoint-8999.tar",
+      "bytes": 17932451840,
+      "sha256": "08963b76a592166b572b02f1557dc530f3e4834c182ad04ad9368125a6821343"
+    },
+    {
+      "arm": "proportional",
+      "label": 10999,
+      "completed_updates": 11000,
+      "key": "marin/experiments/issue-602/exp602-proportional-h100-full-v1/checkpoint-10999.tar",
+      "bytes": 17932462080,
+      "sha256": "6fda2827177826c3803c26a5f240e8fd424fe3b01add9720e924cfd4492a573f"
+    },
+    {
+      "arm": "cds_only",
+      "label": 999,
+      "completed_updates": 1000,
+      "key": "marin/experiments/issue-602/exp602-cds-only-h100-full-v1/checkpoint-999.tar",
+      "bytes": 17932451840,
+      "sha256": "0a5d4b699f221e68ee6511ddf54a23cc4a87c5ab6d2caf2bb4a5e529b0be5732"
+    },
+    {
+      "arm": "cds_only",
+      "label": 2999,
+      "completed_updates": 3000,
+      "key": "marin/experiments/issue-602/exp602-cds-only-h100-full-v1/checkpoint-2999.tar",
+      "bytes": 17932451840,
+      "sha256": "91aa5ae46da7367f7060a550bff0d54652472a1564aeb7c70a7ed8dae3287d7b"
+    },
+    {
+      "arm": "cds_only",
+      "label": 4999,
+      "completed_updates": 5000,
+      "key": "marin/experiments/issue-602/exp602-cds-only-h100-full-v1/checkpoint-4999.tar",
+      "bytes": 17932462080,
+      "sha256": "bb011f7b7ac8454c77791d0b01223887f73fe2c4bb7f84416a6880bdaf865c45"
+    },
+    {
+      "arm": "cds_only",
+      "label": 6999,
+      "completed_updates": 7000,
+      "key": "marin/experiments/issue-602/exp602-cds-only-h100-full-v1/checkpoint-6999.tar",
+      "bytes": 17932451840,
+      "sha256": "a8ba718c117088f73cfe106f074e41bb9614428301dd62f60fbfa479c97b9bdc"
+    },
+    {
+      "arm": "cds_only",
+      "label": 8999,
+      "completed_updates": 9000,
+      "key": "marin/experiments/issue-602/exp602-cds-only-h100-full-v1/checkpoint-8999.tar",
+      "bytes": 17932462080,
+      "sha256": "31e14c977e17719fb6d295acc7e4b0aceccc183667d72c05dac687932ae3a0a9"
+    },
+    {
+      "arm": "cds_only",
+      "label": 10999,
+      "completed_updates": 11000,
+      "key": "marin/experiments/issue-602/exp602-cds-only-h100-full-v1/checkpoint-10999.tar",
+      "bytes": 17932451840,
+      "sha256": "a91adf4e11cecfcfbaf9347ed6b01ddb6252dba408632753a0da3f87ab2144e1"
+    },
+    {
+      "arm": "upstream_only",
+      "label": 999,
+      "completed_updates": 1000,
+      "key": "marin/experiments/issue-602/exp602-upstream-only-h100-full-v1/checkpoint-999.tar",
+      "bytes": 17932462080,
+      "sha256": "10978507d3c25e933b34ee07f9aa94c03037af90429cce2370a3c88dc8c660a8"
+    },
+    {
+      "arm": "upstream_only",
+      "label": 2999,
+      "completed_updates": 3000,
+      "key": "marin/experiments/issue-602/exp602-upstream-only-h100-full-v1/checkpoint-2999.tar",
+      "bytes": 17932462080,
+      "sha256": "6fff42945f8aa143f67f5ace0a07cb88147c9ec5fd0c48d86c824197da172bc3"
+    },
+    {
+      "arm": "upstream_only",
+      "label": 4999,
+      "completed_updates": 5000,
+      "key": "marin/experiments/issue-602/exp602-upstream-only-h100-full-v1/checkpoint-4999.tar",
+      "bytes": 17932462080,
+      "sha256": "3e7986244ebefea53b69e1c58ae17eb0c8467f02ae308a3a070ee28927f31510"
+    },
+    {
+      "arm": "upstream_only",
+      "label": 6999,
+      "completed_updates": 7000,
+      "key": "marin/experiments/issue-602/exp602-upstream-only-h100-full-v1/checkpoint-6999.tar",
+      "bytes": 17932462080,
+      "sha256": "fafad7c56d277353effd6ddd3e8d1cb1c13505f7e8a34545dfd1aa07feb6ac1e"
+    },
+    {
+      "arm": "upstream_only",
+      "label": 8999,
+      "completed_updates": 9000,
+      "key": "marin/experiments/issue-602/exp602-upstream-only-h100-full-v1/checkpoint-8999.tar",
+      "bytes": 17932462080,
+      "sha256": "e05309e78f451b314277cf4148d5848c712d310b116c1c709d88fb9985945d27"
+    },
+    {
+      "arm": "upstream_only",
+      "label": 10999,
+      "completed_updates": 11000,
+      "key": "marin/experiments/issue-602/exp602-upstream-only-h100-full-v1/checkpoint-10999.tar",
+      "bytes": 17932451840,
+      "sha256": "1a6896218d0d1af7b40ada3f34d6e074e1611faabaaa26eecf33a1797b1a2a3c"
+    }
+  ]
+}
