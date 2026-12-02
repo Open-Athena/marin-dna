@@ -1,0 +1,44 @@
+diff --git a/lib/levanter/src/levanter/main/train_lm.py b/lib/levanter/src/levanter/main/train_lm.py
+index 968c33751b..5c9f221eae 100644
+--- a/lib/levanter/src/levanter/main/train_lm.py
++++ b/lib/levanter/src/levanter/main/train_lm.py
+@@ -58,6 +58,7 @@ class TrainLmConfig:
+
+     hf_save_path: Optional[str] = None
+     hf_upload: Optional[str] = None
++    hf_export_labels: tuple[int, ...] = ()
+     hf_save_steps: int = 10000
+     hf_save_dtype: Optional[str] = None
+     hf_generation_eos_token_ids: Optional[list[int]] = None
+@@ -268,16 +269,22 @@ def main(config: TrainLmConfig):
+
+             _generation_config = build_generation_config(tokenizer, config.hf_generation_eos_token_ids)
+
+-            trainer.add_hook(
+-                save_hf_checkpoint_callback(
+-                    full_save_path,
+-                    converter,
+-                    upload_to_hf=config.hf_upload or False,
+-                    save_dtype=save_dtype,
+-                    generation_config=_generation_config,
+-                ),
+-                every=config.hf_save_steps,
++            save_hf = save_hf_checkpoint_callback(
++                full_save_path, converter, upload_to_hf=config.hf_upload or False,
++                save_dtype=save_dtype, generation_config=_generation_config,
+             )
++            if config.hf_export_labels:
++                last_export = None
++
++                def export_selected(info):
++                    nonlocal last_export
++                    if info.step in config.hf_export_labels and info.step != last_export:
++                        save_hf(info)
++                        last_export = info.step
++
++                trainer.add_hook(export_selected, every=1)
++            else:
++                trainer.add_hook(save_hf, every=config.hf_save_steps)
+
+         if config.eval_harness is not None:
+             eval_harness = config.eval_harness

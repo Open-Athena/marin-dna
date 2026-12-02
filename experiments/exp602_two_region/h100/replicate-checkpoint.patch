@@ -1,0 +1,31 @@
+--- a/lib/levanter/src/levanter/main/train_lm.py
++++ b/lib/levanter/src/levanter/main/train_lm.py
+@@ -76,7 +76,7 @@
+     log_entropy: bool = False
+ 
+ 
+-def main(config: TrainLmConfig):
++def main(config: TrainLmConfig, *, checkpoint_callback=None):
+     tokenizer = config.data.the_tokenizer
+ 
+     # this is some unpleasant code to allow us to initialize from a hf checkpoint. If this is your first read through,
+@@ -317,6 +317,19 @@
+                     every=config.trainer.steps_per_eval,
+                 )
+ 
++        if checkpoint_callback is not None:
++            published = None
++
++            def publish_completed(info):
++                nonlocal published
++                checkpointer = trainer._default_checkpointer
++                if info.step > 0 and checkpointer._last_save_step == info.step and published != info.step:
++                    checkpointer.wait_until_finished()
++                    checkpoint_callback(info.step)
++                    published = info.step
++
++            trainer.add_hook(publish_completed, every=1)
++
+         train_loader = trainer.data_loader(train_dataset)
+         if state.step > 0:
+             logger.info(f"Resuming training from step {state.step}")

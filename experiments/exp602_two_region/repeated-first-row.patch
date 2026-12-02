@@ -1,0 +1,58 @@
+diff --git a/lib/levanter/src/levanter/store/jagged_array.py b/lib/levanter/src/levanter/store/jagged_array.py
+index 2b7241d256..e26d63a866 100644
+--- a/lib/levanter/src/levanter/store/jagged_array.py
++++ b/lib/levanter/src/levanter/store/jagged_array.py
+@@ -504,8 +504,6 @@ class JaggedArrayStore:
+         num_rows = self.num_rows
+         offsets_futs: list = []
+ 
+-        zero_pos = None
+-
+         with ts.Batch():
+             for index in indices:
+                 if index >= num_rows or index < 0:
+@@ -513,23 +511,14 @@ class JaggedArrayStore:
+                 offsets = self.offsets[index : index + 2].read()
+                 offsets_futs.append(offsets)
+ 
+-                if index == 0:
+-                    zero_pos = len(offsets_futs) - 1
+-
+         offsets = [fut.result() for fut in offsets_futs]
+-        offsets = [(offset[0], offset[-1]) for offset in offsets]
+-
+-        if zero_pos is not None:
+-            offsets[zero_pos] = [0, offsets[zero_pos][1]]
+-
+-        return offsets
++        # Slot zero stores the row count. Every request for row zero starts at data offset zero.
++        return [(0 if index == 0 else offset[0], offset[-1]) for index, offset in zip(indices, offsets)]
+ 
+     async def _bounds_for_rows_batch_async(self, indices):
+         num_rows = await self.num_rows_async()
+         offsets_futs: list = []
+ 
+-        zero_pos = None
+-
+         with ts.Batch():
+             for index in indices:
+                 if index >= num_rows or index < 0:
+@@ -537,16 +526,9 @@ class JaggedArrayStore:
+                 offsets = self.offsets[index : index + 2].read()
+                 offsets_futs.append(offsets)
+ 
+-                if index == 0:
+-                    zero_pos = len(offsets_futs) - 1
+-
+         offsets = await asyncio.gather(*[fut for fut in offsets_futs])
+-        offsets = [(offset[0], offset[-1]) for offset in offsets]
+-
+-        if zero_pos is not None:
+-            offsets[zero_pos] = [0, offsets[zero_pos][1]]
+-
+-        return offsets
++        # Slot zero stores the row count. Every request for row zero starts at data offset zero.
++        return [(0 if index == 0 else offset[0], offset[-1]) for index, offset in zip(indices, offsets)]
+ 
+     async def _bounds_for_rows_async(self, start, stop):
+         offsets = await self.offsets[start : stop + 1].read()

@@ -1,0 +1,64 @@
+{
+  "recipe": "balanced upstream/CDS H100 smoke",
+  "priority": "batch",
+  "device": "NVIDIA H100 80GB HBM3",
+  "original_job": "/jk/exp602-balanced-h100-smoke-v3",
+  "resumed_job": "/jk/exp602-balanced-h100-smoke-v6",
+  "resume_from_update": 10,
+  "completed_updates": 20,
+  "total_tokens": 41943040,
+  "model_parameters": 1120772224,
+  "final_hf_parameters": 1120772224,
+  "final_native_restored_step": 20,
+  "original_run": {
+    "last_loss": 1.4542698860168457,
+    "median_update_seconds": 40.05326724657789,
+    "steady_state_completed_updates": [
+      3,
+      20
+    ],
+    "input_bundle_sha256": "8c47b3b42c28e98a27b303d2505a297822522c805ec0bc893074e0d1a7d51c6f",
+    "experiment_commit": "7137efc12f9e8a426b5e0a05d3c9b9df1e984ff5"
+  },
+  "recovery": {
+    "last_loss": 1.4542399644851685,
+    "median_update_seconds": 40.075019533513114,
+    "steady_state_completed_updates": [
+      13,
+      20
+    ],
+    "input_bundle_sha256": "a07bdc01f880bedf59b83bb62754a126b8c3db650453f51a16f71001da1b1b27",
+    "max_abs_difference_in_replayed_training_loss": 0.0003590583801269531,
+    "experiment_commit": "2df862db986f94fd0d516470d4e34938a7156366"
+  },
+  "compute_only_h100_hours_per_11000_updates": 122.38498325343244,
+  "artifacts": [
+    {
+      "uri": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-balanced-h100-smoke-v3/checkpoint-9.tar",
+      "bytes": 17932441600,
+      "sha256": "44c069d32b0a70e478f5a533501c6625b612511c55a816d43dfc3601acafd59a"
+    },
+    {
+      "uri": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-balanced-h100-smoke-v6/checkpoint-19.tar",
+      "bytes": 17932462080,
+      "sha256": "6bc4510d6c96617f47acc5e7d5a1c8dc9208f04015e4a71ac32c97bc7474d7a5"
+    },
+    {
+      "uri": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-balanced-h100-smoke-v3/train.log",
+      "bytes": 157199,
+      "sha256": "ce9ab0c12a9e2adc21a7fa0345406b4b12dd39919dcd8b628857f9caffa58bec"
+    },
+    {
+      "uri": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-balanced-h100-smoke-v6/train.log",
+      "bytes": 114346,
+      "sha256": "6b30793088994ef8b879f8433085dcc7e1c11db0fd0beaf220ed1be59e093e4e"
+    },
+    {
+      "uri": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-balanced-h100-smoke-v6/restore.log",
+      "bytes": 20147,
+      "sha256": "65a1ddc9e2f6879615f1ef4b7ca7c418b922d62d9316c8ba4b255c9c4fb2fc91"
+    }
+  ],
+  "h100_timing_scope": "Single H100 trainer-reported update duration. Excludes cold start, periodic checkpoint work, publication, full-corpus staging and evaluation.",
+  "restore_note": "The HF loader warned that the inherited RoPE scaling reference length (8192) exceeds the configured 256-token context. It loaded all parameters. The smoke validates restoration only."
+}

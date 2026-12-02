@@ -1,0 +1,6 @@
+{
+  "balanced": "exp602-balanced-eval-v2",
+  "proportional": "exp602-proportional-eval-v2",
+  "cds_only": "exp602-cds-only-eval-v2",
+  "upstream_only": "exp602-upstream-only-eval-v2"
+}

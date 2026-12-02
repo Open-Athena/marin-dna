@@ -1,0 +1,42 @@
+--- a/lib/levanter/src/levanter/main/train_lm.py
++++ b/lib/levanter/src/levanter/main/train_lm.py
+@@ -330,15 +330,19 @@
+ 
+             trainer.add_hook(publish_completed, every=1)
+ 
+-        train_loader = trainer.data_loader(train_dataset)
+-        if state.step > 0:
+-            logger.info(f"Resuming training from step {state.step}")
+-            train_loader = train_loader.iter_from_step(state.step)
++        start = int(state.step)
++        if start:
++            logger.info(f"Resuming training from step {start}")
++        if start >= trainer.num_train_steps:
++            trainer.train(state, ())
+         else:
+-            train_loader = train_loader.iter_from_step(0)
+-
+-        ## OK, actually run training!
+-        trainer.train(state, train_loader)
++            # Limit background prefetch to the actual training horizon, including after a restart.
++            end_index = config.trainer.batch_schedule.global_data_offset_by_step(trainer.num_train_steps)
++            train_loader = trainer.data_loader(train_dataset.take(end_index)).iter_from_step(start)
++            try:
++                trainer.train(state, train_loader)
++            finally:
++                train_loader.close()
+ 
+     # This isn't necessary except when Levanter is run in a subprocess (as happens under Iris/Fray)
+     trainer.tracker.finish()
+--- a/lib/levanter/src/levanter/data/loader.py
++++ b/lib/levanter/src/levanter/data/loader.py
+@@ -269,6 +269,9 @@
+         return batch
+ 
+     def __del__(self):
++        self.close()
++
++    def close(self):
+         if hasattr(self, "_batches") and hasattr(self._batches, "stop"):
+             self._batches.stop()
+ 

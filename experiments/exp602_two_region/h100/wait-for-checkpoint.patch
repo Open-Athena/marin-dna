@@ -1,0 +1,29 @@
+diff --git a/lib/levanter/src/levanter/trainer.py b/lib/levanter/src/levanter/trainer.py
+index 888773ff0b..af8a143e57 100644
+--- a/lib/levanter/src/levanter/trainer.py
++++ b/lib/levanter/src/levanter/trainer.py
+@@ -289,6 +289,7 @@ class Trainer:
+             else:
+                 self.tracker = config.tracker.init(self.run_id)
+ 
++        self._default_checkpointer = None
+         if add_default_hooks:
+             self._add_default_hooks()
+ 
+@@ -376,6 +377,8 @@ class Trainer:
+         return self
+ 
+     def __exit__(self, *args):
++        if self._default_checkpointer is not None:
++            self._default_checkpointer.wait_until_finished()
+         problems = []
+         for cmanager in reversed(self._cmanagers):
+             try:
+@@ -578,6 +581,7 @@ class Trainer:
+         self.add_hook(levanter.callbacks.log_step_info(self.config.num_train_steps), every=1)
+         # engine.add_hook(callbacks.log_memory_usage(), every=1)
+         checkpointer = self.config.checkpointer.create(self.run_id)
++        self._default_checkpointer = checkpointer
+ 
+         def checkpoint_hook(info, force=False):
+             checkpointer.on_step(tree=info.state.saveable_state, step=info.step, force=force)
