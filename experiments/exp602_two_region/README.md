@@ -111,3 +111,47 @@ done
 ```
 
 Each submission writes its code revision, image, input manifest digest and bundle digest to `submission.json` in its CoreWeave output prefix. Every scheduled checkpoint archive contains the native trainer state and the Hugging Face model. Between scheduled exports the worker rotates two native recovery archives. It updates `resume.json` after verifying each upload. On an Iris restart it validates and loads the last committed archive. Iris retains live metrics and the worker archives a timestamped log on exit.
+
+## Reproduce the development evaluation
+
+Each batch worker scores the six checkpoints of one training arm on one H100.
+The worker verifies the reference, release and full training archive by SHA-256, extracts the Hugging Face model, and runs the repository's locked evals_v2 scorer with BF16 and both strands.
+The human GRCh38 reference and development parquet locations, sizes and hashes are in `evaluation/inputs.json`.
+The release uses 1-based variant positions, which the scorer converts when extracting the 255-base window.
+The durable score files contain allele coordinates, labels, match groups and both strand scores.
+
+The submitted evaluation bundle contains the scorer at `2d3c6b8a380197e8d22224e195141c2decd058e0`, the four verified input files and the Linux x86-64 uv 0.11.31 executable.
+The bundle is stored at `s3://marin-us-east-02a/marin/experiments/issue-602/inputs/c142168a99154b441db0df45b0b53cdd9340b6e7654b774fe955c6e13ee892c8.tar.gz` (an uncompressed tar despite its object suffix).
+The corrected Iris launcher at `67efb88d` selects the locked Python 3.13 environment explicitly.
+The first four attempts exited before loading a checkpoint.
+The job names used for the analysis are recorded in `evaluation/jobs.json`.
+
+To rebuild the bundle, start in the experiment checkout and set DATA to a local directory containing the four files named in the manifest, UV_BIN to the uv 0.11.31 executable, and CURRENT_MARIN to your authenticated Iris launcher checkout.
+Use a fresh run suffix and obtain compute approval before submission.
+
+```bash
+EXP="$PWD/experiments/exp602_two_region"
+scratch=$(mktemp -d)
+mkdir -p "$scratch/bundle/repo" "$scratch/bundle/data"
+git archive 2d3c6b8a380197e8d22224e195141c2decd058e0 pyproject.toml README.md src snakemake/analysis/evals_v2 experiments/exp602_two_region | tar -x -C "$scratch/bundle/repo"
+cp "$UV_BIN" "$scratch/bundle/uv"
+cp "$DATA"/{train.parquet,genome.fa.gz,genome.fa.gz.fai,genome.fa.gz.gzi} "$scratch/bundle/data/"
+tar -cf "$scratch/input.tar" -C "$scratch/bundle" repo data uv
+for arm in balanced proportional upstream_only cds_only; do
+  uv run --no-project --with boto3==1.44.1 python "$EXP/h100/submit.py" "$scratch/input.tar" \
+    --launcher "$CURRENT_MARIN" --evaluate-arm "$arm" --job-name "exp602-${arm//_/-}-eval-$SUFFIX"
+done
+```
+
+To reconstruct the paper tables on CPU, run the following in this experiment directory with the verified development parquet and CoreWeave read credentials.
+The summary script checks the identities, counts, scores and checkpoint provenance before calculating pooled average precision.
+Within each class it resamples intact matched groups with the same draws across all four arms and six checkpoints, then combines the two class estimates within each draw.
+SEs describe variation across sampled variant groups for these four training runs.
+
+```bash
+uv run --no-project --python 3.13 --with-requirements evaluation/summary-requirements.txt \
+  python evaluation/summarize.py "$DATA/train.parquet" "$scratch/scores" "$scratch/summary" --fetch
+diff -u evaluation/results/score_artifacts.csv "$scratch/summary/score_artifacts.csv"
+diff -u evaluation/results/trajectory.csv "$scratch/summary/trajectory.csv"
+diff -u evaluation/results/paired_endpoint.csv "$scratch/summary/paired_endpoint.csv"
+```

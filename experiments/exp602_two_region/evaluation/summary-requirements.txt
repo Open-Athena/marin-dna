@@ -1,0 +1,7 @@
+# CPU dependencies selected by snakemake/analysis/evals_v2/uv.lock.
+boto3==1.41.5
+numpy==2.5.2
+pandas==2.3.3
+pyarrow==24.0.0
+scikit-learn==1.9.0
+scipy==1.18.0
