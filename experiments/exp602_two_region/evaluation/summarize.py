@@ -82,14 +82,14 @@ def read_scores(
                 raise ValueError(f"Nonfinite scores for {arm} at update {step}")
             rows[f"{arm}-{step}"] = frame.minus_llr_avg
             artifacts.append(
-                dict(
-                    arm=arm,
-                    step=step,
-                    job=f"/jk/{jobs[arm]}",
-                    checkpoint_sha256=result["checkpoint"]["sha256"],
-                    source_uri=f"s3://{bucket}/{scores['key']}",
-                    sha256=scores["sha256"],
-                )
+                {
+                    "arm": arm,
+                    "step": step,
+                    "job": f"/jk/{jobs[arm]}",
+                    "checkpoint_sha256": result["checkpoint"]["sha256"],
+                    "source_uri": f"s3://{bucket}/{scores['key']}",
+                    "sha256": scores["sha256"],
+                }
             )
     return rows, artifacts
 
@@ -148,33 +148,33 @@ def summarize(rows: pd.DataFrame, artifacts: list[dict], output: Path) -> None:
     for subset, (points, draws) in classes.items():
         for index, a in enumerate(artifacts):
             records.append(
-                dict(
-                    arm=a["arm"],
-                    subset=subset,
-                    value=points[index],
-                    se=draws[:, index].std(ddof=1),
-                    step=a["step"],
-                    tokens=a["step"] * 8192 * 256,
-                    split="train",
-                    score_type="minus_llr_avg",
-                    aggregation="unweighted_two_class_mean"
+                {
+                    "arm": a["arm"],
+                    "subset": subset,
+                    "value": points[index],
+                    "se": draws[:, index].std(ddof=1),
+                    "step": a["step"],
+                    "tokens": a["step"] * 8192 * 256,
+                    "split": "train",
+                    "score_type": "minus_llr_avg",
+                    "aggregation": "unweighted_two_class_mean"
                     if subset == "two_class_mean"
                     else "measured",
-                    source_uri=a["source_uri"],
-                )
+                    "source_uri": a["source_uri"],
+                }
             )
         paired = draws[:, balanced] - draws[:, proportional]
         lo, hi = np.quantile(paired, [0.025, 0.975])
         differences.append(
-            dict(
-                subset=subset,
-                balanced_minus_proportional=points[balanced] - points[proportional],
-                se=paired.std(ddof=1),
-                lower_95=lo,
-                upper_95=hi,
-                draws=len(draws),
-                seed=0,
-            )
+            {
+                "subset": subset,
+                "balanced_minus_proportional": points[balanced] - points[proportional],
+                "se": paired.std(ddof=1),
+                "lower_95": lo,
+                "upper_95": hi,
+                "draws": len(draws),
+                "seed": 0,
+            }
         )
     output.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(records).sort_values(["arm", "step", "subset"]).to_csv(

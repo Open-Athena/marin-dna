@@ -1,0 +1,42 @@
+[
+  {
+    "arm": "balanced",
+    "job": "/jk/exp602-balanced-h100-full-v1",
+    "updates": 11000,
+    "tokens": 23068672000,
+    "parameters": 1120772224,
+    "final_training_loss": 1.1891496181488037,
+    "final_attempt_log": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-balanced-h100-full-v1/train-20261202T070343Z.log",
+    "log_sha256": "3213e3861d2ccf13bd363d165ad27d18858215eac8d9899b64ea5b1814043bab"
+  },
+  {
+    "arm": "proportional",
+    "job": "/jk/exp602-proportional-h100-full-v1",
+    "updates": 11000,
+    "tokens": 23068672000,
+    "parameters": 1120772224,
+    "final_training_loss": 1.1321226358413696,
+    "final_attempt_log": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-proportional-h100-full-v1/train-20261202T015448Z.log",
+    "log_sha256": "58329ad1bc5d499a5636c0b93c73159f934005ba78a2c624c4a686f7ebf6ecb3"
+  },
+  {
+    "arm": "cds_only",
+    "job": "/jk/exp602-cds-only-h100-full-v1",
+    "updates": 11000,
+    "tokens": 23068672000,
+    "parameters": 1120772224,
+    "final_training_loss": 1.0701866149902344,
+    "final_attempt_log": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-cds-only-h100-full-v1/train-20261202T054349Z.log",
+    "log_sha256": "212fbab7d4bedf827032516f143de180a4ad82a4601a79f4fd5d058bf2c2739f"
+  },
+  {
+    "arm": "upstream_only",
+    "job": "/jk/exp602-upstream-only-h100-full-v1",
+    "updates": 11000,
+    "tokens": 23068672000,
+    "parameters": 1120772224,
+    "final_training_loss": 1.2272456884384155,
+    "final_attempt_log": "s3://marin-us-east-02a/marin/experiments/issue-602/exp602-upstream-only-h100-full-v1/train-20261202T015451Z.log",
+    "log_sha256": "697d5e13c74b3172be3e60f9b44e1d5cd72ba2284b556dddd8949bfa5e9e3d41"
+  }
+]

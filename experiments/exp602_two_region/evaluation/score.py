@@ -1,10 +1,11 @@
 """Score a production arm's six frozen checkpoints on the pinned development release."""
+
 import hashlib
 import json
 import os
-from pathlib import Path
 import tarfile
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -19,7 +20,10 @@ GROUP_COUNTS = {"missense_variant": 580, "tss_proximal": 205}
 
 def verify(path: Path, record: dict) -> None:
     with path.open("rb") as stream:
-        if path.stat().st_size != record["bytes"] or hashlib.file_digest(stream, "sha256").hexdigest() != record["sha256"]:
+        if (
+            path.stat().st_size != record["bytes"]
+            or hashlib.file_digest(stream, "sha256").hexdigest() != record["sha256"]
+        ):
             raise ValueError(f"Size or SHA-256 mismatch for {path.name}")
 
 
@@ -27,9 +31,13 @@ def development_rows(data: Path) -> pd.DataFrame:
     release = pd.read_parquet(data / "train.parquet", columns=IDENTITY)
     rows = release[release.subset.isin(GROUP_COUNTS)].reset_index(drop=True)
     groups = rows.groupby(["subset", "match_group"]).label
-    if (rows.isna().any().any() or rows.duplicated(IDENTITY[:4]).any()
-            or not groups.size().eq(10).all() or not groups.sum().eq(1).all()
-            or rows.groupby("subset").match_group.nunique().to_dict() != GROUP_COUNTS):
+    if (
+        rows.isna().any().any()
+        or rows.duplicated(IDENTITY[:4]).any()
+        or not groups.size().eq(10).all()
+        or not groups.sum().eq(1).all()
+        or rows.groupby("subset").match_group.nunique().to_dict() != GROUP_COUNTS
+    ):
         raise ValueError("Incomplete development alleles or matched groups")
     return rows
 
@@ -56,23 +64,45 @@ def main() -> None:
             verify(archive, checkpoint)
             folder = f"hf/step-{label}"
             with tarfile.open(archive) as packed:
-                members = [m for m in packed if m.name.startswith(folder + "/") and m.isfile()]
+                members = [
+                    m for m in packed if m.name.startswith(folder + "/") and m.isfile()
+                ]
                 packed.extractall(root, members=members, filter="data")
             genome = data / "genome.fa.gz"
-            scores = compute_variant_scores(root / folder, rows, genome, context_size=255,
-                                            batch_size=64, num_workers=2, torch_compile=False,
-                                            data_transform_on_the_fly=True, rc=True, bf16=True)
-            if not scores.index.equals(rows.index) or not np.isfinite(scores.to_numpy()).all():
+            scores = compute_variant_scores(
+                root / folder,
+                rows,
+                genome,
+                context_size=255,
+                batch_size=64,
+                num_workers=2,
+                torch_compile=False,
+                data_transform_on_the_fly=True,
+                rc=True,
+                bf16=True,
+            )
+            if (
+                not scores.index.equals(rows.index)
+                or not np.isfinite(scores.to_numpy()).all()
+            ):
                 raise ValueError("Score count, index or finite-value check failed")
             frame = rows.join(scores[["llr_fwd", "llr_rc"]])
             frame["minus_llr_avg"] = -(frame.llr_fwd + frame.llr_rc) / 2
             path = root / f"scores-{label + 1}.parquet"
             frame.to_parquet(path, index=False)
             artifact = upload(path, f"{prefix}/{path.name}")
-            artifacts.append(dict(checkpoint=checkpoint, scores=artifact))
-    receipt = dict(arm=os.environ["ARM"], split="train", gpu=torch.cuda.get_device_name(),
-                   torch=torch.__version__, cuda=torch.version.cuda, artifacts=artifacts)
-    client.put_object(Bucket=bucket, Key=f"{prefix}/results.json", Body=json.dumps(receipt).encode())
+            artifacts.append({"checkpoint": checkpoint, "scores": artifact})
+    receipt = {
+        "arm": os.environ["ARM"],
+        "split": "train",
+        "gpu": torch.cuda.get_device_name(),
+        "torch": torch.__version__,
+        "cuda": torch.version.cuda,
+        "artifacts": artifacts,
+    }
+    client.put_object(
+        Bucket=bucket, Key=f"{prefix}/results.json", Body=json.dumps(receipt).encode()
+    )
 
 
 if __name__ == "__main__":

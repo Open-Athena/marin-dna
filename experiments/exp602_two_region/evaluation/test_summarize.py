@@ -3,7 +3,6 @@
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score
-
 from summarize import bootstrap
 
 

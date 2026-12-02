@@ -155,3 +155,6 @@ diff -u evaluation/results/score_artifacts.csv "$scratch/summary/score_artifacts
 diff -u evaluation/results/trajectory.csv "$scratch/summary/trajectory.csv"
 diff -u evaluation/results/paired_endpoint.csv "$scratch/summary/paired_endpoint.csv"
 ```
+
+The archived terminal trainer summaries report 1,120,772,224 parameters and 23,068,672,000 input tokens in all four arms.
+The final training losses and checksums of the logs that report them are in `h100/training-results.json`.
