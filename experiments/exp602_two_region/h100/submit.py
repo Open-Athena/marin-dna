@@ -62,7 +62,7 @@ def main() -> None:
         resume_env = ["-e", "ARM", args.full_arm]
     if args.evaluate_arm:
         script = "run_eval.sh"
-        receipt.update(arm=args.evaluate_arm, h100s=1, split="train", score="minus_llr_avg",
+        receipt.update(arm=args.evaluate_arm, model_parameters=1120772224, h100s=1, split="train", score="minus_llr_avg",
                        experiment_commit=subprocess.check_output(
                            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, text=True).strip())
         resume_env = ["-e", "ARM", args.evaluate_arm]
