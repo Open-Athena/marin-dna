@@ -1,7 +1,7 @@
 # Scaling with final-batch training loss
 
 This analysis uses the eight v0.5 runs in [MarinDNA #605](https://github.com/Open-Athena/marin-dna/issues/605).
-Use gnuplot 6 on PATH (or set GNUPLOT to its executable path) and the Python dependencies pinned in analyze.py.
+The figures use Seaborn and the Python dependencies pinned in analyze.py.
 The checked-in inputs suffice to build all result tables and SVGs offline once these dependencies are installed.
 
 ```sh
@@ -32,7 +32,10 @@ The loss histories do not identify individual samples or realized regional share
 The scaling plot uses the final 100-step mean at fixed token exposure.
 The fit table includes the 10- and 50-step sensitivity analyses and the fixed human monitoring baseline.
 Its points represent one run per model size; differences between window lengths measure sensitivity to smoothing.
-The trajectory plot uses the trailing 100 steps at each of the 34 archived points for each model, except at step zero where only one observation exists.
+The trajectory plot gives the two measures independent y-axes and a shared model-size legend.
+It uses the trailing 100 steps at each of the 34 archived points for each model, except at step zero where only one observation exists.
 The VEP plot pairs negative regional monitoring loss and negative final 100-step mixture loss, with the same eight models and AUPRC measurements in each pair.
 Bars in those panels show the standard errors supplied by the paper, and lines are unweighted ordinary least squares.
-The correlations describe associations across model sizes.
+Each row is one benchmark and variant type, and the two loss definitions share its AUPRC scale.
+The paired correlation plot places each readout’s regional-loss correlation on the x-axis and its mixture-loss correlation on the y-axis, with both losses negated.
+The identity line marks identical correlations, and a second panel enlarges the positive range.

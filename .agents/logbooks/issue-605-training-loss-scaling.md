@@ -56,3 +56,12 @@ All 3,288 previously frozen observations agreed exactly with the expanded export
 Rebuilding the figures with the same offline command produced a 100-step-only Figure 4A, trailing 100-step S11 curves, and S8 comparisons against the final 100-step means.
 All 16 regional-versus-mixture Pearson correlations kept their sign.
 The largest change was for the Mendelian 3′ UTR probe (0.6454 to 0.7575).
+
+## 2026-12-11 · LOSS-605-004
+
+Rebuilt the issue figures with Seaborn from the frozen 100-step analysis tables.
+S11 uses independently scaled panels and one model-size legend.
+S8 uses two columns per benchmark and variant class, with a common AUPRC axis within each row.
+A paired correlation scatterplot shows the 16 comparisons and enlarges the positive range.
+In 14 of 16 comparisons the magnitude of the change in Pearson's r was at most 0.05.
+Across eight benchmark/subset comparisons per readout, the median signed change (mixture minus regional) was −0.014 for zero-shot and +0.004 for the linear probe.

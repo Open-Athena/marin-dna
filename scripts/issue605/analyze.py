@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["numpy==2.2.6", "scipy==1.17.0"]
+# dependencies = ["numpy==2.2.6", "scipy==1.17.0", "matplotlib==3.10.8", "pandas==2.2.2", "seaborn==0.13.2"]
 # ///
 """Build the issue 605 tables and figures from the frozen CSVs."""
 
@@ -9,8 +9,10 @@ import gzip
 from collections import defaultdict
 from pathlib import Path
 
-import os
-import subprocess
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import pandas as pd
+import seaborn as sns
 import numpy as np
 
 from paper_fit import _fit_kaplan_law
@@ -179,144 +181,234 @@ def vep(endpoints):
     return charts
 
 
-class Figure:
-    """Assemble a small standalone SVG using gnuplot's vector terminal."""
-
-    def __init__(self, name, size, layout):
-        self.cmd = [
-            f"set terminal svg size {size} fixed noenhanced font 'sans-serif,13' background rgb 'white'",
-            f"set output '{name}.svg'",
-            "set encoding utf8",
-            "set border 3",
-            "set tics out nomirror",
-            "set bars 0",
-            "set key opaque nobox samplen 1.4",
-            f"set multiplot layout {layout} rowsfirst",
-        ]
-        self.blocks = 0
-
-    def data(self, rows):
-        name = f"$d{self.blocks}"
-        self.blocks += 1
-        self.cmd.append(name + " << EOD")
-        self.cmd.extend(" ".join(str(v) for v in row) for row in rows)
-        self.cmd.append("EOD")
-        return name
-
-    def panel(self, title, xlabel, ylabel, series):
-        self.cmd.extend(
-            [
-                f"set title '{title}'",
-                f"set xlabel '{xlabel}'",
-                f"set ylabel '{ylabel}'",
-                "plot " + ", ".join(series),
-            ]
-        )
-
-    def save(self):
-        self.cmd += ["unset multiplot", "unset output"]
-        subprocess.run(
-            [os.environ.get("GNUPLOT", "gnuplot")],
-            cwd=OUT,
-            input="\n".join(self.cmd) + "\n",
-            text=True,
-            check=True,
-        )
+PALETTE = {"Zero-shot": "#ac541b", "Linear probe": "#1269a2"}
+LOSS_AXES = ["Regional monitoring", "Final 100-step mixture"]
 
 
-def render(endpoints, trajectories, fits, charts):
-    fig = Figure("scaling", "690,435", "1,1")
-    fig.cmd += [
-        "set logscale x",
-        "set xtics ('50M' 5e7, '100M' 1e8, '500M' 5e8, '1B' 1e9, '4B' 4e9)",
-        "set xrange [3.8e7:5e9]",
-    ]
-    data = fig.data((r["params"], r["train100"]) for r in endpoints)
+def save(fig, name):
+    fig.savefig(OUT / f"{name}.svg", metadata={"Date": None})
+    plt.close(fig)
+
+
+def scaling_figure(endpoints, fits):
+    frame = pd.DataFrame(endpoints)
     fit = next(f for f in fits if f["metric"] == "train100")
-    series = [
-        f"{data} u 1:2 w points pt 7 ps 1.2 lc rgb '#006da5' title 'Observed mean'"
-    ]
+    chart = sns.relplot(
+        data=frame,
+        x="params",
+        y="train100",
+        kind="scatter",
+        color="#1269a2",
+        s=45,
+        zorder=3,
+        height=4.1,
+        aspect=1.6,
+    )
     if fit["status"] == "ok":
-        grid = np.geomspace(endpoints[0]["params"], endpoints[-1]["params"], 96)
-        curve = fig.data(
-            zip(grid, fit["L_inf"] + fit["A"] * grid ** (-fit["alpha"]), strict=True)
-        )
-        series.append(
-            f"{curve} u 1:2 w lines lw 1.7 lc rgb '#006da5' title 'Power-law fit'"
-        )
-    fig.panel("Final 100 training steps", "Parameters", "Mean training loss", series)
-    fig.save()
+        params = np.geomspace(frame.params.min(), frame.params.max(), 100)
+        predicted = fit["L_inf"] + fit["A"] * params ** -fit["alpha"]
+        chart.ax.plot(params, predicted, color="#1269a2", lw=1.5)
+    chart.set(xscale="log").set_axis_labels(
+        "Parameters", "Mean loss over final 100 steps"
+    )
+    chart.ax.set_xticks([5e7, 1e8, 5e8, 1e9, 4e9], ["50M", "100M", "500M", "1B", "4B"])
+    chart.tight_layout()
+    save(chart.figure, "scaling")
 
-    fig = Figure("trajectories", "1000,410", "1,2")
-    colors = [
-        "#440154",
-        "#46327e",
-        "#365c8d",
-        "#277f8e",
-        "#1fa187",
-        "#4ac16d",
-        "#83b82f",
-        "#a57600",
-    ]
-    ymax = max(max(r["train100"], r["monitor"]) for r in trajectories)
-    ymin = min(min(r["train100"], r["monitor"]) for r in trajectories)
-    fig.cmd += [
-        f"set yrange [{ymin - 0.08}:{ymax + 0.08}]",
-        "set key right top maxrows 4",
-    ]
-    for metric, title in [
-        ("train100", "Training objective · trailing 100 steps"),
-        ("monitor", "Human monitoring loss"),
-    ]:
-        series = []
-        for r, color in zip(endpoints, colors, strict=True):
-            rows = sorted(
-                (a for a in trajectories if a["params"] == r["params"]),
-                key=lambda a: a["step"],
-            )
-            data = fig.data((a["step"] / 1000, a[metric]) for a in rows)
-            series.append(
-                f"{data} u 1:2 w lines lw 1.6 lc rgb '{color}' title '{r['params'] / 1e6:.0f}M'"
-            )
-        fig.panel(title, "Optimizer step (thousands)", "Loss", series)
-    fig.save()
 
-    fig = Figure("vep", "1570,1250", "4,4")
-    fig.cmd.append("set key font 'sans-serif,11' outside top center horizontal")
+def trajectory_figure(trajectories):
+    frame = pd.DataFrame(trajectories).sort_values(["params", "step"])
+    frame["Model size"] = frame.params.map(
+        lambda n: f"{n / 1e9:.2f}B" if n >= 1e9 else f"{n / 1e6:.0f}M"
+    )
+    frame["step_k"] = frame.step / 1000
+    frame = frame.melt(
+        id_vars=["Model size", "step_k"],
+        value_vars=["train100", "monitor"],
+        var_name="measure",
+        value_name="loss",
+    )
+    frame["measure"] = frame.measure.map(
+        {
+            "train100": "Training loss · trailing 100 steps",
+            "monitor": "Human monitoring loss",
+        }
+    )
+    grid = sns.relplot(
+        data=frame,
+        x="step_k",
+        y="loss",
+        col="measure",
+        hue="Model size",
+        kind="line",
+        estimator=None,
+        palette="viridis",
+        height=3.6,
+        aspect=1.12,
+        facet_kws={"sharey": False},
+    )
+    grid.set_titles("{col_name}").set_axis_labels("Optimizer step (thousands)", "Loss")
+    save(grid.figure, "trajectories")
+
+
+def vep_panels(charts):
+    rows = []
     for dataset, title, region, series in charts:
-        bounds = [(min(y - se), max(y + se)) for _, _, _, _, y, se in series]
-        low = min(a for a, _ in bounds)
-        high = max(b for _, b in bounds)
-        pad = 0.08 * (high - low)
-        fig.cmd.append(f"set yrange [{low - pad}:{high + pad}]")
-        for axis, xlabel in [
-            (0, f"−{region.upper() if region == 'cds' else region} monitoring loss"),
-            (1, "−Final 100-step training loss"),
-        ]:
-            traces = []
-            for label, color, region_x, train_x, y, se in series:
-                x = (region_x, train_x)[axis]
-                data = fig.data(zip(x, y, se, strict=True))
-                xx = np.array([min(x), max(x)])
-                line = fig.data(
-                    zip(xx, np.polyval(np.polyfit(x, y, 1), xx), strict=True)
+        row_name = (
+            f"{'Mendelian' if dataset == 'mendelian_traits' else 'SGE'} · {title}"
+        )
+        for label, _, region_x, train_x, y, se in series:
+            for measure, x in zip(LOSS_AXES, (region_x, train_x), strict=True):
+                rows.extend(
+                    dict(
+                        panel=row_name,
+                        measure=measure,
+                        readout=label,
+                        neg_loss=a,
+                        auprc=b,
+                        se=c,
+                    )
+                    for a, b, c in zip(x, y, se, strict=True)
                 )
-                traces.extend(
-                    [
-                        f"{data} u 1:2:3 w yerrorbars pt 7 ps .65 lc rgb '{color}' title '{label}'",
-                        f"{line} u 1:2 w lines lc rgb '{color}' notitle",
-                    ]
-                )
-            fig.panel(
-                f"{'Mendelian' if dataset == 'mendelian_traits' else 'SGE'} · {title}",
-                xlabel,
-                "AUPRC (%)",
-                traces,
+    frame = pd.DataFrame(rows)
+    grid = sns.FacetGrid(
+        frame,
+        row="panel",
+        col="measure",
+        col_order=LOSS_AXES,
+        height=2.15,
+        aspect=1.64,
+        sharex=False,
+        sharey="row",
+    )
+
+    def panel(data, **kwargs):
+        ax = plt.gca()
+        for label, observations in data.groupby("readout", sort=False):
+            color = PALETTE[label]
+            ax.errorbar(
+                observations.neg_loss,
+                observations.auprc,
+                yerr=observations.se,
+                fmt="none",
+                ecolor=color,
+                elinewidth=0.85,
+                capsize=0,
             )
-    fig.save()
+            sns.regplot(
+                data=observations,
+                x="neg_loss",
+                y="auprc",
+                ci=None,
+                ax=ax,
+                color=color,
+                scatter_kws={"s": 18},
+                line_kws={"lw": 1.2},
+                label=label,
+            )
+
+    grid.map_dataframe(panel)
+    grid.set_titles("").set_axis_labels("Negative loss", "AUPRC (%)")
+    for i, row in enumerate(grid.row_names):
+        grid.axes[i, 0].set_title(row, loc="left", fontsize=10, weight="bold", pad=3)
+    fig = grid.figure
+    fig.subplots_adjust(
+        left=0.12, right=0.98, top=0.948, bottom=0.035, hspace=0.53, wspace=0.24
+    )
+    for ax, title in zip(grid.axes[0], LOSS_AXES, strict=True):
+        box = ax.get_position()
+        fig.text((box.x0 + box.x1) / 2, 0.973, title, ha="center", weight="bold")
+    handles, labels = grid.axes[0, 0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.55, 1.002),
+        ncol=2,
+        frameon=False,
+    )
+    save(fig, "vep")
+
+
+def correlation_figure():
+    frame = pd.read_csv(OUT / "vep_correlations.csv")
+    frame["Readout"] = frame.readout.map(
+        {"minus_llr_avg": "Zero-shot", "probe_score": "Linear probe"}
+    )
+    frame["Benchmark"] = frame.benchmark.map(
+        {"mendelian_traits": "Mendelian", "sge": "SGE"}
+    )
+    fig, axes = plt.subplots(1, 2, figsize=(8.5, 4.45))
+    for i, (ax, limits, title) in enumerate(
+        zip(
+            axes,
+            [(-1.03, 1.03), (0.54, 1.015)],
+            ["All 16 comparisons", "Detail: positive correlations"],
+            strict=True,
+        )
+    ):
+        sns.scatterplot(
+            data=frame,
+            x="regional_r",
+            y="train100_r",
+            hue="Readout",
+            style="Benchmark",
+            palette=PALETTE,
+            markers={"Mendelian": "o", "SGE": "s"},
+            s=50,
+            ax=ax,
+            legend=(i == 0),
+            zorder=3,
+        )
+        ax.plot(limits, limits, ls="--", color="0.45", lw=1, zorder=1)
+        ax.set(
+            xlim=limits,
+            ylim=limits,
+            aspect="equal",
+            title=title,
+            xlabel="r(AUPRC, −regional loss)",
+            ylabel="r(AUPRC, −mixture loss)" if i == 0 else "",
+        )
+    point = frame[
+        (frame.subset == "3_prime_UTR_variant") & (frame.readout == "probe_score")
+    ].iloc[0]
+    axes[1].annotate(
+        "3′ UTR probe",
+        (point.regional_r, point.train100_r),
+        xytext=(-10, 12),
+        textcoords="offset points",
+        fontsize=9,
+    )
+    handles, labels = axes[0].get_legend_handles_labels()
+    axes[0].get_legend().remove()
+    fig.legend(
+        handles,
+        labels,
+        ncol=6,
+        frameon=False,
+        loc="upper center",
+        fontsize=9,
+        columnspacing=0.8,
+        handletextpad=0.3,
+    )
+    sns.despine()
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    save(fig, "correlations")
 
 
 if __name__ == "__main__":
+    sns.set_theme(style="ticks", context="paper", font_scale=1.12)
+    mpl.rcParams.update(
+        {
+            "svg.fonttype": "none",
+            "svg.hashsalt": "marindna605",
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+        }
+    )
     OUT.mkdir(exist_ok=True)
     endpoints, trajectories = extract()
-    render(endpoints, trajectories, scaling(endpoints), vep(endpoints))
+    scaling_figure(endpoints, scaling(endpoints))
+    trajectory_figure(trajectories)
+    vep_panels(vep(endpoints))
+    correlation_figure()
