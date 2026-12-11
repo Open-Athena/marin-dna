@@ -5,6 +5,7 @@
 """Build the issue 605 tables and figures from the frozen CSVs."""
 
 import csv
+import gzip
 from collections import defaultdict
 from pathlib import Path
 
@@ -18,8 +19,6 @@ BASE = Path(__file__).resolve().parent
 OUT = BASE / "results"
 WINDOWS = (10, 50, 100)
 SOURCES = ("monitor", "train10", "train50", "train100")
-LABELS = ("Human monitoring", "Final 10 steps", "Final 50 steps", "Final 100 steps")
-COLORS = ("#5b676e", "#006da5", "#b25a13", "#007c67")
 
 
 def read(name):
@@ -37,10 +36,11 @@ def write(name, rows):
 def extract():
     configs = {r["run_name"]: r for r in read("sequence_loss_scaling_results")}
     raw = defaultdict(dict)
-    for r in read("training_steps"):
-        run, step, loss = r["run_id"], int(r["step"]), float(r["train_loss"])
-        assert step not in raw[run] and np.isfinite(loss)
-        raw[run][step] = loss
+    with gzip.open(BASE / "input/training_steps.csv.gz", "rt") as file:
+        for r in csv.DictReader(file):
+            run, step, loss = r["run_id"], int(r["step"]), float(r["train_loss"])
+            assert step not in raw[run] and np.isfinite(loss)
+            raw[run][step] = loss
     endpoints, trajectories = [], []
     for r in read("scaling_history"):
         run, t = r["run_id"], int(r["_step"])
@@ -56,8 +56,8 @@ def extract():
                 run_id=run,
                 params=params,
                 step=t,
-                n_steps=min(10, t + 1),
-                train10=trailing(10),
+                n_steps=min(100, t + 1),
+                train100=trailing(100),
                 monitor=float(r["eval/loss"]),
             )
         )
@@ -128,7 +128,8 @@ def vep(endpoints):
     for row in read("vep_by_sequence_likelihood"):
         groups[(row["dataset"], row["subset"], row["score_type"])].append(row)
     params = [r["params"] for r in endpoints]
-    train_x = -np.array([r["train10"] for r in endpoints])
+    window_x = {n: -np.array([r[f"train{n}"] for r in endpoints]) for n in WINDOWS}
+    train_x = window_x[100]
     panels = [
         ("missense_variant", "Missense", "cds"),
         ("splicing", "Splicing", "cds"),
@@ -167,9 +168,10 @@ def vep(endpoints):
                 n_models=len(y),
             )
             series.append((label, color, region_x, train_x, y, se))
-            for key, x in [("regional_r", region_x), ("mixture_r", train_x)]:
-                corr[key] = np.corrcoef(x, y)[0, 1]
-            corr["delta_r"] = corr["mixture_r"] - corr["regional_r"]
+            corr["regional_r"] = np.corrcoef(region_x, y)[0, 1]
+            for n, x in window_x.items():
+                corr[f"train{n}_r"] = np.corrcoef(x, y)[0, 1]
+            corr["delta_r_100_vs_regional"] = corr["train100_r"] - corr["regional_r"]
             correlations.append(corr)
         charts.append((dataset, title, region, series))
     assert len(groups) == len(correlations) == 16
@@ -223,40 +225,26 @@ class Figure:
 
 
 def render(endpoints, trajectories, fits, charts):
-    fig = Figure("scaling", "950,395", "1,2")
+    fig = Figure("scaling", "690,435", "1,1")
     fig.cmd += [
         "set logscale x",
         "set xtics ('50M' 5e7, '100M' 1e8, '500M' 5e8, '1B' 1e9, '4B' 4e9)",
         "set xrange [3.8e7:5e9]",
     ]
-    series = []
-    for i, (key, label, color, fit) in enumerate(
-        zip(SOURCES, LABELS, COLORS, fits, strict=True)
-    ):
-        data = fig.data((r["params"], r[key]) for r in endpoints)
-        style = f"lc rgb '{color}'"
-        series.append(
-            f"{data} u 1:2 w points pt {(7, 7, 4, 8)[i]} ps 1 {style} title '{label}'"
+    data = fig.data((r["params"], r["train100"]) for r in endpoints)
+    fit = next(f for f in fits if f["metric"] == "train100")
+    series = [
+        f"{data} u 1:2 w points pt 7 ps 1.2 lc rgb '#006da5' title 'Observed mean'"
+    ]
+    if fit["status"] == "ok":
+        grid = np.geomspace(endpoints[0]["params"], endpoints[-1]["params"], 96)
+        curve = fig.data(
+            zip(grid, fit["L_inf"] + fit["A"] * grid ** (-fit["alpha"]), strict=True)
         )
-        if fit["status"] == "ok":
-            lo, hi = endpoints[0]["params"], endpoints[-1]["params"]
-            grid = np.geomspace(lo, hi, 96)
-            curve = fig.data(
-                zip(
-                    grid, fit["L_inf"] + fit["A"] * grid ** (-fit["alpha"]), strict=True
-                )
-            )
-            series.append(
-                f"{curve} u 1:2 w lines dt {(1, 1, 2, 3)[i]} lw 1.6 {style} notitle"
-            )
-        if i in (0, 3):
-            fig.panel(
-                "Fixed human sequences" if i == 0 else "Final training batches",
-                "Parameters",
-                "Loss",
-                series,
-            )
-            series = []
+        series.append(
+            f"{curve} u 1:2 w lines lw 1.7 lc rgb '#006da5' title 'Power-law fit'"
+        )
+    fig.panel("Final 100 training steps", "Parameters", "Mean training loss", series)
     fig.save()
 
     fig = Figure("trajectories", "1000,410", "1,2")
@@ -270,14 +258,14 @@ def render(endpoints, trajectories, fits, charts):
         "#83b82f",
         "#a57600",
     ]
-    ymax = max(max(r["train10"], r["monitor"]) for r in trajectories)
-    ymin = min(min(r["train10"], r["monitor"]) for r in trajectories)
+    ymax = max(max(r["train100"], r["monitor"]) for r in trajectories)
+    ymin = min(min(r["train100"], r["monitor"]) for r in trajectories)
     fig.cmd += [
         f"set yrange [{ymin - 0.08}:{ymax + 0.08}]",
         "set key right top maxrows 4",
     ]
     for metric, title in [
-        ("train10", "Training objective · trailing 10 steps"),
+        ("train100", "Training objective · trailing 100 steps"),
         ("monitor", "Human monitoring loss"),
     ]:
         series = []
@@ -303,7 +291,7 @@ def render(endpoints, trajectories, fits, charts):
         fig.cmd.append(f"set yrange [{low - pad}:{high + pad}]")
         for axis, xlabel in [
             (0, f"−{region.upper() if region == 'cds' else region} monitoring loss"),
-            (1, "−Mixture training loss"),
+            (1, "−Final 100-step training loss"),
         ]:
             traces = []
             for label, color, region_x, train_x, y, se in series:

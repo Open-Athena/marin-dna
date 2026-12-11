@@ -1,6 +1,8 @@
 """Refresh the checked-in W&B windows. Requires curl with W&B access."""
 
 import csv
+import gzip
+import io
 import json
 import math
 import subprocess
@@ -81,10 +83,13 @@ def main():
     for run, anchors in sorted(archived.items()):
         end = max(anchors)
         assert len(anchors) == 34 and end == 215573
-        intervals = [
-            (max(0, step - 9), step) for step in sorted(anchors) if step < end - 99
-        ]
-        intervals.append((end - 99, end))
+        intervals = []
+        for step in sorted(anchors):
+            lo = max(0, step - 99)
+            if intervals and lo <= intervals[-1][1] + 1:
+                intervals[-1] = (intervals[-1][0], step)
+            else:
+                intervals.append((lo, step))
         found = fetch(run, intervals)
         assert all(
             math.isclose(found[s], loss, abs_tol=1e-7, rel_tol=0)
@@ -92,7 +97,10 @@ def main():
         )
         output.extend((run, step, loss) for step, loss in sorted(found.items()))
         print(f"{run}: {len(found)} unique steps", flush=True)
-    with (INPUT / "training_steps.csv").open("w") as file:
+    with (
+        gzip.GzipFile(INPUT / "training_steps.csv.gz", "wb", mtime=0) as compressed,
+        io.TextIOWrapper(compressed, encoding="utf-8", newline="") as file,
+    ):
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["run_id", "step", "train_loss"])
         writer.writerows(output)

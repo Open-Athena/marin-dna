@@ -44,3 +44,15 @@ The Pearson correlation kept its sign in all 16 S8 benchmark/subset/readout comp
 The largest absolute change was 0.116 for the Mendelian 3′ UTR probe (0.645 regional, 0.762 mixed).
 These are descriptive fits across eight model sizes, each with one run.
 The final-batch figure describes the logged training objective on incoming examples; sample replay and realized regional proportions cannot be established from these scalars.
+
+## 2026-12-11 · LOSS-605-003
+
+We selected 100 steps for presentation after comparing the three endpoint fits.
+All model orderings agreed, and the residual RMSE was slightly lower for 100 than for 50 steps.
+This is a descriptive window choice for the figures and was made after the initial analysis.
+
+Re-running `python fetch_history.py` in `scripts/issue605` produced 25,776 distinct records, covering all 272 trailing windows.
+All 3,288 previously frozen observations agreed exactly with the expanded export.
+Rebuilding the figures with the same offline command produced a 100-step-only Figure 4A, trailing 100-step S11 curves, and S8 comparisons against the final 100-step means.
+All 16 regional-versus-mixture Pearson correlations kept their sign.
+The largest change was for the Mendelian 3′ UTR probe (0.6454 to 0.7575).

@@ -335,91 +335,91 @@
 </g>
 	<g id="gnuplot_plot_1b"  fill="none"><title>gnuplot_plot_1b</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,196.12 L486.21,170.03 M510.10,174.25 L510.10,150.25 M553.48,167.80 L553.48,145.04 M588.94,168.49 L588.94,146.45
-		M629.93,188.52 L629.93,165.88 M674.10,202.34 L674.10,183.61 M704.86,228.95 L704.86,203.58 M730.84,227.51 L730.84,202.33
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,196.12 L488.50,170.03 M511.95,174.25 L511.95,150.25 M553.90,167.80 L553.90,145.04 M589.33,168.49 L589.33,146.45
+		M630.01,188.52 L630.01,165.88 M674.55,202.34 L674.55,183.61 M706.10,228.95 L706.10,203.58 M732.10,227.51 L732.10,202.33
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,183.07) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,183.07) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,183.07) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,162.25) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,183.07) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,162.25) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,162.25) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,156.42) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,162.25) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,156.42) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,156.42) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,157.47) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,156.42) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,157.47) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,157.47) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,177.20) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,157.47) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,177.20) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,177.20) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,192.98) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,177.20) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,192.98) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,192.98) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,216.26) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,192.98) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,216.26) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,216.26) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,214.92) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,216.26) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,214.92) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,214.92) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,214.92) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2b"  fill="none"><title>gnuplot_plot_2b</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,157.35 L730.84,207.27  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,157.38 L732.10,207.55  '/></g>
 	</g>
 	<g id="gnuplot_plot_3b"  fill="none"><title>gnuplot_plot_3b</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,207.36 L486.21,181.67 M510.10,195.93 L510.10,177.68 M553.48,172.58 L553.48,144.99 M588.94,146.04 L588.94,126.54
-		M629.93,141.45 L629.93,116.43 M674.10,126.63 L674.10,108.16 M704.86,112.50 L704.86,93.86 M730.84,108.92 L730.84,86.41
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,207.36 L488.50,181.67 M511.95,195.93 L511.95,177.68 M553.90,172.58 L553.90,144.99 M589.33,146.04 L589.33,126.54
+		M630.01,141.45 L630.01,116.43 M674.55,126.63 L674.55,108.16 M706.10,112.50 L706.10,93.86 M732.10,108.92 L732.10,86.41
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,194.52) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,194.52) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,194.52) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,186.80) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,194.52) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,186.80) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,186.80) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,158.79) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,186.80) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,158.79) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,158.79) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,136.29) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,158.79) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,136.29) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,136.29) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,128.94) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,136.29) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,128.94) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,128.94) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,117.39) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,128.94) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,117.39) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,117.39) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,103.18) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,117.39) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,103.18) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,103.18) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,97.67) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,103.18) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,97.67) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,97.67) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,97.67) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4b"  fill="none"><title>gnuplot_plot_4b</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,189.59 L730.84,92.32  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,189.19 L732.10,92.10  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '486.57,26.25 742.91,26.25 742.91,9.75 486.57,9.75 '/>
@@ -471,7 +471,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(614.74,303.08)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -797,91 +797,91 @@
 </g>
 	<g id="gnuplot_plot_1d"  fill="none"><title>gnuplot_plot_1d</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,228.95 L1271.21,207.39 M1295.10,204.61 L1295.10,184.00 M1338.48,177.40 L1338.48,160.19 M1373.94,158.21 L1373.94,143.29
-		M1414.93,148.93 L1414.93,135.27 M1459.10,123.07 L1459.10,106.84 M1489.86,122.56 L1489.86,105.45 M1515.84,124.92 L1515.84,108.72
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,228.95 L1273.50,207.39 M1296.95,204.61 L1296.95,184.00 M1338.90,177.40 L1338.90,160.19 M1374.33,158.21 L1374.33,143.29
+		M1415.01,148.93 L1415.01,135.27 M1459.55,123.07 L1459.55,106.84 M1491.10,122.56 L1491.10,105.45 M1517.10,124.92 L1517.10,108.72
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,218.17) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,218.17) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,218.17) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,194.30) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,218.17) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,194.30) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,194.30) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,168.80) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,194.30) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,168.80) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,168.80) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,150.75) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,168.80) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,150.75) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,150.75) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,142.10) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,150.75) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,142.10) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,142.10) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,114.96) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,142.10) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,114.96) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,114.96) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,114.00) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,114.96) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,114.00) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,114.00) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,116.82) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,114.00) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,116.82) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,116.82) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,116.82) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2d"  fill="none"><title>gnuplot_plot_2d</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,203.98 L1515.84,102.07  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,203.52 L1517.10,101.87  '/></g>
 	</g>
 	<g id="gnuplot_plot_3d"  fill="none"><title>gnuplot_plot_3d</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,181.57 L1271.21,156.52 M1295.10,178.23 L1295.10,155.75 M1338.48,158.40 L1338.48,136.74 M1373.94,145.03 L1373.94,124.81
-		M1414.93,130.55 L1414.93,111.22 M1459.10,110.58 L1459.10,91.83 M1489.86,113.44 L1489.86,91.19 M1515.84,102.63 L1515.84,86.41
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,181.57 L1273.50,156.52 M1296.95,178.23 L1296.95,155.75 M1338.90,158.40 L1338.90,136.74 M1374.33,145.03 L1374.33,124.81
+		M1415.01,130.55 L1415.01,111.22 M1459.55,110.58 L1459.55,91.83 M1491.10,113.44 L1491.10,91.19 M1517.10,102.63 L1517.10,86.41
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,169.04) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,169.04) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,169.04) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,166.99) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,169.04) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,166.99) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,166.99) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,147.57) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,166.99) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,147.57) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,147.57) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,134.92) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,147.57) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,134.92) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,134.92) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,120.89) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,134.92) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,120.89) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,120.89) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,101.21) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,120.89) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,101.21) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,101.21) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,102.32) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,101.21) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,102.32) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,102.32) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,94.52) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,102.32) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,94.52) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,94.52) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,94.52) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4d"  fill="none"><title>gnuplot_plot_4d</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,169.90 L1515.84,90.29  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,169.59 L1517.10,90.10  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '1271.57,26.25 1527.91,26.25 1527.91,9.75 1271.57,9.75 '/>
@@ -933,7 +933,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(1399.74,303.08)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -1279,91 +1279,91 @@
 </g>
 	<g id="gnuplot_plot_1f"  fill="none"><title>gnuplot_plot_1f</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,536.98 L486.21,510.49 M510.10,541.45 L510.10,513.87 M553.48,528.42 L553.48,495.60 M588.94,517.60 L588.94,487.73
-		M629.93,514.23 L629.93,490.90 M674.10,506.86 L674.10,468.42 M704.86,506.77 L704.86,477.50 M730.84,478.69 L730.84,443.18
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,536.98 L488.50,510.49 M511.95,541.45 L511.95,513.87 M553.90,528.42 L553.90,495.60 M589.33,517.60 L589.33,487.73
+		M630.01,514.23 L630.01,490.90 M674.55,506.86 L674.55,468.42 M706.10,506.77 L706.10,477.50 M732.10,478.69 L732.10,443.18
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,523.73) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,523.73) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,523.73) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,527.66) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,523.73) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,527.66) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,527.66) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,512.01) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,527.66) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,512.01) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,512.01) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,502.66) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,512.01) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,502.66) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,502.66) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,502.57) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,502.66) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,502.57) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,502.57) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,487.64) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,502.57) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,487.64) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,487.64) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,492.13) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,487.64) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,492.13) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,492.13) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,460.94) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,492.13) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,460.94) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,460.94) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,460.94) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2f"  fill="none"><title>gnuplot_plot_2f</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,528.56 L730.84,474.34  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,528.38 L732.10,474.18  '/></g>
 	</g>
 	<g id="gnuplot_plot_3f"  fill="none"><title>gnuplot_plot_3f</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,476.70 L486.21,439.14 M510.10,465.61 L510.10,426.26 M553.48,457.03 L553.48,413.47 M588.94,448.59 L588.94,405.94
-		M629.93,477.62 L629.93,434.50 M674.10,450.23 L674.10,411.43 M704.86,459.61 L704.86,418.48 M730.84,440.83 L730.84,398.91
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,476.70 L488.50,439.14 M511.95,465.61 L511.95,426.26 M553.90,457.03 L553.90,413.47 M589.33,448.59 L589.33,405.94
+		M630.01,477.62 L630.01,434.50 M674.55,450.23 L674.55,411.43 M706.10,459.61 L706.10,418.48 M732.10,440.83 L732.10,398.91
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,457.92) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,457.92) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,457.92) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,445.93) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,457.92) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,445.93) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,445.93) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,435.25) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,445.93) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,435.25) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,435.25) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,427.26) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,435.25) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,427.26) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,427.26) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,456.06) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,427.26) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,456.06) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,456.06) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,430.83) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,456.06) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,430.83) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,430.83) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,439.05) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,430.83) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,439.05) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,439.05) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,419.87) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,439.05) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,419.87) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,419.87) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,419.87) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4f"  fill="none"><title>gnuplot_plot_4f</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,450.00 L730.84,428.27  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,449.91 L732.10,428.23  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '486.57,338.75 742.91,338.75 742.91,322.25 486.57,322.25 '/>
@@ -1415,7 +1415,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(614.74,615.58)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -1721,91 +1721,91 @@
 </g>
 	<g id="gnuplot_plot_1h"  fill="none"><title>gnuplot_plot_1h</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,541.45 L1271.21,533.14 M1295.10,540.10 L1295.10,533.34 M1338.48,535.49 L1338.48,521.90 M1373.94,540.83 L1373.94,525.10
-		M1414.93,528.18 L1414.93,508.93 M1459.10,509.29 L1459.10,489.92 M1489.86,498.83 L1489.86,485.47 M1515.84,495.20 L1515.84,423.45
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,541.45 L1273.50,533.14 M1296.95,540.10 L1296.95,533.34 M1338.90,535.49 L1338.90,521.90 M1374.33,540.83 L1374.33,525.10
+		M1415.01,528.18 L1415.01,508.93 M1459.55,509.29 L1459.55,489.92 M1491.10,498.83 L1491.10,485.47 M1517.10,495.20 L1517.10,423.45
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,537.29) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,537.29) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,537.29) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,536.72) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,537.29) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,536.72) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,536.72) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,528.69) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,536.72) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,528.69) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,528.69) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,532.96) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,528.69) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,532.96) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,532.96) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,518.55) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,532.96) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,518.55) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,518.55) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,499.61) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,518.55) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,499.61) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,499.61) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,492.15) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,499.61) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,492.15) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,492.15) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,459.33) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,492.15) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,459.33) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,459.33) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,459.33) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2h"  fill="none"><title>gnuplot_plot_2h</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,547.60 L1515.84,479.44  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,547.45 L1517.10,479.16  '/></g>
 	</g>
 	<g id="gnuplot_plot_3h"  fill="none"><title>gnuplot_plot_3h</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,505.92 L1271.21,479.84 M1295.10,509.27 L1295.10,484.18 M1338.48,487.03 L1338.48,435.44 M1373.94,500.00 L1373.94,460.67
-		M1414.93,500.72 L1414.93,462.93 M1459.10,448.84 L1459.10,398.91 M1489.86,453.09 L1489.86,419.30 M1515.84,462.71 L1515.84,400.63
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,505.92 L1273.50,479.84 M1296.95,509.27 L1296.95,484.18 M1338.90,487.03 L1338.90,435.44 M1374.33,500.00 L1374.33,460.67
+		M1415.01,500.72 L1415.01,462.93 M1459.55,448.84 L1459.55,398.91 M1491.10,453.09 L1491.10,419.30 M1517.10,462.71 L1517.10,400.63
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,492.88) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,492.88) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,492.88) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,496.72) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,492.88) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,496.72) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,496.72) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,461.23) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,496.72) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,461.23) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,461.23) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,480.33) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,461.23) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,480.33) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,480.33) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,481.83) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,480.33) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,481.83) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,481.83) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,423.87) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,481.83) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,423.87) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,423.87) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,436.20) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,423.87) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,436.20) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,436.20) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,431.67) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,436.20) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,431.67) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,431.67) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,431.67) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4h"  fill="none"><title>gnuplot_plot_4h</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,497.31 L1515.84,429.58  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,497.09 L1517.10,429.38  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '1271.57,338.75 1527.91,338.75 1527.91,322.25 1271.57,322.25 '/>
@@ -1857,7 +1857,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(1399.74,615.58)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -2203,91 +2203,91 @@
 </g>
 	<g id="gnuplot_plot_1j"  fill="none"><title>gnuplot_plot_1j</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,852.78 L486.21,838.72 M510.10,853.95 L510.10,827.99 M553.48,849.73 L553.48,823.96 M588.94,836.42 L588.94,813.52
-		M629.93,824.35 L629.93,801.07 M674.10,779.12 L674.10,747.98 M704.86,781.30 L704.86,750.08 M730.84,779.29 L730.84,736.37
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,852.78 L488.50,838.72 M511.95,853.95 L511.95,827.99 M553.90,849.73 L553.90,823.96 M589.33,836.42 L589.33,813.52
+		M630.01,824.35 L630.01,801.07 M674.55,779.12 L674.55,747.98 M706.10,781.30 L706.10,750.08 M732.10,779.29 L732.10,736.37
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,845.75) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,845.75) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,845.75) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,840.97) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,845.75) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,840.97) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,840.97) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,836.84) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,840.97) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,836.84) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,836.84) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,824.97) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,836.84) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,824.97) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,824.97) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,812.71) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,824.97) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,812.71) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,812.71) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,763.55) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,812.71) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,763.55) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,763.55) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,765.69) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,763.55) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,765.69) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,765.69) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,757.83) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,765.69) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,757.83) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,757.83) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,757.83) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2j"  fill="none"><title>gnuplot_plot_2j</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,855.41 L730.84,757.69  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,855.13 L732.10,757.35  '/></g>
 	</g>
 	<g id="gnuplot_plot_3j"  fill="none"><title>gnuplot_plot_3j</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,829.85 L486.21,810.45 M510.10,828.44 L510.10,805.05 M553.48,818.33 L553.48,795.63 M588.94,823.00 L588.94,777.49
-		M629.93,785.58 L629.93,754.99 M674.10,770.24 L674.10,744.70 M704.86,767.90 L704.86,711.40 M730.84,769.93 L730.84,728.56
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,829.85 L488.50,810.45 M511.95,828.44 L511.95,805.05 M553.90,818.33 L553.90,795.63 M589.33,823.00 L589.33,777.49
+		M630.01,785.58 L630.01,754.99 M674.55,770.24 L674.55,744.70 M706.10,767.90 L706.10,711.40 M732.10,769.93 L732.10,728.56
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,820.15) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,820.15) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,820.15) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,816.75) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,820.15) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,816.75) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,816.75) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,806.98) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,816.75) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,806.98) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,806.98) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,800.24) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,806.98) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,800.24) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,800.24) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,770.29) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,800.24) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,770.29) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,770.29) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,757.47) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,770.29) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,757.47) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,757.47) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,739.65) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,757.47) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,739.65) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,739.65) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,749.25) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,739.65) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,749.25) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,749.25) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,749.25) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4j"  fill="none"><title>gnuplot_plot_4j</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,825.43 L730.84,740.65  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,825.15 L732.10,740.40  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '486.57,651.25 742.91,651.25 742.91,634.75 486.57,634.75 '/>
@@ -2339,7 +2339,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(614.74,928.08)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -2640,91 +2640,91 @@
 </g>
 	<g id="gnuplot_plot_1l"  fill="none"><title>gnuplot_plot_1l</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,853.75 L1271.21,821.84 M1295.10,840.68 L1295.10,790.48 M1338.48,847.70 L1338.48,820.52 M1373.94,831.70 L1373.94,771.12
-		M1414.93,833.57 L1414.93,779.58 M1459.10,816.76 L1459.10,759.70 M1489.86,819.39 L1489.86,761.84 M1515.84,821.70 L1515.84,760.41
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,853.75 L1273.50,821.84 M1296.95,840.68 L1296.95,790.48 M1338.90,847.70 L1338.90,820.52 M1374.33,831.70 L1374.33,771.12
+		M1415.01,833.57 L1415.01,779.58 M1459.55,816.76 L1459.55,759.70 M1491.10,819.39 L1491.10,761.84 M1517.10,821.70 L1517.10,760.41
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,837.80) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,837.80) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,837.80) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,815.58) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,837.80) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,815.58) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,815.58) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,834.11) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,815.58) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,834.11) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,834.11) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,801.41) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,834.11) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,801.41) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,801.41) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,806.58) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,801.41) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,806.58) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,806.58) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,788.23) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,806.58) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,788.23) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,788.23) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,790.62) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,788.23) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,790.62) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,790.62) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,791.06) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,790.62) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,791.06) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,791.06) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,791.06) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2l"  fill="none"><title>gnuplot_plot_2l</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,831.52 L1515.84,785.31  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,831.35 L1517.10,785.19  '/></g>
 	</g>
 	<g id="gnuplot_plot_3l"  fill="none"><title>gnuplot_plot_3l</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,848.52 L1271.21,830.96 M1295.10,853.95 L1295.10,824.74 M1338.48,808.96 L1338.48,744.49 M1373.94,819.98 L1373.94,727.25
-		M1414.93,816.54 L1414.93,729.41 M1459.10,778.63 L1459.10,722.64 M1489.86,790.27 L1489.86,711.40 M1515.84,817.56 L1515.84,757.03
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,848.52 L1273.50,830.96 M1296.95,853.95 L1296.95,824.74 M1338.90,808.96 L1338.90,744.49 M1374.33,819.98 L1374.33,727.25
+		M1415.01,816.54 L1415.01,729.41 M1459.55,778.63 L1459.55,722.64 M1491.10,790.27 L1491.10,711.40 M1517.10,817.56 L1517.10,757.03
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,839.74) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,839.74) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,839.74) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,839.34) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,839.74) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,839.34) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,839.34) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,776.72) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,839.34) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,776.72) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,776.72) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,773.61) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,776.72) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,773.61) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,773.61) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,772.97) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,773.61) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,772.97) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,772.97) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,750.63) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,772.97) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,750.63) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,750.63) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,750.84) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,750.63) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,750.84) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,750.84) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,787.30) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,750.84) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,787.30) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,787.30) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,787.30) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4l"  fill="none"><title>gnuplot_plot_4l</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,823.01 L1515.84,750.54  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,822.55 L1517.10,750.54  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '1271.57,651.25 1527.91,651.25 1527.91,634.75 1271.57,634.75 '/>
@@ -2776,7 +2776,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(1399.74,928.08)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -3102,91 +3102,91 @@
 </g>
 	<g id="gnuplot_plot_1n"  fill="none"><title>gnuplot_plot_1n</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,1166.45 L486.21,1102.81 M510.10,1144.79 L510.10,1096.14 M553.48,1140.81 L553.48,1095.48 M588.94,1146.64 L588.94,1094.43
-		M629.93,1139.45 L629.93,1064.91 M674.10,1137.84 L674.10,1067.18 M704.86,1132.40 L704.86,1054.79 M730.84,1131.27 L730.84,1053.24
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,1166.45 L488.50,1102.81 M511.95,1144.79 L511.95,1096.14 M553.90,1140.81 L553.90,1095.48 M589.33,1146.64 L589.33,1094.43
+		M630.01,1139.45 L630.01,1064.91 M674.55,1137.84 L674.55,1067.18 M706.10,1132.40 L706.10,1054.79 M732.10,1131.27 L732.10,1053.24
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,1134.63) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,1134.63) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,1134.63) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,1120.47) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,1134.63) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,1120.47) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,1120.47) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,1118.15) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,1120.47) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,1118.15) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,1118.15) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,1120.54) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,1118.15) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,1120.54) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,1120.54) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,1102.18) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,1120.54) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,1102.18) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,1102.18) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,1102.51) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,1102.18) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,1102.51) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,1102.51) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,1093.60) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,1102.51) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,1093.60) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,1093.60) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,1092.25) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,1093.60) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,1092.25) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,1092.25) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,1092.25) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2n"  fill="none"><title>gnuplot_plot_2n</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M486.21,1130.28 L730.84,1091.21  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M488.50,1130.14 L732.10,1091.10  '/></g>
 	</g>
 	<g id="gnuplot_plot_3n"  fill="none"><title>gnuplot_plot_3n</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,1141.52 L486.21,1127.55 M510.10,1136.28 L510.10,1097.90 M553.48,1127.72 L553.48,1103.92 M588.94,1117.11 L588.94,1079.26
-		M629.93,1108.59 L629.93,1047.25 M674.10,1129.68 L674.10,1061.74 M704.86,1110.04 L704.86,1038.66 M730.84,1088.87 L730.84,1023.90
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,1141.52 L488.50,1127.55 M511.95,1136.28 L511.95,1097.90 M553.90,1127.72 L553.90,1103.92 M589.33,1117.11 L589.33,1079.26
+		M630.01,1108.59 L630.01,1047.25 M674.55,1129.68 L674.55,1061.74 M706.10,1110.04 L706.10,1038.66 M732.10,1088.87 L732.10,1023.90
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,1134.54) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,1134.54) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(486.21,1134.54) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(510.10,1117.09) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(488.50,1134.54) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,1117.09) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(510.10,1117.09) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(553.48,1115.82) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(511.95,1117.09) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,1115.82) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(553.48,1115.82) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(588.94,1098.18) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(553.90,1115.82) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,1098.18) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(588.94,1098.18) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(629.93,1077.92) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(589.33,1098.18) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,1077.92) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(629.93,1077.92) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(674.10,1095.71) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(630.01,1077.92) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,1095.71) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(674.10,1095.71) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(704.86,1074.35) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(674.55,1095.71) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,1074.35) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(704.86,1074.35) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(730.84,1056.38) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(706.10,1074.35) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,1056.38) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(730.84,1056.38) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(732.10,1056.38) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4n"  fill="none"><title>gnuplot_plot_4n</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M486.21,1129.32 L730.84,1063.87  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M488.50,1129.08 L732.10,1063.69  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '486.57,963.75 742.91,963.75 742.91,947.25 486.57,947.25 '/>
@@ -3238,7 +3238,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(614.74,1240.58)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
@@ -3574,91 +3574,91 @@
 </g>
 	<g id="gnuplot_plot_1p"  fill="none"><title>gnuplot_plot_1p</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,1166.45 L1271.21,1141.74 M1295.10,1152.69 L1295.10,1110.73 M1338.48,1123.26 L1338.48,1095.13 M1373.94,1123.18 L1373.94,1091.15
-		M1414.93,1100.43 L1414.93,1065.36 M1459.10,1097.10 L1459.10,1042.82 M1489.86,1084.62 L1489.86,1042.87 M1515.84,1095.15 L1515.84,1042.03
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,1166.45 L1273.50,1141.74 M1296.95,1152.69 L1296.95,1110.73 M1338.90,1123.26 L1338.90,1095.13 M1374.33,1123.18 L1374.33,1091.15
+		M1415.01,1100.43 L1415.01,1065.36 M1459.55,1097.10 L1459.55,1042.82 M1491.10,1084.62 L1491.10,1042.87 M1517.10,1095.15 L1517.10,1042.03
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,1154.10) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,1154.10) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,1154.10) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,1131.71) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,1154.10) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,1131.71) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,1131.71) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,1109.19) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,1131.71) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,1109.19) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,1109.19) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,1107.16) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,1109.19) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,1107.16) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,1107.16) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,1082.89) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,1107.16) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,1082.89) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,1082.89) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,1069.96) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,1082.89) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,1069.96) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,1069.96) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,1063.74) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,1069.96) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,1063.74) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,1063.74) scale(3.17)' color='rgb(163,  79,  15)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,1068.59) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,1063.74) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,1068.59) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,1068.59) scale(3.17)' color='rgb(163,  79,  15)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,1068.59) scale(3.17)' color='rgb(163,  79,  15)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_2p"  fill="none"><title>gnuplot_plot_2p</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb(163,  79,  15)'  d='M1271.21,1141.83 L1515.84,1055.90  '/></g>
+	<path stroke='rgb(163,  79,  15)'  d='M1273.50,1141.46 L1517.10,1055.74  '/></g>
 	</g>
 	<g id="gnuplot_plot_3p"  fill="none"><title>gnuplot_plot_3p</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,1105.41 L1271.21,1088.95 M1295.10,1101.16 L1295.10,1064.97 M1338.48,1088.01 L1338.48,1064.27 M1373.94,1107.66 L1373.94,1079.83
-		M1414.93,1087.17 L1414.93,1042.88 M1459.10,1084.61 L1459.10,1031.61 M1489.86,1079.27 L1489.86,1036.17 M1515.84,1074.17 L1515.84,1023.90
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,1105.41 L1273.50,1088.95 M1296.95,1101.16 L1296.95,1064.97 M1338.90,1088.01 L1338.90,1064.27 M1374.33,1107.66 L1374.33,1079.83
+		M1415.01,1087.17 L1415.01,1042.88 M1459.55,1084.61 L1459.55,1031.61 M1491.10,1079.27 L1491.10,1036.17 M1517.10,1074.17 L1517.10,1023.90
 		 '/></g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,1097.18) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,1097.18) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1271.21,1097.18) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1295.10,1083.06) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1273.50,1097.18) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,1083.06) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1295.10,1083.06) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1338.48,1076.14) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1296.95,1083.06) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,1076.14) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1338.48,1076.14) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1373.94,1093.75) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1338.90,1076.14) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,1093.75) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1373.94,1093.75) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1414.93,1065.02) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1374.33,1093.75) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,1065.02) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1414.93,1065.02) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1459.10,1058.11) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1415.01,1065.02) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,1058.11) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1459.10,1058.11) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1489.86,1057.72) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1459.55,1058.11) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,1057.72) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1489.86,1057.72) scale(3.17)' color='rgb( 18, 101, 161)'/>
-	<use xlink:href='#gpPt6' transform='translate(1515.84,1049.04) scale(4.88)' color='#FFFFFF'/>
+	<use xlink:href='#gpPt6' transform='translate(1491.10,1057.72) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,1049.04) scale(4.88)' color='#FFFFFF'/>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<use xlink:href='#gpPt6' transform='translate(1515.84,1049.04) scale(3.17)' color='rgb( 18, 101, 161)'/>
+	<use xlink:href='#gpPt6' transform='translate(1517.10,1049.04) scale(3.17)' color='rgb( 18, 101, 161)'/>
 </g>
 	</g>
 	<g id="gnuplot_plot_4p"  fill="none"><title>gnuplot_plot_4p</title>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
-	<path stroke='rgb( 18, 101, 161)'  d='M1271.21,1094.32 L1515.84,1051.13  '/></g>
+	<path stroke='rgb( 18, 101, 161)'  d='M1273.50,1094.18 L1517.10,1051.01  '/></g>
 	</g>
 	<g stroke='none' shape-rendering='crispEdges'>
 		<polygon fill = '#FFFFFF' points = '1271.57,963.75 1527.91,963.75 1527.91,947.25 1271.57,947.25 '/>
@@ -3710,7 +3710,7 @@
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
 	<g transform="translate(1399.74,1240.58)" stroke="none" fill="black" font-family="sans-serif" font-size="13.00"  text-anchor="middle">
-		<text>−Mixture training loss</text>
+		<text>−Final 100-step training loss</text>
 	</g>
 </g>
 <g fill="none" color="black" stroke="currentColor" stroke-width="1.00" stroke-linecap="butt" stroke-linejoin="miter">
