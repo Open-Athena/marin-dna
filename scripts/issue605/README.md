@@ -39,4 +39,4 @@ The VEP plot pairs negative regional monitoring loss and negative final 100-step
 Bars in those panels show the standard errors supplied by the paper, and lines are unweighted ordinary least squares.
 Each row is one benchmark and variant type, and the two loss definitions share its AUPRC scale.
 The paired correlation plot places each readout’s regional-loss correlation on the x-axis and its mixture-loss correlation on the y-axis, with both losses negated.
-The identity line marks identical correlations, and a second panel enlarges the positive range.
+The identity line marks identical correlations.

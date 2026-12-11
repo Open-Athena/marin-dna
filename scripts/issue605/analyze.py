@@ -351,62 +351,42 @@ def correlation_figure():
     frame["Benchmark"] = frame.benchmark.map(
         {"mendelian_traits": "Mendelian", "sge": "SGE"}
     )
-    fig, axes = plt.subplots(1, 2, figsize=(8.5, 4.45))
-    for i, (ax, limits, title) in enumerate(
-        zip(
-            axes,
-            [(-1.03, 1.03), (0.54, 1.015)],
-            ["All 16 comparisons", "Detail: positive correlations"],
-            strict=True,
-        )
-    ):
-        sns.scatterplot(
-            data=frame,
-            x="regional_r",
-            y="train100_r",
-            hue="Readout",
-            style="Benchmark",
-            palette=PALETTE,
-            markers={"Mendelian": "o", "SGE": "s"},
-            s=50,
-            ax=ax,
-            legend=(i == 0),
-            zorder=3,
-        )
-        ax.plot(limits, limits, ls="--", color="0.45", lw=1, zorder=1)
-        ax.set(
-            xlim=limits,
-            ylim=limits,
-            aspect="equal",
-            title=title,
-            xlabel="r(AUPRC, −regional loss)",
-            ylabel="r(AUPRC, −mixture loss)" if i == 0 else "",
-        )
+    chart = sns.relplot(
+        data=frame,
+        x="regional_r",
+        y="train100_r",
+        hue="Readout",
+        style="Benchmark",
+        kind="scatter",
+        palette=PALETTE,
+        markers={"Mendelian": "o", "SGE": "s"},
+        s=50,
+        zorder=3,
+        height=4.6,
+        aspect=1,
+    )
+    ax = chart.ax
+    limits = (-1.03, 1.03)
+    ax.plot(limits, limits, ls="--", color="0.45", lw=1, zorder=1)
+    ax.set(
+        xlim=limits,
+        ylim=limits,
+        aspect="equal",
+        xlabel="r(AUPRC, −regional loss)",
+        ylabel="r(AUPRC, −mixture loss)",
+    )
     point = frame[
         (frame.subset == "3_prime_UTR_variant") & (frame.readout == "probe_score")
     ].iloc[0]
-    axes[1].annotate(
+    ax.annotate(
         "3′ UTR probe",
         (point.regional_r, point.train100_r),
-        xytext=(-10, 12),
+        xytext=(-10, 8),
+        ha="right",
         textcoords="offset points",
         fontsize=9,
     )
-    handles, labels = axes[0].get_legend_handles_labels()
-    axes[0].get_legend().remove()
-    fig.legend(
-        handles,
-        labels,
-        ncol=6,
-        frameon=False,
-        loc="upper center",
-        fontsize=9,
-        columnspacing=0.8,
-        handletextpad=0.3,
-    )
-    sns.despine()
-    fig.tight_layout(rect=(0, 0, 1, 0.92))
-    save(fig, "correlations")
+    save(chart.figure, "correlations")
 
 
 if __name__ == "__main__":
