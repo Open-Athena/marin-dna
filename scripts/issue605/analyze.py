@@ -28,9 +28,9 @@ def read(name):
         return list(csv.DictReader(file))
 
 
-def write(name, rows):
+def write(name, rows, *, columns=None):
     with (OUT / (name + ".csv")).open("w") as file:
-        writer = csv.DictWriter(file, list(rows[0]), lineterminator="\n")
+        writer = csv.DictWriter(file, columns or list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -100,28 +100,48 @@ def scaling(endpoints):
     fits, residuals = [], []
     for key in SOURCES:
         y = np.array([r[key] for r in endpoints])
+        report = OUT / (key + "_fit.txt")
         try:
-            A, alpha, floor = _fit_kaplan_law(p, y, OUT / (key + "_fit.txt"))
-        except RuntimeError as e:
+            A, alpha, floor = _fit_kaplan_law(p, y, report)
+        except (RuntimeError, Warning) as error:
+            # The paper fitter promotes numerical warnings to exceptions.
+            status = f"{type(error).__name__}: {error}"
+            report.write_text(f"Fit failed for {key}\n{status}\n")
             fits.append(
                 dict(
-                    metric=key, A=None, alpha=None, L_inf=None, RMSE=None, status=str(e)
+                    metric=key,
+                    A=None,
+                    alpha=None,
+                    L_inf=None,
+                    RMSE=None,
+                    fitted_observed_r=None,
+                    status=status,
                 )
             )
             continue
-        resid = y - (floor + A * p ** (-alpha))
+        predicted = floor + A * p ** (-alpha)
+        resid = y - predicted
         rmse = np.sqrt(np.mean(resid**2))
         fits.append(
-            dict(metric=key, A=A, alpha=alpha, L_inf=floor, RMSE=rmse, status="ok")
+            dict(
+                metric=key,
+                A=A,
+                alpha=alpha,
+                L_inf=floor,
+                RMSE=rmse,
+                fitted_observed_r=np.corrcoef(predicted, y)[0, 1],
+                status="ok",
+            )
         )
         residuals.extend(
             dict(metric=key, params=int(n), observed=v, residual=d)
             for n, v, d in zip(p, y, resid, strict=True)
         )
-    assert fits[0]["status"] == "ok" and abs(fits[0]["alpha"] - 0.169713) < 1e-5
-    assert abs(fits[0]["RMSE"] - 0.005875) < 1e-6
     write("fits", fits)
-    write("residuals", residuals)
+    write("residuals", residuals, columns=["metric", "params", "observed", "residual"])
+    assert fits[0]["status"] == "ok", fits[0]["status"]
+    assert abs(fits[0]["alpha"] - 0.169713) < 1e-5
+    assert abs(fits[0]["RMSE"] - 0.005875) < 1e-6
     return fits
 
 
@@ -130,6 +150,10 @@ def vep(endpoints):
     for row in read("vep_by_sequence_likelihood"):
         groups[(row["dataset"], row["subset"], row["score_type"])].append(row)
     params = [r["params"] for r in endpoints]
+    expected_models = [
+        f"{r['run_id'].removeprefix('dna-bolinas-').rsplit('-', 1)[0]}-step-{r['step']}"
+        for r in endpoints
+    ]
     window_x = {n: -np.array([r[f"train{n}"] for r in endpoints]) for n in WINDOWS}
     train_x = window_x[100]
     panels = [
@@ -156,12 +180,23 @@ def vep(endpoints):
                 groups[(dataset, subset, score)], key=lambda r: int(r["params"])
             )
             assert [int(r["params"]) for r in rows] == params
+            if [r["model"] for r in rows] != expected_models:
+                raise ValueError(
+                    f"VEP checkpoint mismatch for {dataset}/{subset}/{score}"
+                )
             region_x = np.array([float(r["ll"]) for r in rows])
             assert np.allclose(
                 region_x, [-float(r["eval_loss_" + region]) for r in rows]
             )
             y = np.array([float(r["value"]) for r in rows]) * 100
             se = np.array([float(r["se"]) for r in rows]) * 100
+            if not (
+                np.all(np.isfinite(y) & (y >= 0) & (y <= 100))
+                and np.all(np.isfinite(se) & (se >= 0))
+            ):
+                raise ValueError(
+                    f"Invalid AUPRC or standard error for {dataset}/{subset}/{score}"
+                )
             corr = dict(
                 benchmark=dataset,
                 subset=subset,

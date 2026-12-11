@@ -65,3 +65,18 @@ S8 uses two columns per benchmark and variant class, with a common AUPRC axis wi
 A paired correlation scatterplot shows the 16 comparisons and enlarges the positive range.
 In 14 of 16 comparisons the magnitude of the change in Pearson's r was at most 0.05.
 Across eight benchmark/subset comparisons per readout, the median signed change (mixture minus regional) was −0.014 for zero-shot and +0.004 for the linear probe.
+
+## 2026-12-11 · Independent review
+
+An independent reviewer reconstructed the eight model endpoints, four fits and 16 paired VEP correlations from the frozen inputs.
+All 128 VEP rows match the expected terminal checkpoint and all 272 trajectory anchors match the source table.
+An independent profile fit reproduced the four exponents within 4e-8.
+A clean invocation of the documented uv command reproduced all 13 artifacts byte-for-byte before the review changes.
+The revised analysis also writes fitted-versus-observed Pearson r, checks the checkpoint name and step for every VEP row, validates AUPRC and standard errors, and replaces obsolete fit reports if a retry raises a numerical warning.
+Three regression checks passed; the four SVGs, all previously published numerical results and all other artifacts agreed with the previous snapshot.
+
+The April tagged evaluator source applies fractional token weights to unreduced losses and again during accumulation.
+The May paper reference snapshot has the same behavior; [issue #499](https://github.com/Open-Athena/marin-dna/issues/499) records an independent m5.1 reproduction.
+All eight scaling runs had an empty W&B Git commit field when checked.
+The fits and correlations therefore describe recorded metrics, while the historical monitoring formula still requires a worker revision or matched checkpoint replay.
+See the analysis README for the source trail.
