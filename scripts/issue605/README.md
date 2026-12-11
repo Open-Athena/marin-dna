@@ -1,7 +1,8 @@
 # Scaling with final-batch training loss
 
 This analysis uses the eight v0.5 runs in [MarinDNA #605](https://github.com/Open-Athena/marin-dna/issues/605).
-The checked-in inputs suffice to build the results offline in an environment with the script's dependencies.
+Use gnuplot 6 on PATH (or set GNUPLOT to its executable path) and the Python dependencies pinned in analyze.py.
+The checked-in inputs suffice to build all result tables and SVGs offline once these dependencies are installed.
 
 ```sh
 cd scripts/issue605

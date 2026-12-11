@@ -1,0 +1,13 @@
+Kaplan scaling-law fit
+======================
+
+L(N) = A · N^(-α) + L_∞
+
+data points : 8
+RMSE        : 0.00284
+max |resid| : 0.005529
+
+param           value      ± std err    bounds
+A             3.74367           1.09    [0, ∞]
+alpha         0.10604         0.0284    [0, 5]
+L_inf        0.664079          0.123    [0, 1.023]

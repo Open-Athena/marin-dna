@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["numpy==2.2.6", "scipy==1.17.0", "matplotlib==3.10.8"]
+# dependencies = ["numpy==2.2.6", "scipy==1.17.0"]
 # ///
 """Build the issue 605 tables and figures from the frozen CSVs."""
 
@@ -8,10 +8,9 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
-import matplotlib as mpl
-import matplotlib.pyplot as plt
+import os
+import subprocess
 import numpy as np
-from matplotlib.lines import Line2D
 
 from paper_fit import _fit_kaplan_law
 
@@ -21,15 +20,6 @@ WINDOWS = (10, 50, 100)
 SOURCES = ("monitor", "train10", "train50", "train100")
 LABELS = ("Human monitoring", "Final 10 steps", "Final 50 steps", "Final 100 steps")
 COLORS = ("#5b676e", "#006da5", "#b25a13", "#007c67")
-mpl.rcParams.update(
-    {
-        "svg.fonttype": "none",
-        "svg.hashsalt": "marindna605",
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "font.size": 9,
-    }
-)
 
 
 def read(name):
@@ -42,11 +32,6 @@ def write(name, rows):
         writer = csv.DictWriter(file, list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-
-
-def save(fig, name):
-    fig.savefig(OUT / (name + ".svg"), metadata={"Date": None}, bbox_inches="tight")
-    plt.close(fig)
 
 
 def extract():
@@ -110,21 +95,9 @@ def extract():
 
 def scaling(endpoints):
     p = np.array([r["params"] for r in endpoints], dtype=float)
-    grid = np.geomspace(min(p), max(p), 200)
-    fig, axes = plt.subplots(1, 2, figsize=(8.8, 3.7), layout="constrained")
     fits, residuals = [], []
-    for i, (key, label, color) in enumerate(zip(SOURCES, LABELS, COLORS, strict=True)):
+    for key in SOURCES:
         y = np.array([r[key] for r in endpoints])
-        ax = axes[int(i > 0)]
-        ax.scatter(
-            p,
-            y,
-            s=22,
-            facecolors="none" if i >= 2 else color,
-            edgecolors=color,
-            marker=("o", "o", "s", "^")[i],
-            label=label,
-        )
         try:
             A, alpha, floor = _fit_kaplan_law(p, y, OUT / (key + "_fit.txt"))
         except RuntimeError as e:
@@ -143,52 +116,11 @@ def scaling(endpoints):
             dict(metric=key, params=int(n), observed=v, residual=d)
             for n, v, d in zip(p, y, resid, strict=True)
         )
-        ax.plot(
-            grid,
-            floor + A * grid ** (-alpha),
-            color=color,
-            linestyle=("-", "-", "--", ":")[i],
-        )
     assert fits[0]["status"] == "ok" and abs(fits[0]["alpha"] - 0.169713) < 1e-5
     assert abs(fits[0]["RMSE"] - 0.005875) < 1e-6
-    for ax, title in zip(
-        axes, ["Fixed human sequences", "Final training batches"], strict=True
-    ):
-        ax.set(title=title, xscale="log", xlabel="Parameters", ylabel="Loss")
-        ax.legend(frameon=False)
     write("fits", fits)
     write("residuals", residuals)
-    save(fig, "scaling")
-
-
-def history_plot(endpoints, trajectories):
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
-    for i, r in enumerate(endpoints):
-        points = sorted(
-            (s for s in trajectories if s["run_id"] == r["run_id"]),
-            key=lambda s: s["step"],
-        )
-        assert len(points) == 34
-        for ax, metric in zip(axes, ["train10", "monitor"], strict=True):
-            ax.plot(
-                [s["step"] / 1000 for s in points],
-                [s[metric] for s in points],
-                label=f"{r['params'] / 1e6:.0f}M",
-                color=plt.cm.viridis(i / 8),
-                lw=1.25,
-            )
-    for ax, title in zip(
-        axes,
-        ["Training objective · trailing 10 steps", "Human monitoring loss"],
-        strict=True,
-    ):
-        ax.set(title=title, xlabel="Optimizer step (thousands)")
-    axes[0].set_ylabel("Loss")
-    fig.legend(
-        *axes[0].get_legend_handles_labels(), loc="lower center", ncol=8, frameon=False
-    )
-    fig.tight_layout(rect=(0, 0.09, 1, 1))
-    save(fig, "trajectories")
+    return fits
 
 
 def vep(endpoints):
@@ -212,12 +144,11 @@ def vep(endpoints):
         ("minus_llr_avg", "Zero-shot", "#a34f0f"),
         ("probe_score", "Linear probe", "#1265a1"),
     ]
-    fig, axes = plt.subplots(4, 4, figsize=(14.5, 12))
+    charts = []
     correlations = []
-    for i, (dataset, subset, title, region) in enumerate(panels):
-        pair = axes[i // 2, 2 * (i % 2) : 2 * (i % 2) + 2]
-        pair[1].sharey(pair[0])
-        for score, _, color in readouts:
+    for dataset, subset, title, region in panels:
+        series = []
+        for score, label, color in readouts:
             rows = sorted(
                 groups[(dataset, subset, score)], key=lambda r: int(r["params"])
             )
@@ -235,53 +166,169 @@ def vep(endpoints):
                 readout=score,
                 n_models=len(y),
             )
-            for ax, key, x in zip(
-                pair, ["regional_r", "mixture_r"], [region_x, train_x], strict=True
-            ):
-                ax.errorbar(
-                    x,
-                    y,
-                    yerr=se,
-                    fmt="o",
-                    ms=3.5,
-                    capsize=0,
-                    elinewidth=0.8,
-                    color=color,
-                )
-                xx = np.array([min(x), max(x)])
-                ax.plot(xx, np.polyval(np.polyfit(x, y, 1), xx), lw=1, color=color)
+            series.append((label, color, region_x, train_x, y, se))
+            for key, x in [("regional_r", region_x), ("mixture_r", train_x)]:
                 corr[key] = np.corrcoef(x, y)[0, 1]
             corr["delta_r"] = corr["mixture_r"] - corr["regional_r"]
             correlations.append(corr)
-        for ax, label in zip(
-            pair,
-            [
-                f"−{region.upper() if region == 'cds' else region} monitoring loss",
-                "−Mixture training loss",
-            ],
-            strict=True,
-        ):
-            ax.set(
-                title=f"{'Mendelian' if dataset == 'mendelian_traits' else 'SGE'} · {title}",
-                xlabel=label,
-            )
-        pair[0].set_ylabel("AUPRC (%)")
+        charts.append((dataset, title, region, series))
     assert len(groups) == len(correlations) == 16
-    fig.legend(
-        [Line2D([], [], color=c, marker="o") for _, _, c in readouts],
-        [label for _, label, _ in readouts],
-        loc="upper center",
-        ncol=2,
-        frameon=False,
-    )
-    fig.tight_layout(rect=(0, 0, 1, 0.96), h_pad=2)
     write("vep_correlations", correlations)
-    save(fig, "vep")
+    return charts
+
+
+class Figure:
+    """Assemble a small standalone SVG using gnuplot's vector terminal."""
+
+    def __init__(self, name, size, layout):
+        self.cmd = [
+            f"set terminal svg size {size} fixed noenhanced font 'sans-serif,13' background rgb 'white'",
+            f"set output '{name}.svg'",
+            "set encoding utf8",
+            "set border 3",
+            "set tics out nomirror",
+            "set bars 0",
+            "set key opaque nobox samplen 1.4",
+            f"set multiplot layout {layout} rowsfirst",
+        ]
+        self.blocks = 0
+
+    def data(self, rows):
+        name = f"$d{self.blocks}"
+        self.blocks += 1
+        self.cmd.append(name + " << EOD")
+        self.cmd.extend(" ".join(str(v) for v in row) for row in rows)
+        self.cmd.append("EOD")
+        return name
+
+    def panel(self, title, xlabel, ylabel, series):
+        self.cmd.extend(
+            [
+                f"set title '{title}'",
+                f"set xlabel '{xlabel}'",
+                f"set ylabel '{ylabel}'",
+                "plot " + ", ".join(series),
+            ]
+        )
+
+    def save(self):
+        self.cmd += ["unset multiplot", "unset output"]
+        subprocess.run(
+            [os.environ.get("GNUPLOT", "gnuplot")],
+            cwd=OUT,
+            input="\n".join(self.cmd) + "\n",
+            text=True,
+            check=True,
+        )
+
+
+def render(endpoints, trajectories, fits, charts):
+    fig = Figure("scaling", "950,395", "1,2")
+    fig.cmd += [
+        "set logscale x",
+        "set xtics ('50M' 5e7, '100M' 1e8, '500M' 5e8, '1B' 1e9, '4B' 4e9)",
+        "set xrange [3.8e7:5e9]",
+    ]
+    series = []
+    for i, (key, label, color, fit) in enumerate(
+        zip(SOURCES, LABELS, COLORS, fits, strict=True)
+    ):
+        data = fig.data((r["params"], r[key]) for r in endpoints)
+        style = f"lc rgb '{color}'"
+        series.append(
+            f"{data} u 1:2 w points pt {(7, 7, 4, 8)[i]} ps 1 {style} title '{label}'"
+        )
+        if fit["status"] == "ok":
+            lo, hi = endpoints[0]["params"], endpoints[-1]["params"]
+            grid = np.geomspace(lo, hi, 96)
+            curve = fig.data(
+                zip(
+                    grid, fit["L_inf"] + fit["A"] * grid ** (-fit["alpha"]), strict=True
+                )
+            )
+            series.append(
+                f"{curve} u 1:2 w lines dt {(1, 1, 2, 3)[i]} lw 1.6 {style} notitle"
+            )
+        if i in (0, 3):
+            fig.panel(
+                "Fixed human sequences" if i == 0 else "Final training batches",
+                "Parameters",
+                "Loss",
+                series,
+            )
+            series = []
+    fig.save()
+
+    fig = Figure("trajectories", "1000,410", "1,2")
+    colors = [
+        "#440154",
+        "#46327e",
+        "#365c8d",
+        "#277f8e",
+        "#1fa187",
+        "#4ac16d",
+        "#83b82f",
+        "#a57600",
+    ]
+    ymax = max(max(r["train10"], r["monitor"]) for r in trajectories)
+    ymin = min(min(r["train10"], r["monitor"]) for r in trajectories)
+    fig.cmd += [
+        f"set yrange [{ymin - 0.08}:{ymax + 0.08}]",
+        "set key right top maxrows 4",
+    ]
+    for metric, title in [
+        ("train10", "Training objective · trailing 10 steps"),
+        ("monitor", "Human monitoring loss"),
+    ]:
+        series = []
+        for r, color in zip(endpoints, colors, strict=True):
+            rows = sorted(
+                (a for a in trajectories if a["params"] == r["params"]),
+                key=lambda a: a["step"],
+            )
+            data = fig.data((a["step"] / 1000, a[metric]) for a in rows)
+            series.append(
+                f"{data} u 1:2 w lines lw 1.6 lc rgb '{color}' title '{r['params'] / 1e6:.0f}M'"
+            )
+        fig.panel(title, "Optimizer step (thousands)", "Loss", series)
+    fig.save()
+
+    fig = Figure("vep", "1570,1250", "4,4")
+    fig.cmd.append("set key font 'sans-serif,11' outside top center horizontal")
+    for dataset, title, region, series in charts:
+        bounds = [(min(y - se), max(y + se)) for _, _, _, _, y, se in series]
+        low = min(a for a, _ in bounds)
+        high = max(b for _, b in bounds)
+        pad = 0.08 * (high - low)
+        fig.cmd.append(f"set yrange [{low - pad}:{high + pad}]")
+        for axis, xlabel in [
+            (0, f"−{region.upper() if region == 'cds' else region} monitoring loss"),
+            (1, "−Mixture training loss"),
+        ]:
+            traces = []
+            for label, color, region_x, train_x, y, se in series:
+                x = (region_x, train_x)[axis]
+                data = fig.data(zip(x, y, se, strict=True))
+                xx = np.array([min(x), max(x)])
+                line = fig.data(
+                    zip(xx, np.polyval(np.polyfit(x, y, 1), xx), strict=True)
+                )
+                traces.extend(
+                    [
+                        f"{data} u 1:2:3 w yerrorbars pt 7 ps .65 lc rgb '{color}' title '{label}'",
+                        f"{line} u 1:2 w lines lc rgb '{color}' notitle",
+                    ]
+                )
+            fig.panel(
+                f"{'Mendelian' if dataset == 'mendelian_traits' else 'SGE'} · {title}",
+                xlabel,
+                "AUPRC (%)",
+                traces,
+            )
+    fig.save()
 
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    ends, paths = extract()
-    scaling(ends)
-    history_plot(ends, paths)
-    vep(ends)
+    endpoints, trajectories = extract()
+    render(endpoints, trajectories, scaling(endpoints), vep(endpoints))
