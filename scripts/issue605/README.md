@@ -1,0 +1,36 @@
+# Scaling with final-batch training loss
+
+This analysis uses the eight v0.5 runs in [MarinDNA #605](https://github.com/Open-Athena/marin-dna/issues/605).
+The checked-in inputs suffice to build the results offline in an environment with the script's dependencies.
+
+```sh
+cd scripts/issue605
+uv run --script analyze.py
+```
+
+To refresh the W&B history using curl with access to the eight runs, run `python fetch_history.py`.
+The exporter requests dense history over each short window and checks every requested step, including all anchor values from the paper.
+
+## Inputs
+
+- `input/training_steps.csv` contains one W&B observation per run ID and optimizer step.
+  The 411 distinct steps per run cover the final 100 steps and all 34 S11 trailing windows, including a single observation at step zero and an overlap near the endpoint.
+- `input/scaling_history.csv` is the pinned paper's [co-recorded history](https://github.com/Open-Athena/marin-dna-paper/blob/0520a453a9a046cd045670ea4f42112d6cf2440e/data/figure_reproduction/scaling_history.csv).
+- The other two input CSVs retain the named columns from the [model table](https://github.com/Open-Athena/marin-dna-paper/blob/0520a453a9a046cd045670ea4f42112d6cf2440e/plot_data/sequence_loss_scaling_results.csv) and the [S8 table](https://github.com/Open-Athena/marin-dna-paper/blob/0520a453a9a046cd045670ea4f42112d6cf2440e/plot_data/vep_by_sequence_likelihood.csv).
+- `paper_fit.py` contains the two fit and reporting functions from the [paper plotting code](https://github.com/Open-Athena/marin-dna-paper/blob/0520a453a9a046cd045670ea4f42112d6cf2440e/src/plot.py#L799-L919).
+  The analysis checks the paper's monitoring-loss exponent and RMSE before interpreting the new fits.
+
+## Interpreting the figures
+
+The endpoint is an arithmetic mean over optimizer steps.
+Within the configured loss reduction, weighted token losses (including the squared-log-normalizer penalty) are summed and divided by the sum of effective weights.
+The terminal mean gives equal weight to each step.
+The three training dataset weights were fixed at 0.7319 CDS, 0.2062 upstream and 0.0619 downstream.
+The loss histories do not identify individual samples or realized regional shares, so they cannot establish whether a restart replayed examples or whether the terminal batches matched those proportions. [Sweep datasets and weights](https://github.com/marin-community/marin/blob/a638849fa837f924aaac66ff3d0c1f581dfdd49e/experiments/dna/exp109_bolinas_scaling_sweep.py#L65-L76) · [Loss reduction](https://github.com/marin-community/marin/blob/a638849fa837f924aaac66ff3d0c1f581dfdd49e/lib/haliax/src/haliax/nn/loss.py#L126-L139)
+
+The scaling plot compares the human monitoring endpoint with 10-, 50- and 100-step means at fixed token exposure.
+Its points represent one run per model size; differences between window lengths measure sensitivity to smoothing.
+The trajectory plot uses the 34 archived steps for each model.
+The VEP plot pairs negative regional monitoring loss and negative 10-step mixture loss, with the same eight models and AUPRC measurements in each pair.
+Bars in those panels show the standard errors supplied by the paper, and lines are unweighted ordinary least squares.
+The correlations describe associations across model sizes.
