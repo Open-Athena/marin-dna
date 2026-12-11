@@ -191,27 +191,40 @@ def save(fig, name):
 
 
 def scaling_figure(endpoints, fits):
-    frame = pd.DataFrame(endpoints)
-    fit = next(f for f in fits if f["metric"] == "train100")
+    titles = {
+        "monitor": "Fixed human monitoring loss",
+        "train100": "Final 100-step training loss",
+    }
+    frame = pd.DataFrame(endpoints).melt(
+        id_vars="params", value_vars=list(titles), var_name="metric", value_name="loss"
+    )
+    frame["measure"] = frame.metric.map(titles)
     chart = sns.relplot(
         data=frame,
         x="params",
-        y="train100",
+        y="loss",
+        col="measure",
+        col_order=list(titles.values()),
         kind="scatter",
         color="#1269a2",
         s=45,
         zorder=3,
-        height=4.1,
-        aspect=1.6,
+        height=3.55,
+        aspect=1.15,
+        facet_kws={"sharex": True, "sharey": False},
     )
-    if fit["status"] == "ok":
-        params = np.geomspace(frame.params.min(), frame.params.max(), 100)
-        predicted = fit["L_inf"] + fit["A"] * params ** -fit["alpha"]
-        chart.ax.plot(params, predicted, color="#1269a2", lw=1.5)
-    chart.set(xscale="log").set_axis_labels(
-        "Parameters", "Mean loss over final 100 steps"
+    chart.set_titles("{col_name}").set(xscale="log").set_axis_labels(
+        "Parameters", "Loss"
     )
-    chart.ax.set_xticks([5e7, 1e8, 5e8, 1e9, 4e9], ["50M", "100M", "500M", "1B", "4B"])
+    params = np.geomspace(frame.params.min(), frame.params.max(), 100)
+    for fit in fits:
+        if fit["metric"] in titles and fit["status"] == "ok":
+            ax = chart.axes_dict[titles[fit["metric"]]]
+            predicted = fit["L_inf"] + fit["A"] * params ** -fit["alpha"]
+            ax.plot(params, predicted, color="#1269a2", lw=1.5)
+    chart.axes.flat[0].set_xticks(
+        [5e7, 1e8, 5e8, 1e9, 4e9], ["50M", "100M", "500M", "1B", "4B"]
+    )
     chart.tight_layout()
     save(chart.figure, "scaling")
 

@@ -29,7 +29,8 @@ The terminal mean gives equal weight to each step.
 The three training dataset weights were fixed at 0.7319 CDS, 0.2062 upstream and 0.0619 downstream.
 The loss histories do not identify individual samples or realized regional shares, so they cannot establish whether a restart replayed examples or whether the terminal batches matched those proportions. [Sweep datasets and weights](https://github.com/marin-community/marin/blob/a638849fa837f924aaac66ff3d0c1f581dfdd49e/experiments/dna/exp109_bolinas_scaling_sweep.py#L65-L76) · [Loss reduction](https://github.com/marin-community/marin/blob/a638849fa837f924aaac66ff3d0c1f581dfdd49e/lib/haliax/src/haliax/nn/loss.py#L126-L139)
 
-The scaling plot uses the final 100-step mean at fixed token exposure.
+The two panels of the scaling plot compare terminal loss on the fixed human monitoring set with the final 100-step mean training loss at the same token exposure.
+Each panel fits its own power law to the same eight model sizes.
 The fit table includes the 10- and 50-step sensitivity analyses and the fixed human monitoring baseline.
 Its points represent one run per model size; differences between window lengths measure sensitivity to smoothing.
 The trajectory plot gives the two measures independent y-axes and a shared model-size legend.
