@@ -139,6 +139,7 @@ def plot_fig2_stage1_diagnostics(
     *,
     svg_path: Path,
     png_path: Path | None = None,
+    frozen_thresholds: dict[str, float] | None = None,
 ) -> None:
     """Plot all 5 candidate diagnostics vs L_WSM - L_WSD plus subset-vs-full parity."""
     _configure_matplotlib()
@@ -173,13 +174,19 @@ def plot_fig2_stage1_diagnostics(
         if key == "delta_l_reproj_full_mnats" and xs_valid and max(xs_valid) > 20.0:
             ax.set_xscale("symlog", linthresh=1.0)
         is_decreasing = len(xs_valid) >= 2 and xs_valid[-1] < xs_valid[0]
+        inc_offsets = [(6, -10), (-32, 4), (7, -11), (-33, 6), (6, -9), (6, -9), (-36, 3)]
+        dec_offsets = [(-16, 7), (-36, -9), (6, 5), (-34, -9), (6, 4), (6, -9), (6, 3)]
+        reproj_offsets = [(6, -9), (6, 4), (-14, 7), (6, -9), (6, -9), (6, -9), (-36, 3)]
         for idx_pt, (xv, yv, lrv) in enumerate(zip(xs_valid, ys_valid, lrs_valid, strict=True)):
-            if is_decreasing:
-                dx = -34 if idx_pt < 2 else 5
-                dy = 5 if idx_pt % 2 == 0 else -10
+            if key == "delta_l_reproj_full_mnats" and idx_pt < len(reproj_offsets):
+                dx, dy = reproj_offsets[idx_pt]
+            elif is_decreasing and idx_pt < len(dec_offsets):
+                dx, dy = dec_offsets[idx_pt]
             elif key == "delta_l_win_full_mnats":
-                dx = 5
-                dy = 5 if idx_pt >= 3 else -9
+                dx = 6
+                dy = 5 if idx_pt >= 3 else -10
+            elif idx_pt < len(inc_offsets):
+                dx, dy = inc_offsets[idx_pt]
             else:
                 dx = 5 if idx_pt < len(xs_valid) - 1 else -34
                 dy = 5 if idx_pt % 2 == 0 else -9
@@ -193,10 +200,16 @@ def plot_fig2_stage1_diagnostics(
             )
         sc = scores_by_key.get(key, {})
         rho = sc.get("spearman_rho")
-        thr = sc.get("threshold")
+        thr_override = frozen_thresholds.get(key) if frozen_thresholds else None
+        thr = thr_override if thr_override is not None else sc.get("threshold")
         if thr is not None:
-            ax.axvline(float(thr), color="#111111", ls=":", lw=1.3, label=f"thr={thr:.4g}")
-            ax.legend(loc="best", frameon=True, facecolor="white", framealpha=0.85)
+            thr_lbl = (
+                f"frozen thr={float(thr):.4g}"
+                if thr_override is not None
+                else f"thr={float(thr):.4g}"
+            )
+            ax.axvline(float(thr), color="#111111", ls=":", lw=1.4, label=thr_lbl)
+            ax.legend(loc="best", frameon=True, facecolor="white", framealpha=0.9)
         rho_txt = f"rho={rho:+.2f}" if rho is not None else "rho=n/a"
         ax.set_title(f"{title} ({rho_txt})")
         ax.set_xlabel(xlabel)
@@ -246,12 +259,20 @@ def plot_fig3_stage2_cross_scale(
         "c3e19_d640": "3e19 d=640",
     }
 
+    markers = {
+        "c1e18_d384": "o",
+        "c3e18_d512": "s",
+        "c1e19_d512": "^",
+        "c3e19_d640": "D",
+    }
     for ax, rule in zip(axes.flat, frozen_rules, strict=True):
         key = str(rule["key"])
         thr = float(rule["threshold"])
+        direction = str(rule.get("direction", "higher_is_worse"))
+        xs_all = [float(r[key]) for r in all_rows if r.get(key) is not None]
         ys_all = [float(r["overshoot_mnats"]) for r in all_rows if r.get(key) is not None]
         y_min = min(min(ys_all) - 1.0, -1.5) if ys_all else -1.5
-        y_max = max(max(ys_all) * 1.15, 6.0) if ys_all else 10.0
+        y_max = max(max(ys_all) * 1.12, 6.0) if ys_all else 10.0
 
         ax.axhspan(y_min, FAITHFUL_MAX_MNATS, color=_COLORS["faithful"], alpha=0.65, zorder=0)
         ax.axhspan(
@@ -260,6 +281,9 @@ def plot_fig3_stage2_cross_scale(
         ax.axhline(FAITHFUL_MAX_MNATS, color="#2d7a2d", ls="--", lw=0.9)
         ax.axhline(UNTRUSTWORTHY_MIN_MNATS, color="#b22222", ls="--", lw=0.9)
         ax.axvline(thr, color="#111111", ls=":", lw=1.6, label=f"Frozen Stage 1 thr={thr:.4g}")
+
+        if key == "delta_l_reproj_full_mnats" and xs_all and max(xs_all) > 20.0:
+            ax.set_xscale("symlog", linthresh=1.0)
 
         for sc in scales:
             sub = sorted(
@@ -270,14 +294,60 @@ def plot_fig3_stage2_cross_scale(
                 continue
             xs = [float(r[key]) for r in sub]
             ys = [float(r["overshoot_mnats"]) for r in sub]
-            ax.plot(xs, ys, "o-", color=_COLORS.get(sc, "#333333"), lw=1.7, label=labels[sc])
+            ls = "--" if sc == "c1e18_d384" else "-"
+            lw = 1.5 if sc == "c1e18_d384" else 1.9
+            ax.plot(
+                xs,
+                ys,
+                marker=markers.get(sc, "o"),
+                linestyle=ls,
+                color=_COLORS.get(sc, "#333333"),
+                lw=lw,
+                ms=6.0,
+                label=labels[sc],
+            )
+
+        decisive_ok = 0
+        decisive_tot = 0
+        for row in stage2_rows:
+            val = row.get(key)
+            if val is None:
+                continue
+            gap = float(row["overshoot_mnats"])
+            if gap <= FAITHFUL_MAX_MNATS or gap > UNTRUSTWORTHY_MIN_MNATS:
+                decisive_tot += 1
+                flagged = (
+                    (float(val) > thr) if direction == "higher_is_worse" else (float(val) < thr)
+                )
+                if (gap > UNTRUSTWORTHY_MIN_MNATS and flagged) or (
+                    gap <= FAITHFUL_MAX_MNATS and not flagged
+                ):
+                    decisive_ok += 1
+        if decisive_tot > 0:
+            pct = 100.0 * decisive_ok / decisive_tot
+            ax.text(
+                0.97,
+                0.05,
+                f"Stage 2 decisive: {decisive_ok}/{decisive_tot} ({pct:.1f}%)",
+                transform=ax.transAxes,
+                ha="right",
+                va="bottom",
+                fontsize=8.5,
+                bbox={
+                    "boxstyle": "round,pad=0.3",
+                    "facecolor": "white",
+                    "alpha": 0.9,
+                    "edgecolor": "#bbbbbb",
+                },
+            )
 
         ax.set_xlabel(str(rule.get("label", key)))
         ax.set_ylabel("L_WSM - L_WSD (mnats)")
         title_label = rule.get("label", key)
         ax.set_title(f"Cross-scale transfer: {title_label}")
         ax.set_ylim(y_min, y_max)
-        ax.legend(loc="best", frameon=True, facecolor="white", framealpha=0.9)
+        ax.margins(x=0.10)
+        ax.legend(loc="upper left", frameon=True, facecolor="white", framealpha=0.9)
 
     fig.tight_layout()
     _save_deterministic(fig, svg_path, png_path=png_path)
