@@ -1,4 +1,4 @@
-# Issue #642 Generated Tables (73 completed runs, 3e17 to 1e20)
+# Issue #642 Generated Tables (104 completed runs, 3e17 to 1e20)
 
 ## Centered Baseline Parabola Fits (Primary 10:1, All Widths)
 | Budget | Widths | D* (B) | d* | L* (nats) | RMSE (mnat) | Mean MFU | GPU-hours |
@@ -19,3 +19,10 @@
 | 1e19 | 7 | 40.22 | 517.8 | 1.14419 | 1.28 |
 | 3e19 | 7 | 82.74 | 606.9 | 1.11801 | 3.27 |
 | 1e20 | 7 | 176.28 | 694.6 | 1.08395 | 2.15 |
+
+## Run-to-Run Noise Decomposition (Wave 7, 3x3 Crossed Seeds + Exact Reruns)
+| Budget | Width | GPU non-det. SD (mnat) | Model init SD (mnat) | Data/mask SD (mnat) | Residual SD (mnat) | Combined SD (mnat) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3e17 | 256 | 0.09 | 0.48 | 0.08 | 0.38 | 0.62 |
+| 1e18 | 384 | 0.45 | 0.31 | 0.00 | 0.33 | 0.45 |
+| 3e18 | 512 | 0.45 | 0.71 | 0.05 | 0.18 | 0.73 |

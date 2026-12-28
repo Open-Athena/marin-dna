@@ -34,6 +34,7 @@ WAVES = (
     "w4_delphi_lr",
     "w5_t03_b95",
     "w6_fig2_diag",
+    "w7_noise",
 )
 BUDGET_COLORS: dict[float, str] = {
     3e17: "#7F8C8D",
@@ -74,6 +75,8 @@ class RunRow:
     muonh_lr: float
     adam_lr: float
     beta2: float
+    seed: int
+    data_seed: int
     loss_10_1: float
     loss_1_1: float
     loss_novel: float
@@ -199,6 +202,12 @@ def load_all_runs(evidence_dir: Path) -> dict[str, list[RunRow]]:
                     muonh_lr=float(sp["muonh_lr"]),
                     adam_lr=float(sp["adam_lr"]),
                     beta2=float(sp["beta2"]),
+                    seed=int(sp.get("seed", 42)),
+                    data_seed=(
+                        int(sp["data_seed"])
+                        if sp.get("data_seed") is not None
+                        else int(sp.get("seed", 42))
+                    ),
                     loss_10_1=float(d["primary_loss"]),
                     loss_1_1=float(d["primary_loss_unweighted"]),
                     loss_novel=float(vf.get("tier/novel/loss", float("nan"))),
@@ -304,7 +313,152 @@ def _mnat_per_decade(fits: dict[float, ParabolaFit]) -> list[dict[str, Any]]:
     return out
 
 
-def compute_summary(waves: dict[str, list[RunRow]]) -> dict[str, Any]:
+def load_exact_reruns(
+    evidence_dir: Path, waves: dict[str, list[RunRow]]
+) -> list[dict[str, Any]]:
+    """Load exact hardware-identical same-seed rerun pairs (#640 vs #642 plus Wave 7 3e17 repeat)."""
+    pairs: list[dict[str, Any]] = []
+    reruns_path = evidence_dir / "exact_reruns_640_vs_642.json"
+    if reruns_path.exists():
+        raw = json.loads(reruns_path.read_text(encoding="utf-8"))
+        pairs.extend(raw.get("pairs", []))
+
+    w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
+    w7_map = {r.run_id: r for r in waves.get("w7_noise", [])}
+    r2_3e17 = w7_map.get("w7-n-c3e17-d256-m42-d42-r2")
+    ref_3e17 = w1_map.get((3e17, 256))
+    if r2_3e17 is not None and ref_3e17 is not None:
+        diff_m = (r2_3e17.loss_10_1 - ref_3e17.loss_10_1) * 1000.0
+        pairs.append(
+            {
+                "run_id_640": ref_3e17.run_id,
+                "run_id_642": r2_3e17.run_id,
+                "source_640_path": "w1_unmodified/w1-c3e17-d256.json",
+                "budget_flops": 3e17,
+                "hidden_size": 256,
+                "ep": 1,
+                "world_size": r2_3e17.world_size,
+                "global_batch_size": r2_3e17.global_batch_size,
+                "loss_640": ref_3e17.loss_10_1,
+                "loss_642": r2_3e17.loss_10_1,
+                "diff_mnat": diff_m,
+                "est_single_sd_mnat": abs(diff_m) / math.sqrt(2.0),
+            }
+        )
+    pairs.sort(key=lambda r: (float(r["budget_flops"]), int(r["hidden_size"])))
+    return pairs
+
+
+def compute_noise_summary(
+    waves: dict[str, list[RunRow]], exact_reruns: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Compute two-way random-effects ANOVA variance decomposition for Wave 7 crossed seed grids."""
+    w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
+    w7_map = {r.run_id: r for r in waves.get("w7_noise", [])}
+    seeds = (42, 101, 202)
+    grid_specs = [("3e17", 3e17, 256), ("1e18", 1e18, 384), ("3e18", 3e18, 512)]
+
+    by_budget: dict[str, Any] = {}
+    combined_sds: list[float] = []
+    for b_lbl, b_val, d in grid_specs:
+        ref = w1_map[(b_val, d)]
+        mat = np.zeros((3, 3), dtype=float)
+        mat_11 = np.zeros((3, 3), dtype=float)
+        for i, ms in enumerate(seeds):
+            for j, ds in enumerate(seeds):
+                if ms == 42 and ds == 42:
+                    mat[i, j] = 0.0
+                    mat_11[i, j] = 0.0
+                else:
+                    rec = w7_map[f"w7-n-c{b_lbl}-d{d}-m{ms}-d{ds}"]
+                    mat[i, j] = (rec.loss_10_1 - ref.loss_10_1) * 1000.0
+                    mat_11[i, j] = (rec.loss_1_1 - ref.loss_1_1) * 1000.0
+
+        grand = float(np.mean(mat))
+        row_m = np.mean(mat, axis=1)
+        col_m = np.mean(mat, axis=0)
+        ss_row = 3.0 * float(np.sum((row_m - grand) ** 2))
+        ss_col = 3.0 * float(np.sum((col_m - grand) ** 2))
+        ss_tot = float(np.sum((mat - grand) ** 2))
+        ss_err = max(0.0, ss_tot - ss_row - ss_col)
+        ms_row = ss_row / 2.0
+        ms_col = ss_col / 2.0
+        ms_err = ss_err / 4.0
+
+        var_model = max(0.0, (ms_row - ms_err) / 3.0)
+        var_data = max(0.0, (ms_col - ms_err) / 3.0)
+        var_resid = max(0.0, ms_err)
+        sd_model = math.sqrt(var_model)
+        sd_data = math.sqrt(var_data)
+        sd_resid = math.sqrt(var_resid)
+        sd_combined = math.sqrt(var_model + var_data + var_resid)
+        combined_sds.append(sd_combined)
+
+        b_reruns = [
+            float(p["diff_mnat"])
+            for p in exact_reruns
+            if abs(float(p["budget_flops"]) - b_val) / b_val < 0.01
+        ]
+        sd_gpu_nondet = (
+            float(np.sqrt(np.mean(np.square(b_reruns))) / math.sqrt(2.0))
+            if b_reruns
+            else float("nan")
+        )
+
+        by_budget[b_lbl] = {
+            "budget_flops": b_val,
+            "hidden_size": d,
+            "seeds": list(seeds),
+            "matrix_10_1_mnat": mat.tolist(),
+            "matrix_1_1_mnat": mat_11.tolist(),
+            "n_gpu_nondet_pairs": len(b_reruns),
+            "sd_gpu_nondet_mnat": sd_gpu_nondet,
+            "sd_model_anova_mnat": sd_model,
+            "sd_data_anova_mnat": sd_data,
+            "sd_resid_anova_mnat": sd_resid,
+            "sd_combined_mnat": sd_combined,
+            "sd_9cell_raw_mnat": float(np.std(mat, ddof=1)),
+            "sd_9cell_raw_1_1_mnat": float(np.std(mat_11, ddof=1)),
+            "sd_within_col_mnat": math.sqrt(float(np.mean(np.var(mat, axis=0, ddof=1)))),
+            "sd_within_row_mnat": math.sqrt(float(np.mean(np.var(mat, axis=1, ddof=1)))),
+        }
+
+    all_diffs = [float(p["diff_mnat"]) for p in exact_reruns]
+    ep1_diffs = [float(p["diff_mnat"]) for p in exact_reruns if int(p["ep"]) == 1]
+    ep8_diffs = [float(p["diff_mnat"]) for p in exact_reruns if int(p["ep"]) == 8]
+    pooled_gpu_sd = (
+        float(np.sqrt(np.mean(np.square(all_diffs))) / math.sqrt(2.0))
+        if all_diffs
+        else float("nan")
+    )
+    pooled_ep1_sd = (
+        float(np.sqrt(np.mean(np.square(ep1_diffs))) / math.sqrt(2.0))
+        if ep1_diffs
+        else float("nan")
+    )
+    pooled_ep8_sd = (
+        float(np.sqrt(np.mean(np.square(ep8_diffs))) / math.sqrt(2.0))
+        if ep8_diffs
+        else float("nan")
+    )
+    pooled_single_sd = math.sqrt(float(np.mean(np.square(combined_sds))))
+    return {
+        "by_budget": by_budget,
+        "exact_reruns_count": len(exact_reruns),
+        "exact_reruns_ep1_count": len(ep1_diffs),
+        "exact_reruns_ep8_count": len(ep8_diffs),
+        "pooled_gpu_nondet_sd_mnat": pooled_gpu_sd,
+        "pooled_gpu_nondet_ep1_sd_mnat": pooled_ep1_sd,
+        "pooled_gpu_nondet_ep8_sd_mnat": pooled_ep8_sd,
+        "pooled_single_run_sd_mnat": pooled_single_sd,
+        "pooled_paired_diff_sd_mnat": math.sqrt(2.0) * pooled_single_sd,
+        "exact_reruns": exact_reruns,
+    }
+
+
+def compute_summary(
+    waves: dict[str, list[RunRow]], noise_summary: dict[str, Any]
+) -> dict[str, Any]:
     w1 = waves["w1_unmodified"]
     grouped = _group_by_budget(w1)
 
@@ -420,6 +574,7 @@ def compute_summary(waves: dict[str, list[RunRow]]) -> dict[str, Any]:
             ),
         },
         "hardware_by_budget": per_budget_hw,
+        "noise": noise_summary,
         "paired_t03_b95": {
             "wins": sum(1 for p in h3_pairs if p["delta_mnat"] < 0),
             "total": len(h3_pairs),
@@ -438,7 +593,10 @@ def _save_fig(fig: plt.Figure, out_svg: Path, preview_dir: Path | None) -> None:
 
 
 def plot_fig1_baseline(
-    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
+    waves: dict[str, list[RunRow]],
+    noise_summary: dict[str, Any],
+    out_svg: Path,
+    preview_dir: Path | None,
 ) -> None:
     """Figure 1: 6-budget centered IsoFLOP curves, D*(C) extrapolation, and L*(C) tier split."""
     w1 = waves["w1_unmodified"]
@@ -463,7 +621,7 @@ def plot_fig1_baseline(
         1e18: ((-36, -1), (5, 2)),
         3e18: ((-36, 0), (5, 2)),
         1e19: ((-42, 0), (5, 2)),
-        3e19: ((-42, -4), (5, -2)),
+        3e19: ((-46, -8), (5, -2)),
         1e20: ((-42, 4), (5, 2)),
     }
     for b, rows in grouped.items():
@@ -567,6 +725,21 @@ def plot_fig1_baseline(
         ]
     )
     ax_a.legend(handles=handles_a, loc="lower left", frameon=True, framealpha=0.94, fontsize=7.5)
+    single_sd = float(noise_summary["pooled_single_run_sd_mnat"])
+    ax_a.text(
+        0.025,
+        0.355,
+        f"Measured single-run seed SD:\n"
+        f"±{single_sd:.2f} mnat (Fig 2)\n"
+        f"3e17-1e18 RMSE near noise;\n"
+        f"3e19-1e20 spikes well above",
+        transform=ax_a.transAxes,
+        ha="left",
+        va="bottom",
+        fontsize=7.2,
+        color="#222222",
+        bbox={"boxstyle": "round,pad=0.28", "fc": "#F8F9F9", "ec": "#CCCCCC", "alpha": 0.94},
+    )
 
     # Panel B: Direct D*(C) extrapolation to held-out 1e20
     fit_bs = [1e18, 3e18, 1e19, 3e19]
@@ -778,10 +951,234 @@ def plot_fig1_baseline(
     _save_fig(fig, out_svg, preview_dir)
 
 
-def plot_fig2_lr_beta2(
-    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
+def plot_fig2_noise(
+    noise_summary: dict[str, Any], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Figure 2: Conceptual 3-panel story of beta2 masking, LR token decay, and breadth."""
+    """Figure 2: Measuring run-to-run validation loss noise across sources and compute scale."""
+    by_b = noise_summary["by_budget"]
+    reruns = noise_summary["exact_reruns"]
+    pooled_gpu_sd = float(noise_summary["pooled_gpu_nondet_sd_mnat"])
+
+    fig, (ax_a, ax_b, ax_c) = plt.subplots(
+        1,
+        3,
+        figsize=(16.8, 5.15),
+        gridspec_kw={"width_ratios": [1.06, 0.96, 1.12], "wspace": 0.38},
+    )
+
+    # =========================================================================
+    # Panel A: Noise by source across all 3 budgets (all measured)
+    # =========================================================================
+    cats = [
+        "GPU non-det.\n(same seed)",
+        "Model init\nseed (ANOVA)",
+        "Data & mask\nseed (ANOVA)",
+        "Combined\n(single run)",
+    ]
+    x = np.arange(len(cats))
+    w = 0.24
+    b_styles = [
+        ("3e17", -w, "#85C1E9", "#2874A6", "3e17 (3x3: d = 256)"),
+        ("1e18", 0.0, "#2E86C1", "#1F618D", "1e18 (3x3: d = 384)"),
+        ("3e18", +w, "#1B4F72", "#154360", "3e18 (3x3: d = 512)"),
+    ]
+    for b_lbl, offset, bar_col, txt_col, leg_lbl in b_styles:
+        info = by_b[b_lbl]
+        vals = [
+            float(info["sd_gpu_nondet_mnat"]),
+            float(info["sd_model_anova_mnat"]),
+            float(info["sd_data_anova_mnat"]),
+            float(info["sd_combined_mnat"]),
+        ]
+        bars = ax_a.bar(
+            x + offset,
+            vals,
+            width=w,
+            color=bar_col,
+            edgecolor="black",
+            linewidth=0.7,
+            label=leg_lbl,
+            zorder=3,
+        )
+        for bar in bars:
+            h = bar.get_height()
+            ax_a.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                h + 0.018,
+                f"{h:.2f}",
+                ha="center",
+                va="bottom",
+                fontsize=6.1,
+                color=txt_col,
+                fontweight="bold",
+            )
+
+    ax_a.axhline(
+        pooled_gpu_sd,
+        color="#666666",
+        ls="--",
+        lw=1.1,
+        zorder=2,
+        label=f"All {len(reruns)} same-seed reruns ({pooled_gpu_sd:.2f})",
+    )
+    ax_a.set_xticks(x)
+    ax_a.set_xticklabels(cats, fontsize=7.6)
+    ax_a.set_ylim(0.0, 1.05)
+    ax_a.set_ylabel("Single-Run Validation Loss SD (mnat)")
+    ax_a.set_title(
+        "A. Noise by Source Across 3 Budgets\n(model init dominates; data order near zero)",
+        fontsize=9.4,
+    )
+    ax_a.legend(loc="upper left", frameon=True, framealpha=0.95, fontsize=6.8)
+
+    # =========================================================================
+    # Panel B: 3x3 Crossed Seed Grid Heatmap at 3e18, d = 512
+    # =========================================================================
+    mat_3e18 = np.array(by_b["3e18"]["matrix_10_1_mnat"], dtype=float)
+    im = ax_b.imshow(mat_3e18, cmap="RdBu_r", vmin=-1.7, vmax=1.7, aspect="auto")
+    ax_b.grid(False)
+    ax_b.set_xticks([0, 1, 2])
+    ax_b.set_xticklabels(["42 (ref)", "101", "202"])
+    ax_b.set_yticks([0, 1, 2])
+    ax_b.set_yticklabels(["42 (ref)", "101", "202"])
+    ax_b.set_xlabel("Data & Mask Order Seed")
+    ax_b.set_ylabel("Model Init Seed")
+    ax_b.set_title(
+        "B. 3x3 Crossed Seed Grid at 3e18, d = 512\n(delta vs (42, 42) reference, mnat)",
+        fontsize=9.4,
+    )
+    for i in range(3):
+        for j in range(3):
+            val = float(mat_3e18[i, j])
+            tag = "0.00\n(ref)" if (i == 0 and j == 0) else f"{val:+.2f}"
+            txt_color = "white" if abs(val) > 1.15 else "black"
+            ax_b.text(
+                j,
+                i,
+                tag,
+                ha="center",
+                va="center",
+                fontsize=8.6,
+                fontweight="bold",
+                color=txt_color,
+            )
+    ax_b.text(
+        0.5,
+        -0.16,
+        "Horizontal bands: model init shifts rows up to 1.4 mnat; columns stay flat",
+        transform=ax_b.transAxes,
+        ha="center",
+        fontsize=6.9,
+        color="#444444",
+        style="italic",
+    )
+    cbar = fig.colorbar(im, ax=ax_b, fraction=0.046, pad=0.04)
+    cbar.set_label("Loss delta (mnat)", fontsize=7.8)
+    cbar.ax.tick_params(labelsize=7.4)
+
+    # =========================================================================
+    # Panel C: Noise Across Compute Scale (19 same-seed pairs + 3 multi-seed grids)
+    # =========================================================================
+    budgets_ord = [3e17, 1e18, 3e18, 1e19, 3e19]
+    x_map = {b: idx for idx, b in enumerate(budgets_ord)}
+    x_lbls = ["3e17", "1e18", "3e18", "1e19", "3e19"]
+
+    ep1 = [r for r in reruns if int(r["ep"]) == 1]
+    ep8 = [r for r in reruns if int(r["ep"]) == 8]
+    rng = np.random.default_rng(7)
+    ax_c.scatter(
+        [x_map[float(r["budget_flops"])] + float(rng.uniform(-0.10, 0.10)) for r in ep1],
+        [float(r["est_single_sd_mnat"]) for r in ep1],
+        s=48,
+        color="#5D6D7E",
+        alpha=0.82,
+        edgecolors="black",
+        linewidths=0.65,
+        marker="o",
+        zorder=3,
+        label=f"Same-seed rerun, EP = 1 ({len(ep1)} pairs)",
+    )
+    ax_c.scatter(
+        [x_map[float(r["budget_flops"])] + float(rng.uniform(-0.10, 0.10)) for r in ep8],
+        [float(r["est_single_sd_mnat"]) for r in ep8],
+        s=56,
+        color="#CC79A7",
+        alpha=0.90,
+        edgecolors="black",
+        linewidths=0.65,
+        marker="^",
+        zorder=4,
+        label=f"Same-seed rerun, EP = 8 wide ({len(ep8)} pairs)",
+    )
+
+    seed_x = [0, 1, 2]
+    seed_y = [
+        float(by_b["3e17"]["sd_combined_mnat"]),
+        float(by_b["1e18"]["sd_combined_mnat"]),
+        float(by_b["3e18"]["sd_combined_mnat"]),
+    ]
+    pooled_single = float(noise_summary["pooled_single_run_sd_mnat"])
+    ax_c.plot(
+        seed_x,
+        seed_y,
+        "-D",
+        color="#D55E00",
+        mfc="#D55E00",
+        mec="black",
+        mew=0.9,
+        ms=7.8,
+        lw=2.0,
+        zorder=5,
+        label=f"Combined seed SD at min (pooled {pooled_single:.2f})",
+    )
+    ax_c.axhline(
+        pooled_single,
+        color="#D55E00",
+        ls=":",
+        lw=1.1,
+        alpha=0.75,
+        zorder=2,
+    )
+
+    p512 = next(
+        r
+        for r in reruns
+        if abs(float(r["budget_flops"]) - 1e19) / 1e19 < 0.01 and int(r["hidden_size"]) == 512
+    )
+    ax_c.annotate(
+        f"1e19 d = 512 same-seed\nrerun: {float(p512['est_single_sd_mnat']):.2f} mnat",
+        xy=(x_map[1e19], float(p512["est_single_sd_mnat"])),
+        xytext=(3.78, 0.24),
+        fontsize=6.9,
+        color="#2C3E50",
+        ha="center",
+        bbox={"boxstyle": "round,pad=0.18", "fc": "white", "ec": "#CCCCCC", "alpha": 0.94},
+        arrowprops={"arrowstyle": "->", "color": "#5D6D7E", "lw": 0.9, "shrinkB": 5},
+    )
+
+    ax_c.set_xticks(range(len(x_lbls)))
+    ax_c.set_xticklabels(x_lbls)
+    ax_c.set_xlim(-0.45, 4.45)
+    ax_c.set_ylim(-0.04, 1.15)
+    ax_c.set_xlabel("Compute Budget (FLOPs)")
+    ax_c.set_ylabel("Estimated Single-Run SD (mnat)")
+    ax_c.set_title(
+        "C. Noise Across Compute Scale\n(individual same-seed pairs + combined seed SD)",
+        fontsize=9.4,
+    )
+    ax_c.legend(loc="upper left", frameon=True, framealpha=0.95, fontsize=6.7)
+
+    _save_fig(fig, out_svg, preview_dir)
+
+
+def plot_fig3_lr_beta2(
+    waves: dict[str, list[RunRow]],
+    noise_summary: dict[str, Any],
+    out_svg: Path,
+    preview_dir: Path | None,
+) -> None:
+    """Figure 3: Conceptual 3-panel story of beta2 masking, LR token decay, and breadth."""
+    sd_diff = float(noise_summary["pooled_paired_diff_sd_mnat"])
     w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
     w2_map = {r.run_id: r for r in waves["w2_diagnostics"]}
     w5_map = {(r.budget_flops, r.hidden_size): r for r in waves["w5_t03_b95"]}
@@ -813,6 +1210,22 @@ def plot_fig2_lr_beta2(
     d_high = (b2_998.loss_10_1 - base_512.loss_10_1) * 1000.0
     d_x15 = (lr_15_b95.loss_10_1 - base_512.loss_10_1) * 1000.0
 
+    ax_a.axhspan(
+        -2.0 * sd_diff,
+        2.0 * sd_diff,
+        color="#D5D8DC",
+        alpha=0.28,
+        zorder=0,
+        label=f"±2 SD paired noise (±{2.0 * sd_diff:.2f} mnat)",
+    )
+    ax_a.axhspan(
+        -sd_diff,
+        sd_diff,
+        color="#ABB2B9",
+        alpha=0.34,
+        zorder=0,
+        label=f"±1 SD paired noise (±{sd_diff:.2f} mnat)",
+    )
     ax_a.axhline(0.0, color="#666666", ls=":", lw=1.0, zorder=1)
     ax_a.axvline(1.0, color="#CCCCCC", ls="--", lw=0.9, zorder=1)
 
@@ -872,7 +1285,7 @@ def plot_fig2_lr_beta2(
     ax_a.annotate(
         f"With $\\beta_2$ = 0.80:\nhigher LR destabilizes routing (+{d_lr:.2f})",
         xy=(m_delphi, d_lr),
-        xytext=(1.44, 0.62),
+        xytext=(1.47, 0.32),
         fontsize=7.0,
         color="#A84300",
         fontweight="bold",
@@ -914,7 +1327,7 @@ def plot_fig2_lr_beta2(
     )
 
     ax_a.set_xlim(0.86, 1.76)
-    ax_a.set_ylim(-4.65, 3.65)
+    ax_a.set_ylim(-4.95, 3.65)
     ax_a.set_xticks([1.0, 1.25, 1.5, m_delphi])
     ax_a.set_xticklabels(["1.0x\n(Baseline)", "1.25x", "1.5x", "1.64x\n(Delphi)"])
     ax_a.set_xlabel("Learning Rate Multiplier (vs Baseline $T^{-0.5}$)")
@@ -924,7 +1337,7 @@ def plot_fig2_lr_beta2(
         "(41.2B tokens, d = 512, batch = 512)",
         fontsize=9.4,
     )
-    ax_a.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.8)
+    ax_a.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.4)
 
     # =========================================================================
     # Panel B: Best LR vs Token Count once beta2 is healthy (>= 0.95)
@@ -1055,7 +1468,7 @@ def plot_fig2_lr_beta2(
     ax_b.annotate(
         f"12.3B\n({opts_b[1]:.2f}x)",
         xy=(ts_b[1], opts_b[1]),
-        xytext=(1.15e10, 0.87),
+        xytext=(8.6e9, 0.89),
         fontsize=7.3,
         color="#B84B00",
         ha="center",
@@ -1111,10 +1524,18 @@ def plot_fig2_lr_beta2(
     pure_lr = [(r, d) for r, d in pairs_c if r.global_batch_size == 32]
     combined = [(r, d) for r, d in pairs_c if r.global_batch_size >= 64]
 
-    ax_c.axhline(0.0, color="#333333", lw=1.0, zorder=1)
+    ax_c.axhline(0.0, color="#333333", lw=1.0, zorder=2)
     ax_c.axvspan(1.0e9, 4.4e9, color="#D6EAF8", alpha=0.45, zorder=0)
     ax_c.axvspan(4.4e9, 1.8e11, color="#FDEBD0", alpha=0.42, zorder=0)
-    ax_c.axvline(3.5e9, color="#888888", lw=1.0, ls=":", zorder=1)
+    ax_c.axhspan(
+        -sd_diff,
+        sd_diff,
+        color="#808B96",
+        alpha=0.18,
+        zorder=1,
+        label=f"±1 SD paired noise (±{sd_diff:.2f} mnat)",
+    )
+    ax_c.axvline(3.5e9, color="#888888", lw=1.0, ls=":", zorder=2)
     ax_c.text(3.25e9, 0.16, "3.5B\nref", ha="right", va="bottom", fontsize=6.8, color="#555555")
 
     n_pure_win = sum(1 for _, d in pure_lr if d < 0)
@@ -1203,7 +1624,7 @@ def plot_fig2_lr_beta2(
     ax_c.set_xscale("log")
     ax_c.xaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
     ax_c.set_xlim(1.0e9, 1.8e11)
-    ax_c.set_ylim(-3.65, 0.90)
+    ax_c.set_ylim(-3.85, 1.05)
     ax_c.set_xlabel("Training Tokens (log scale; dotted = 3.5B ref)")
     ax_c.set_ylabel("Validation Loss Change vs Baseline (mnat)")
     ax_c.set_title(
@@ -1211,14 +1632,19 @@ def plot_fig2_lr_beta2(
         "(Delphi $T^{-0.3}$ + $\\beta_2 \\geq 0.95$ vs baseline)",
         fontsize=9.4,
     )
-    ax_c.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.6)
+    ax_c.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.3)
 
     _save_fig(fig, out_svg, preview_dir)
 
-def plot_fig3_batch_rounding(
-    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
+def plot_fig4_batch_rounding(
+    waves: dict[str, list[RunRow]],
+    noise_summary: dict[str, Any],
+    out_svg: Path,
+    preview_dir: Path | None,
 ) -> None:
-    """Figure 3: Batch-doubling step dips on 3e19 and 1e20, plus 3e18 target_steps 2^14 -> 2^16 A/B."""
+    """Figure 4: Batch-doubling step dips on 3e19 and 1e20, plus 3e18 target_steps 2^14 -> 2^16 A/B."""
+    sd_single = float(noise_summary["pooled_single_run_sd_mnat"])
+    sd_diff = float(noise_summary["pooled_paired_diff_sd_mnat"])
     w1_grouped = _group_by_budget(waves["w1_unmodified"])
     w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
 
@@ -1246,38 +1672,55 @@ def plot_fig3_batch_rounding(
 
         ax_top.plot(xs, steps_k, "-o", color="#0072B2", lw=1.8, ms=5.5, zorder=3)
         for i, r in enumerate(rows):
-            off_y = -13 if is_dip[i] else 6
+            if is_dip[i] or (budget == 1e20 and r.hidden_size == 512):
+                off_y = -13
+            else:
+                off_y = 7
             ax_top.annotate(
                 f"{r.global_batch_size}",
                 xy=(i, steps_k[i]),
                 xytext=(0, off_y),
                 textcoords="offset points",
                 ha="center",
-                fontsize=7.2,
-                color="#444444",
+                fontsize=7.1,
+                color="#333333",
+                bbox={"boxstyle": "square,pad=0.10", "fc": "white", "ec": "none", "alpha": 0.82},
+                zorder=5,
             )
             if is_dip[i]:
                 ax_top.scatter([i], [steps_k[i]], color="#D55E00", s=52, zorder=4)
         ax_top.axhspan(8.192, 16.384, color="#EBF5FB", alpha=0.45, zorder=0)
-        ax_top.set_ylim(6.0, 18.2)
+        ax_top.set_ylim(6.0, 18.6)
         if col_idx == 0:
             ax_top.set_ylabel("Training Steps (k)")
         ax_top.set_title(title, fontsize=9.8)
         ax_top.text(
             0.02,
-            0.90,
+            0.91,
             "Labels = GBS (seq); dashed = 2x B boundary",
             transform=ax_top.transAxes,
-            fontsize=7.0,
-            color="#555555",
+            fontsize=6.9,
+            color="#444444",
+            bbox={"boxstyle": "square,pad=0.14", "fc": "white", "ec": "none", "alpha": 0.88},
+            zorder=6,
         )
         plt.setp(ax_top.get_xticklabels(), visible=False)
 
         bar_colors = ["#D55E00" if d else "#56B4E9" for d in is_dip]
-        ax_bot.axhline(0.0, color="#333333", lw=0.9)
+        ax_bot.axhspan(
+            -sd_single,
+            sd_single,
+            color="#ABB2B9",
+            alpha=0.28,
+            zorder=1,
+            label=f"±1 SD seed noise (±{sd_single:.2f}m)",
+        )
+        ax_bot.axhline(0.0, color="#333333", lw=0.9, zorder=2)
         ax_bot.bar(
             xs, rv, width=0.58, color=bar_colors, edgecolor="black", linewidth=0.6, zorder=3
         )
+        if col_idx == 1:
+            ax_bot.legend(loc="upper right", frameon=True, framealpha=0.92, fontsize=6.9)
         for i, r in enumerate(rows):
             if is_dip[i]:
                 extra = ""
@@ -1323,10 +1766,19 @@ def plot_fig3_batch_rounding(
         for r in w3_3e18
     ]
     colors_c = ["#009E73" if d < 0 else "#D55E00" for d in deltas_c]
-    ax_c.axhline(0.0, color="#333333", lw=1.0)
+    ax_c.axhspan(
+        -sd_diff,
+        sd_diff,
+        color="#ABB2B9",
+        alpha=0.28,
+        zorder=1,
+        label=f"±1 SD paired noise (±{sd_diff:.2f}m)",
+    )
+    ax_c.axhline(0.0, color="#333333", lw=1.0, zorder=2)
     ax_c.bar(
         xs_c, deltas_c, width=0.55, color=colors_c, edgecolor="black", linewidth=0.7, zorder=3
     )
+    ax_c.legend(loc="lower left", frameon=True, framealpha=0.92, fontsize=7.0)
 
     xlabels_c: list[str] = []
     for i, r in enumerate(w3_3e18):
@@ -1371,10 +1823,10 @@ def plot_fig3_batch_rounding(
     _save_fig(fig, out_svg, preview_dir)
 
 
-def plot_fig4_cost_and_mfu(
+def plot_fig5_cost_and_mfu(
     waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Figure 4: Pure hardware cost, wall clock, and MFU across all 6 budgets (3e17 to 1e20)."""
+    """Figure 5: Pure hardware cost, wall clock, and MFU across all 6 budgets (3e17 to 1e20)."""
     grouped = _group_by_budget(waves["w1_unmodified"])
     bs = sorted(grouped)
     labels = [BUDGET_LABELS[b] for b in bs]
@@ -1535,10 +1987,10 @@ def plot_fig4_cost_and_mfu(
     _save_fig(fig, out_svg, preview_dir)
 
 
-def plot_fig5_weighting(
+def plot_fig6_weighting(
     waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Figure 5: 10:1 non-repeat-to-repeat weighted vs 1:1 unweighted validation loss."""
+    """Figure 6: 10:1 non-repeat-to-repeat weighted vs 1:1 unweighted validation loss."""
     w1 = waves["w1_unmodified"]
     grouped = _group_by_budget(w1)
     w1_map = {(r.budget_flops, r.hidden_size): r for r in w1}
@@ -1563,7 +2015,7 @@ def plot_fig5_weighting(
         r1 = w1_map[(r5.budget_flops, r5.hidden_size)]
         ab_pairs.append(
             (
-                "Fig 2C (paired LR + beta2)",
+                "Fig 3C (paired LR + beta2)",
                 (r5.loss_10_1 - r1.loss_10_1) * 1000.0,
                 (r5.loss_1_1 - r1.loss_1_1) * 1000.0,
             )
@@ -1573,24 +2025,24 @@ def plot_fig5_weighting(
             r1 = w1_map[(r3.budget_flops, r3.hidden_size)]
             ab_pairs.append(
                 (
-                    "Fig 3C (target_steps A/B)",
+                    "Fig 4C (target_steps A/B)",
                     (r3.loss_10_1 - r1.loss_10_1) * 1000.0,
                     (r3.loss_1_1 - r1.loss_1_1) * 1000.0,
                 )
             )
     extra_pairs: list[tuple[str, RunRow, RunRow]] = [
-        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-b2-c1e19-d512-b295"]),
-        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-b2-c1e19-d512-b2998"]),
-        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-lr-c1e19-d512-x05"]),
-        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-lr-c1e19-d512-x15"]),
-        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w6_map["w6-a-c1e19-d512-t03-b280"]),
-        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 384)], w2_map["w2-b2-c1e19-d384-b295"]),
-        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e18, 512)], w4_map["w4-d03-c1e18-d512"]),
-        ("Fig 2B (LR sweeps)", w1_map[(1e18, 512)], w6_map["w6-b-c1e18-d512-x05"]),
-        ("Fig 2B (LR sweeps)", w1_map[(1e18, 512)], w6_map["w6-b-c1e18-d512-x15"]),
-        ("Fig 2B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x05-b95"]),
-        ("Fig 2B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x10-b95"]),
-        ("Fig 2B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x15-b95"]),
+        ("Fig 3A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-b2-c1e19-d512-b295"]),
+        ("Fig 3A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-b2-c1e19-d512-b2998"]),
+        ("Fig 3A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-lr-c1e19-d512-x05"]),
+        ("Fig 3A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-lr-c1e19-d512-x15"]),
+        ("Fig 3A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w6_map["w6-a-c1e19-d512-t03-b280"]),
+        ("Fig 3A (beta2 & LR A/Bs)", w1_map[(1e19, 384)], w2_map["w2-b2-c1e19-d384-b295"]),
+        ("Fig 3A (beta2 & LR A/Bs)", w1_map[(1e18, 512)], w4_map["w4-d03-c1e18-d512"]),
+        ("Fig 3B (LR sweeps)", w1_map[(1e18, 512)], w6_map["w6-b-c1e18-d512-x05"]),
+        ("Fig 3B (LR sweeps)", w1_map[(1e18, 512)], w6_map["w6-b-c1e18-d512-x15"]),
+        ("Fig 3B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x05-b95"]),
+        ("Fig 3B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x10-b95"]),
+        ("Fig 3B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x15-b95"]),
     ]
     for grp, rf, r in extra_pairs:
         ab_pairs.append(
@@ -1629,7 +2081,7 @@ def plot_fig5_weighting(
         ms=5.8,
         lw=1.8,
         capsize=2.5,
-        label="10:1 weighted (used in Figs 1-4)",
+        label="10:1 weighted (used in Figs 1-5)",
         zorder=4,
     )
     ax_a.plot(
@@ -1772,10 +2224,10 @@ def plot_fig5_weighting(
     ax_c.axhline(0.0, color="#BBBBBB", lw=0.8, zorder=1)
     ax_c.axvline(0.0, color="#BBBBBB", lw=0.8, zorder=1)
     styles = {
-        "Fig 2A (beta2 & LR A/Bs)": ("s", "#009E73", 58),
-        "Fig 2B (LR sweeps)": ("^", "#D55E00", 60),
-        "Fig 2C (paired LR + beta2)": ("o", "#0072B2", 56),
-        "Fig 3C (target_steps A/B)": ("D", "#CC79A7", 56),
+        "Fig 3A (beta2 & LR A/Bs)": ("s", "#009E73", 58),
+        "Fig 3B (LR sweeps)": ("^", "#D55E00", 60),
+        "Fig 3C (paired LR + beta2)": ("o", "#0072B2", 56),
+        "Fig 4C (target_steps A/B)": ("D", "#CC79A7", 56),
     }
     for grp, (mk, col, sz) in styles.items():
         sub = [x for x in ab_pairs if x[0] == grp]
@@ -1793,7 +2245,7 @@ def plot_fig5_weighting(
     ax_c.text(
         0.04,
         0.96,
-        f"{len(ab_pairs)} paired A/B checks (Figs 2-3):\n"
+        f"{len(ab_pairs)} paired A/B checks (Figs 3-4):\n"
         f"  Pearson r = {r_ab:.4f}\n"
         f"  Sign agreement: {n_agree}/{len(ab_pairs)}\n"
         f"  (2 flips are ties within ±0.07 mnat)",
@@ -1807,7 +2259,7 @@ def plot_fig5_weighting(
     ax_c.set_ylim(lim_lo, lim_hi)
     ax_c.set_xlabel("Loss Change, 10:1 Weighted (mnat)")
     ax_c.set_ylabel("Loss Change, 1:1 Unweighted (mnat)")
-    ax_c.set_title("C. Paired A/B Loss Deltas Across Figs 2-3\n(negative = better than baseline)")
+    ax_c.set_title("C. Paired A/B Loss Deltas Across Figs 3-4\n(negative = better than baseline)")
     ax_c.legend(loc="lower right", frameon=True, framealpha=0.95, fontsize=6.8)
 
     _save_fig(fig, out_svg, preview_dir)
@@ -1816,7 +2268,8 @@ def generate_markdown_tables(
     waves: dict[str, list[RunRow]], summary: dict[str, Any]
 ) -> str:
     del waves
-    lines = ["# Issue #642 Generated Tables (73 completed runs, 3e17 to 1e20)", ""]
+    n_runs = summary["counts"]["total_completed_runs"]
+    lines = [f"# Issue #642 Generated Tables ({n_runs} completed runs, 3e17 to 1e20)", ""]
     lines.append("## Centered Baseline Parabola Fits (Primary 10:1, All Widths)")
     lines.append(
         "| Budget | Widths | D* (B) | d* | L* (nats) | RMSE (mnat) | Mean MFU | GPU-hours |"
@@ -1838,6 +2291,18 @@ def generate_markdown_tables(
             f"| {b_lbl} | {info['n_points']} | {info['d_opt_tokens'] / 1e9:.2f} | "
             f"{info['d_opt_interp']:.1f} | {info['loss_opt']:.5f} | {info['rmse_mnat']:.2f} |"
         )
+    lines.append("")
+    lines.append("## Run-to-Run Noise Decomposition (Wave 7, 3x3 Crossed Seeds + Exact Reruns)")
+    lines.append(
+        "| Budget | Width | GPU non-det. SD (mnat) | Model init SD (mnat) | Data/mask SD (mnat) | Residual SD (mnat) | Combined SD (mnat) |"
+    )
+    lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for b_lbl, info in summary["noise"]["by_budget"].items():
+        lines.append(
+            f"| {b_lbl} | {info['hidden_size']} | {info['sd_gpu_nondet_mnat']:.2f} | "
+            f"{info['sd_model_anova_mnat']:.2f} | {info['sd_data_anova_mnat']:.2f} | "
+            f"{info['sd_resid_anova_mnat']:.2f} | {info['sd_combined_mnat']:.2f} |"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -1850,7 +2315,9 @@ def main(argv: list[str] | None = None) -> int:
 
     _setup_matplotlib()
     waves = load_all_runs(args.evidence_dir)
-    summary = compute_summary(waves)
+    exact_reruns = load_exact_reruns(args.evidence_dir, waves)
+    noise_summary = compute_noise_summary(waves, exact_reruns)
+    summary = compute_summary(waves, noise_summary)
 
     (args.evidence_dir / "summary_metrics.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
@@ -1860,22 +2327,25 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     plot_fig1_baseline(
-        waves, args.assets_dir / "fig1_baseline_isoflops.svg", args.preview_dir
+        waves, noise_summary, args.assets_dir / "fig1_baseline_isoflops.svg", args.preview_dir
     )
-    plot_fig2_lr_beta2(
-        waves, args.assets_dir / "fig2_lr_and_beta2.svg", args.preview_dir
+    plot_fig2_noise(
+        noise_summary, args.assets_dir / "fig2_run_noise.svg", args.preview_dir
     )
-    plot_fig3_batch_rounding(
-        waves, args.assets_dir / "fig3_batch_rounding_steps.svg", args.preview_dir
+    plot_fig3_lr_beta2(
+        waves, noise_summary, args.assets_dir / "fig3_lr_and_beta2.svg", args.preview_dir
     )
-    plot_fig4_cost_and_mfu(
-        waves, args.assets_dir / "fig4_compute_cost_and_mfu.svg", args.preview_dir
+    plot_fig4_batch_rounding(
+        waves, noise_summary, args.assets_dir / "fig4_batch_rounding_steps.svg", args.preview_dir
     )
-    plot_fig5_weighting(
-        waves, args.assets_dir / "fig5_weighting_check.svg", args.preview_dir
+    plot_fig5_cost_and_mfu(
+        waves, args.assets_dir / "fig5_compute_cost_and_mfu.svg", args.preview_dir
+    )
+    plot_fig6_weighting(
+        waves, args.assets_dir / "fig6_weighting_check.svg", args.preview_dir
     )
     print(
-        f"Generated 5 SVGs in {args.assets_dir} for "
+        f"Generated 6 SVGs in {args.assets_dir} for "
         f"{summary['counts']['total_completed_runs']} runs."
     )
     return 0

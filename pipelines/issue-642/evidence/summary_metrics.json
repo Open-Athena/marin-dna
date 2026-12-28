@@ -1,14 +1,15 @@
 {
   "counts": {
-    "total_completed_runs": 79,
-    "total_gpu_hours": 3404.083022377592,
+    "total_completed_runs": 104,
+    "total_gpu_hours": 3522.0683940262147,
     "by_wave": {
       "w1_unmodified": 44,
       "w2_diagnostics": 6,
       "w3_t16": 6,
       "w4_delphi_lr": 3,
       "w5_t03_b95": 14,
-      "w6_fig2_diag": 6
+      "w6_fig2_diag": 6,
+      "w7_noise": 25
     }
   },
   "parabolas": {
@@ -984,6 +985,445 @@
         64
       ]
     }
+  },
+  "noise": {
+    "by_budget": {
+      "3e17": {
+        "budget_flops": 3e+17,
+        "hidden_size": 256,
+        "seeds": [
+          42,
+          101,
+          202
+        ],
+        "matrix_10_1_mnat": [
+          [
+            0.0,
+            0.5286609818129229,
+            0.5056610641531734
+          ],
+          [
+            0.8669798955713848,
+            1.2335170816692997,
+            2.0139774378356012
+          ],
+          [
+            0.7705485636404497,
+            0.562510502260194,
+            0.5145695121453464
+          ]
+        ],
+        "matrix_1_1_mnat": [
+          [
+            0.0,
+            0.6185981676505303,
+            0.7103630333824551
+          ],
+          [
+            1.04014311847056,
+            1.319278609334118,
+            2.042579228275665
+          ],
+          [
+            0.9242969495282249,
+            0.6349633502900076,
+            0.8449634412150964
+          ]
+        ],
+        "n_gpu_nondet_pairs": 1,
+        "sd_gpu_nondet_mnat": 0.08679269016917575,
+        "sd_model_anova_mnat": 0.48480117455374205,
+        "sd_data_anova_mnat": 0.07825198088839679,
+        "sd_resid_anova_mnat": 0.37974103186626296,
+        "sd_combined_mnat": 0.6207727463770458,
+        "sd_9cell_raw_mnat": 0.5701490285917258,
+        "sd_9cell_raw_1_1_mnat": 0.5589943356787866,
+        "sd_within_col_mnat": 0.6158209399911163,
+        "sd_within_row_mnat": 0.3877197748320456
+      },
+      "1e18": {
+        "budget_flops": 1e+18,
+        "hidden_size": 384,
+        "seeds": [
+          42,
+          101,
+          202
+        ],
+        "matrix_10_1_mnat": [
+          [
+            0.0,
+            0.1027827482731336,
+            0.16221252862758107
+          ],
+          [
+            -0.8399264953389274,
+            -0.4173766382666866,
+            -0.5171358632991563
+          ],
+          [
+            -0.017777364835769305,
+            -0.5347430727968838,
+            -0.8626490628773631
+          ]
+        ],
+        "matrix_1_1_mnat": [
+          [
+            0.0,
+            0.119607029701152,
+            0.17020624451902222
+          ],
+          [
+            -0.8010321010778476,
+            -0.3081562794184922,
+            -0.48616047687977115
+          ],
+          [
+            0.0555805137434362,
+            -0.5048799737890075,
+            -0.8244704211455289
+          ]
+        ],
+        "n_gpu_nondet_pairs": 5,
+        "sd_gpu_nondet_mnat": 0.44991051361380086,
+        "sd_model_anova_mnat": 0.30766070471267926,
+        "sd_data_anova_mnat": 0.0,
+        "sd_resid_anova_mnat": 0.3333287090805549,
+        "sd_combined_mnat": 0.4536112184697504,
+        "sd_9cell_raw_mnat": 0.39749881430190953,
+        "sd_9cell_raw_1_1_mnat": 0.38967668323203297,
+        "sd_within_col_mnat": 0.45361121846975044,
+        "sd_within_row_mnat": 0.2810384751331387
+      },
+      "3e18": {
+        "budget_flops": 3e+18,
+        "hidden_size": 512,
+        "seeds": [
+          42,
+          101,
+          202
+        ],
+        "matrix_10_1_mnat": [
+          [
+            0.0,
+            -0.18787174948609042,
+            0.16797952876745903
+          ],
+          [
+            -0.7431610769144115,
+            -0.7831491259830958,
+            -0.3571831830717631
+          ],
+          [
+            -1.55105936578126,
+            -1.268258984223003,
+            -1.4769997551993264
+          ]
+        ],
+        "matrix_1_1_mnat": [
+          [
+            0.0,
+            -0.10951568451766924,
+            0.2983432382439588
+          ],
+          [
+            -0.785640783462993,
+            -0.8289354983115338,
+            -0.37698775084527014
+          ],
+          [
+            -1.5429536948199374,
+            -1.2977479380122947,
+            -1.428984364342023
+          ]
+        ],
+        "n_gpu_nondet_pairs": 5,
+        "sd_gpu_nondet_mnat": 0.4539728955940887,
+        "sd_model_anova_mnat": 0.7066963910116767,
+        "sd_data_anova_mnat": 0.04553352748419076,
+        "sd_resid_anova_mnat": 0.18467421233719236,
+        "sd_combined_mnat": 0.7318453770411102,
+        "sd_9cell_raw_mnat": 0.6404876135398123,
+        "sd_9cell_raw_1_1_mnat": 0.6668202237002361,
+        "sd_within_col_mnat": 0.7304275143854392,
+        "sd_within_row_mnat": 0.19020480232506212
+      }
+    },
+    "exact_reruns_count": 19,
+    "exact_reruns_ep1_count": 13,
+    "exact_reruns_ep8_count": 6,
+    "pooled_gpu_nondet_sd_mnat": 0.45478460940553794,
+    "pooled_gpu_nondet_ep1_sd_mnat": 0.3314347059965413,
+    "pooled_gpu_nondet_ep8_sd_mnat": 0.6457186231483529,
+    "pooled_single_run_sd_mnat": 0.6128402717572653,
+    "pooled_paired_diff_sd_mnat": 0.8666870238875379,
+    "exact_reruns": [
+      {
+        "run_id_640": "w1-c3e17-d256",
+        "run_id_642": "w7-n-c3e17-d256-m42-d42-r2",
+        "source_640_path": "w1_unmodified/w1-c3e17-d256.json",
+        "budget_flops": 3e+17,
+        "hidden_size": 256,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 64,
+        "loss_640": 1.1887376234832971,
+        "loss_642": 1.188614880083745,
+        "diff_mnat": -0.12274339955209435,
+        "est_single_sd_mnat": 0.08679269016917575
+      },
+      {
+        "run_id_640": "r2-c1e18-d256",
+        "run_id_642": "w1-c1e18-d256",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c1e18-d256.json",
+        "budget_flops": 1e+18,
+        "hidden_size": 256,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 256,
+        "loss_640": 1.1782656898643398,
+        "loss_642": 1.17816553248182,
+        "diff_mnat": -0.10015738251967221,
+        "est_single_sd_mnat": 0.0708219643655552
+      },
+      {
+        "run_id_640": "r2-c1e18-d384",
+        "run_id_642": "w1-c1e18-d384",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c1e18-d384.json",
+        "budget_flops": 1e+18,
+        "hidden_size": 384,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 128,
+        "loss_640": 1.1766870189021528,
+        "loss_642": 1.1762560300140084,
+        "diff_mnat": -0.4309888881444124,
+        "est_single_sd_mnat": 0.3047551654229644
+      },
+      {
+        "run_id_640": "r2-c1e18-d512",
+        "run_id_642": "w1-c1e18-d512",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c1e18-d512.json",
+        "budget_flops": 1e+18,
+        "hidden_size": 512,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 32,
+        "loss_640": 1.1782152597657172,
+        "loss_642": 1.1782128871022728,
+        "diff_mnat": -0.0023726634443832495,
+        "est_single_sd_mnat": 0.0016777264109968265
+      },
+      {
+        "run_id_640": "r2-c1e18-d640",
+        "run_id_642": "w1-c1e18-d640",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c1e18-d640.json",
+        "budget_flops": 1e+18,
+        "hidden_size": 640,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 32,
+        "loss_640": 1.1802972051364977,
+        "loss_642": 1.181429114793246,
+        "diff_mnat": 1.1319096567483644,
+        "est_single_sd_mnat": 0.8003809939773058
+      },
+      {
+        "run_id_640": "r2-c1e18-d768",
+        "run_id_642": "w1-c1e18-d768",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c1e18-d768.json",
+        "budget_flops": 1e+18,
+        "hidden_size": 768,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 32,
+        "loss_640": 1.1868207821593169,
+        "loss_642": 1.1875605028356895,
+        "diff_mnat": 0.7397206763726238,
+        "est_single_sd_mnat": 0.5230615064469818
+      },
+      {
+        "run_id_640": "r2-c3e18-d384",
+        "run_id_642": "w1-c3e18-d384",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c3e18-d384.json",
+        "budget_flops": 3e+18,
+        "hidden_size": 384,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 256,
+        "loss_640": 1.1634948496488042,
+        "loss_642": 1.1635276606008,
+        "diff_mnat": 0.032810951995809745,
+        "est_single_sd_mnat": 0.023200846653423354
+      },
+      {
+        "run_id_640": "r2-c3e18-d512",
+        "run_id_642": "w1-c3e18-d512",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c3e18-d512.json",
+        "budget_flops": 3e+18,
+        "hidden_size": 512,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 128,
+        "loss_640": 1.1623529836148798,
+        "loss_642": 1.163100402744814,
+        "diff_mnat": 0.7474191299341459,
+        "est_single_sd_mnat": 0.5285051351649839
+      },
+      {
+        "run_id_640": "r2-c3e18-d640",
+        "run_id_642": "w1-c3e18-d640",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c3e18-d640.json",
+        "budget_flops": 3e+18,
+        "hidden_size": 640,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 64,
+        "loss_640": 1.167110798985476,
+        "loss_642": 1.1672706330985765,
+        "diff_mnat": 0.15983411310038775,
+        "est_single_sd_mnat": 0.11301978523822176
+      },
+      {
+        "run_id_640": "r2-c3e18-d768",
+        "run_id_642": "w1-c3e18-d768",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c3e18-d768.json",
+        "budget_flops": 3e+18,
+        "hidden_size": 768,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 64,
+        "loss_640": 1.1712608997405596,
+        "loss_642": 1.171702797527387,
+        "diff_mnat": 0.44189778682746095,
+        "est_single_sd_mnat": 0.31246892165702506
+      },
+      {
+        "run_id_640": "r2-c3e18-d896",
+        "run_id_642": "w1-c3e18-d896",
+        "source_640_path": "pipelines/issue-640/evidence/r2/r2-c3e18-d896.json",
+        "budget_flops": 3e+18,
+        "hidden_size": 896,
+        "ep": 8,
+        "world_size": 8,
+        "global_batch_size": 32,
+        "loss_640": 1.1757354948447436,
+        "loss_642": 1.1768670342330394,
+        "diff_mnat": 1.1315393882957991,
+        "est_single_sd_mnat": 0.8001191746436375
+      },
+      {
+        "run_id_640": "r3-c1e19-d512",
+        "run_id_642": "w1-c1e19-d512",
+        "source_640_path": "pipelines/issue-640/evidence/r3_c1e19/r3-c1e19-d512.json",
+        "budget_flops": 1e+19,
+        "hidden_size": 512,
+        "ep": 1,
+        "world_size": 16,
+        "global_batch_size": 512,
+        "loss_640": 1.1434542966755805,
+        "loss_642": 1.1432974454897198,
+        "diff_mnat": -0.1568511858607291,
+        "est_single_sd_mnat": 0.11091053715927306
+      },
+      {
+        "run_id_640": "r3-c1e19-d640",
+        "run_id_642": "w1-c1e19-d640",
+        "source_640_path": "pipelines/issue-640/evidence/r3_c1e19/r3-c1e19-d640.json",
+        "budget_flops": 1e+19,
+        "hidden_size": 640,
+        "ep": 1,
+        "world_size": 16,
+        "global_batch_size": 256,
+        "loss_640": 1.1462051755613578,
+        "loss_642": 1.146297878018347,
+        "diff_mnat": 0.0927024569892243,
+        "est_single_sd_mnat": 0.06555053596973476
+      },
+      {
+        "run_id_640": "r3-c1e19-d768",
+        "run_id_642": "w1-c1e19-d768",
+        "source_640_path": "pipelines/issue-640/evidence/r3_c1e19/r3-c1e19-d768.json",
+        "budget_flops": 1e+19,
+        "hidden_size": 768,
+        "ep": 1,
+        "world_size": 8,
+        "global_batch_size": 128,
+        "loss_640": 1.1515367428956902,
+        "loss_642": 1.1514812102389496,
+        "diff_mnat": -0.055532656740631126,
+        "est_single_sd_mnat": 0.0392675181586051
+      },
+      {
+        "run_id_640": "r3-c1e19-d896",
+        "run_id_642": "w1-c1e19-d896",
+        "source_640_path": "pipelines/issue-640/evidence/r3_c1e19/r3-c1e19-d896.json",
+        "budget_flops": 1e+19,
+        "hidden_size": 896,
+        "ep": 8,
+        "world_size": 8,
+        "global_batch_size": 128,
+        "loss_640": 1.1588267201836593,
+        "loss_642": 1.1585823432916351,
+        "diff_mnat": -0.24437689202416735,
+        "est_single_sd_mnat": 0.17280055751558143
+      },
+      {
+        "run_id_640": "r3-c1e19-d1024",
+        "run_id_642": "w1-c1e19-d1024",
+        "source_640_path": "pipelines/issue-640/evidence/r3_c1e19/r3-c1e19-d1024.json",
+        "budget_flops": 1e+19,
+        "hidden_size": 1024,
+        "ep": 8,
+        "world_size": 8,
+        "global_batch_size": 64,
+        "loss_640": 1.1606387004095329,
+        "loss_642": 1.1619623265475234,
+        "diff_mnat": 1.32362613799053,
+        "est_single_sd_mnat": 0.9359450179288646
+      },
+      {
+        "run_id_640": "r4-c3e19-d896",
+        "run_id_642": "w1-c3e19-d896",
+        "source_640_path": "pipelines/issue-640/evidence/r4_c3e19/r4-c3e19-d896.json",
+        "budget_flops": 3e+19,
+        "hidden_size": 896,
+        "ep": 8,
+        "world_size": 16,
+        "global_batch_size": 256,
+        "loss_640": 1.1296403250714304,
+        "loss_642": 1.1302611617338698,
+        "diff_mnat": 0.6208366624393946,
+        "est_single_sd_mnat": 0.43899781402011945
+      },
+      {
+        "run_id_640": "r4-c3e19-d1024",
+        "run_id_642": "w1-c3e19-d1024",
+        "source_640_path": "pipelines/issue-640/evidence/r4_c3e19/r4-c3e19-d1024.json",
+        "budget_flops": 3e+19,
+        "hidden_size": 1024,
+        "ep": 8,
+        "world_size": 16,
+        "global_batch_size": 256,
+        "loss_640": 1.1438655142896401,
+        "loss_642": 1.1430674392196363,
+        "diff_mnat": -0.7980750700038453,
+        "est_single_sd_mnat": 0.5643242938956475
+      },
+      {
+        "run_id_640": "r4-c3e19-d1152",
+        "run_id_642": "w1-c3e19-d1152",
+        "source_640_path": "pipelines/issue-640/evidence/r4_c3e19/r4-c3e19-d1152.json",
+        "budget_flops": 3e+19,
+        "hidden_size": 1152,
+        "ep": 8,
+        "world_size": 16,
+        "global_batch_size": 128,
+        "loss_640": 1.1438334048931236,
+        "loss_642": 1.144776262729059,
+        "diff_mnat": 0.9428578359353956,
+        "est_single_sd_mnat": 0.6667011694847915
+      }
+    ]
   },
   "paired_t03_b95": {
     "wins": 13,
