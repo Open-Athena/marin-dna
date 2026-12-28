@@ -166,12 +166,25 @@ def launch_inside_iris(
         port = _free_port()
         master_addr = advertise_host
         master_port = str(port)
-        ctx.registry.register("torch-master", f"{master_addr}:{master_port}")
-    else:
-        master_addr, master_port = resolve_master_endpoint_url(
-            ctx.resolver, endpoint_name="torch-master"
-        )
+        with ctx.registry.registered("torch-master", f"{master_addr}:{master_port}"):
+            cmd = [
+                sys.executable,
+                "-m",
+                "torch.distributed.run",
+                f"--nnodes={num_tasks}",
+                "--node_rank=0",
+                f"--nproc_per_node={nproc_per_node}",
+                f"--master_addr={master_addr}",
+                f"--master_port={master_port}",
+                "-m",
+                "wsm_diagnostics.runner",
+                *runner_args,
+            ]
+            return subprocess.call(cmd)
 
+    master_addr, master_port = resolve_master_endpoint_url(
+        ctx.resolver, endpoint_name="torch-master"
+    )
     cmd = [
         sys.executable,
         "-m",
