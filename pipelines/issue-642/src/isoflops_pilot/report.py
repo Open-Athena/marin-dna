@@ -27,7 +27,14 @@ from isoflops_pilot.analysis import (
     fit_power_law,
 )
 
-WAVES = ("w1_unmodified", "w2_diagnostics", "w3_t16", "w4_delphi_lr", "w5_t03_b95")
+WAVES = (
+    "w1_unmodified",
+    "w2_diagnostics",
+    "w3_t16",
+    "w4_delphi_lr",
+    "w5_t03_b95",
+    "w6_fig2_diag",
+)
 BUDGET_COLORS: dict[float, str] = {
     3e17: "#7F8C8D",
     1e18: "#0072B2",
@@ -774,211 +781,409 @@ def plot_fig1_baseline(
 def plot_fig2_lr_beta2(
     waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Figure 2: Clean controlled A/Bs for LR token decay and beta2 floor (zero inset clutter)."""
+    """Figure 2: Isolating beta2 and LR failures (all measured data, zero mocks)."""
     w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
     w2_map = {r.run_id: r for r in waves["w2_diagnostics"]}
     w5_map = {(r.budget_flops, r.hidden_size): r for r in waves["w5_t03_b95"]}
+    w6_map = {r.run_id: r for r in waves["w6_fig2_diag"]}
 
-    fig, (ax_a, ax_b) = plt.subplots(
-        1, 2, figsize=(13.4, 5.2), gridspec_kw={"wspace": 0.25}
+    fig, (ax_a, ax_b, ax_c) = plt.subplots(
+        1,
+        3,
+        figsize=(16.4, 5.35),
+        gridspec_kw={"width_ratios": [1.06, 1.06, 1.12], "wspace": 0.26},
     )
 
+    # =========================================================================
+    # Panel A: Isolating beta2 and LR at 1e19, d = 512 (41.2B tokens, batch=512)
+    # =========================================================================
     base_512 = w1_map[(1e19, 512)]
     b2_95 = w2_map["w2-b2-c1e19-d512-b295"]
+    lr_only = w6_map["w6-a-c1e19-d512-t03-b280"]
+    both_512 = w5_map[(1e19, 512)]
     b2_998 = w2_map["w2-b2-c1e19-d512-b2998"]
-    lr_05 = w2_map["w2-lr-c1e19-d512-x05"]
-    lr_15 = w2_map["w2-lr-c1e19-d512-x15"]
-    cand_512 = w5_map[(1e19, 512)]
+    lr_15_b95 = w2_map["w2-lr-c1e19-d512-x15"]
 
-    curve_pts = sorted([lr_05, b2_95, lr_15, cand_512], key=lambda r: r.muonh_lr)
-    ax_a.plot(
-        [r.muonh_lr * 1e3 for r in curve_pts],
-        [r.loss_10_1 for r in curve_pts],
-        "-o",
-        color="#0072B2",
-        lw=2.0,
-        ms=6.5,
-        label="Fixed beta2 = 0.95 (LR sweep)",
+    d_b2 = (b2_95.loss_10_1 - base_512.loss_10_1) * 1000.0
+    d_lr = (lr_only.loss_10_1 - base_512.loss_10_1) * 1000.0
+    d_both = (both_512.loss_10_1 - base_512.loss_10_1) * 1000.0
+    d_high = (b2_998.loss_10_1 - base_512.loss_10_1) * 1000.0
+    d_x15 = (lr_15_b95.loss_10_1 - base_512.loss_10_1) * 1000.0
+
+    x_pos = np.array([0.0, 1.05, 2.15, 3.25, 4.45])
+    vals_a = [0.0, d_b2, d_lr, d_both, d_high]
+    cols_a = ["#95A5A6", "#56B4E9", "#D55E00", "#009E73", "#CC79A7"]
+    labels_a = [
+        "Baseline\n$T^{-0.5}$\n$\\beta_2$=0.80",
+        "$\\beta_2$ only\n$T^{-0.5}$\n$\\beta_2$=0.95",
+        "LR only\n$T^{-0.3}$\n$\\beta_2$=0.80",
+        "Both\n$T^{-0.3}$\n$\\beta_2$=0.95",
+        "High $\\beta_2$\n$T^{-0.5}$\nMarin 0.9984",
+    ]
+    ax_a.axhline(0.0, color="#333333", lw=1.0, zorder=1)
+    ax_a.bar(
+        x_pos,
+        vals_a,
+        width=0.68,
+        color=cols_a,
+        edgecolor="black",
+        linewidth=0.75,
         zorder=3,
     )
-    ax_a.scatter(
-        [base_512.muonh_lr * 1e3],
-        [base_512.loss_10_1],
-        marker="s",
-        s=95,
-        color="#D55E00",
-        edgecolors="black",
-        linewidths=0.9,
-        zorder=5,
-        label="Baseline (T^-0.5, beta2 = 0.80)",
-    )
-    ax_a.scatter(
-        [b2_998.muonh_lr * 1e3],
-        [b2_998.loss_10_1],
-        marker="D",
-        s=80,
-        color="#CC79A7",
-        edgecolors="black",
-        linewidths=0.9,
-        zorder=5,
-        label="Marin AdamH beta2 = 0.9984",
-    )
-    ax_a.scatter(
-        [cand_512.muonh_lr * 1e3],
-        [cand_512.loss_10_1],
-        marker="*",
-        s=175,
-        color="#009E73",
-        edgecolors="black",
-        linewidths=0.8,
-        zorder=6,
-        label="Candidate (T^-0.3 LR, beta2 = 0.95)",
-    )
-
-    ax_a.annotate(
-        f"Baseline: {base_512.loss_10_1:.4f}",
-        xy=(base_512.muonh_lr * 1e3, base_512.loss_10_1),
-        xytext=(2.2, 1.1455),
-        fontsize=8.2,
-        color="#B84B00",
-        fontweight="bold",
-        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 1.1},
-    )
-    ax_a.annotate(
-        f"Marin AdamH beta2\n(+{(b2_998.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat)",
-        xy=(b2_998.muonh_lr * 1e3, b2_998.loss_10_1),
-        xytext=(6.2, 1.1482),
-        fontsize=8.0,
-        color="#9B4A77",
-        fontweight="bold",
-        arrowprops={"arrowstyle": "->", "color": "#CC79A7", "lw": 1.1},
-    )
-    ax_a.annotate(
-        f"beta2 = 0.95 only\n({(b2_95.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat)",
-        xy=(b2_95.muonh_lr * 1e3, b2_95.loss_10_1),
-        xytext=(2.2, 1.1390),
-        fontsize=8.0,
-        color="#005B8E",
-        arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 1.1},
-    )
-    ax_a.annotate(
-        f"1.5x LR + beta2 = 0.95\n({(lr_15.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat total)",
-        xy=(lr_15.muonh_lr * 1e3, lr_15.loss_10_1),
-        xytext=(4.9, 1.1360),
-        fontsize=8.1,
-        color="#005B8E",
-        fontweight="bold",
-        arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 1.1},
-    )
-    ax_a.annotate(
-        f"T^-0.3 LR\n({(cand_512.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat)",
-        xy=(cand_512.muonh_lr * 1e3, cand_512.loss_10_1),
-        xytext=(7.6, 1.1445),
-        fontsize=8.0,
-        color="#007A59",
-        fontweight="bold",
-        arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 1.1},
-    )
-    ax_a.set_xlim(2.0, 9.7)
-    ax_a.set_ylim(1.1348, 1.1575)
-    ax_a.set_xlabel("MuonH Learning Rate (x 10^-3)")
-    ax_a.set_ylabel("Validation Loss (10:1 weighted, nats)")
-    ax_a.set_title(
-        "A. Single-Variable A/Bs at 1e19, d=512\n(fixed GBS=512, 9,812 steps; LR scales MuonH + Adam)",
-        fontsize=9.8,
-    )
-    ax_a.legend(loc="upper right", frameon=True, framealpha=0.94, fontsize=7.6)
-
-    # Panel B: All 14 paired runs as Delta loss (mnat) vs tokens
-    ax_b.axhline(0.0, color="#333333", lw=1.1, ls="-", zorder=1)
-    ax_b.axvspan(
-        3.5e10,
-        2.2e11,
-        color="#FDEBD0",
-        alpha=0.55,
-        zorder=0,
-        label="GBS >= 512 (baseline beta2 clamped at 0.80)",
-    )
-    ax_b.axvline(3.5e9, color="#888888", lw=1.0, ls=":", zorder=1)
-    ax_b.text(3.75e9, 0.45, "3.5B anchor", fontsize=7.5, color="#555555")
-
-    markers = {1e18: "o", 3e18: "s", 1e19: "D"}
-    for b in [1e18, 3e18, 1e19]:
-        sub = sorted(
-            [r for r in waves["w5_t03_b95"] if abs(r.budget_flops - b) / b < 0.01],
-            key=lambda r: r.tokens,
-        )
-        xs = [r.tokens for r in sub]
-        deltas = [
-            (r.loss_10_1 - w1_map[(r.budget_flops, r.hidden_size)].loss_10_1) * 1000.0
-            for r in sub
-        ]
-        ax_b.plot(
-            xs,
-            deltas,
-            marker=markers[b],
-            color=BUDGET_COLORS[b],
-            mec="black",
-            mew=0.6,
-            ms=6.8,
-            lw=1.6,
-            label=f"{BUDGET_LABELS[b]} ({len(sub)} paired widths)",
-            zorder=4,
-        )
-
-    r_tie = w5_map[(3e18, 640)]
-    d_tie = (r_tie.loss_10_1 - w1_map[(3e18, 640)].loss_10_1) * 1000.0
-    ax_b.annotate(
-        f"Only non-win: 3e18 d=640 (+{d_tie:.2f}m)",
-        xy=(r_tie.tokens, d_tie),
-        xytext=(5.2e9, 0.62),
+    ax_a.axvline(3.85, color="#BBBBBB", ls="--", lw=0.9, zorder=1)
+    ax_a.text(
+        1.62,
+        3.32,
+        "LR and $\\beta_2$ alone vs combined",
+        ha="center",
         fontsize=7.8,
+        fontweight="bold",
         color="#333333",
-        arrowprops={"arrowstyle": "->", "color": "#555555", "lw": 1.0},
     )
-    r_win = w5_map[(1e19, 512)]
-    d_win = (r_win.loss_10_1 - w1_map[(1e19, 512)].loss_10_1) * 1000.0
-    ax_b.annotate(
-        f"1e19 d=512 ({d_win:.2f}m)",
-        xy=(r_win.tokens, d_win),
-        xytext=(1.1e10, -1.75),
-        fontsize=8.0,
-        color="#B87300",
-        fontweight="bold",
-        arrowprops={"arrowstyle": "->", "color": "#E69F00", "lw": 1.1},
-    )
-    r_d128 = w5_map[(1e18, 128)]
-    d_d128 = (r_d128.loss_10_1 - w1_map[(1e18, 128)].loss_10_1) * 1000.0
-    ax_b.annotate(
-        f"1e18 d=128 ({d_d128:.2f}m)",
-        xy=(r_d128.tokens, d_d128),
-        xytext=(3.2e10, -3.32),
+    ax_a.text(
+        4.45,
+        3.32,
+        "High $\\beta_2$",
+        ha="center",
         fontsize=7.8,
-        color="#005B8E",
-        arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 1.0},
+        color="#7D3C63",
+        fontweight="bold",
     )
+
+    label_cols = ["#444444", "#005B8E", "#A84300", "#007A59", "#8E3B6B"]
+    for i, (xp, v, lcol) in enumerate(zip(x_pos, vals_a, label_cols)):
+        if i == 0:
+            ax_a.text(
+                xp,
+                0.14,
+                "0.0\n(ref)",
+                ha="center",
+                va="bottom",
+                fontsize=7.7,
+                color=lcol,
+                fontweight="bold",
+            )
+        elif v < 0:
+            ax_a.text(
+                xp,
+                v - 0.14,
+                f"{v:.2f}",
+                ha="center",
+                va="top",
+                fontsize=8.0,
+                color=lcol,
+                fontweight="bold",
+            )
+        else:
+            ax_a.text(
+                xp,
+                v + 0.14,
+                f"+{v:.2f}",
+                ha="center",
+                va="bottom",
+                fontsize=8.0,
+                color=lcol,
+                fontweight="bold",
+            )
+
+    ax_a.text(
+        0.02,
+        0.03,
+        f"At 1.5x LR with $\\beta_2$=0.95, loss reaches {d_x15:.2f}.\n"
+        f"Raising LR while $\\beta_2$=0.80 destabilizes routing.",
+        transform=ax_a.transAxes,
+        fontsize=6.8,
+        color="#444444",
+        bbox={"boxstyle": "round,pad=0.25", "fc": "#F8F9F9", "ec": "#CCCCCC"},
+    )
+    ax_a.set_xticks(x_pos)
+    ax_a.set_xticklabels(labels_a, fontsize=7.3)
+    ax_a.set_ylim(-4.65, 3.72)
+    ax_a.set_ylabel("Validation Loss Change vs Baseline (mnat; lower = better)")
+    ax_a.set_title(
+        "A. Isolating $\\beta_2$ and LR (41.2B tokens, d = 512)\n"
+        "(fixed batch = 512, 9,812 steps)",
+        fontsize=9.5,
+    )
+
+    # =========================================================================
+    # Panel B: Best LR vs Token Count at Fixed Width d = 512, beta2 >= 0.95
+    # =========================================================================
+    t_grid = np.logspace(math.log10(2.5e9), math.log10(6.8e10), 120)
+    t_anchor = 3.5e9
+
+    y_complete = np.ones_like(t_grid)
+    y_marin = (t_grid / t_anchor) ** (0.5 - 0.346)
+    y_delphi = (t_grid / t_anchor) ** (0.5 - 0.300)
+
+    ax_b.plot(
+        t_grid,
+        y_complete,
+        "--",
+        color="#555555",
+        lw=1.7,
+        label="Baseline $T^{-0.5}$ (1.0x reference)",
+        zorder=2,
+    )
+    ax_b.plot(
+        t_grid,
+        y_marin,
+        "-.",
+        color="#0072B2",
+        lw=1.8,
+        label="Shallower $T^{-0.346}$ (Marin #7856)",
+        zorder=2,
+    )
+    ax_b.plot(
+        t_grid,
+        y_delphi,
+        "-",
+        color="#009E73",
+        lw=1.8,
+        label="Shallower $T^{-0.30}$ (Delphi)",
+        zorder=2,
+    )
+    ax_b.axvline(t_anchor, color="#999999", ls=":", lw=1.0, zorder=1)
     ax_b.text(
-        1.15e9,
-        -2.10,
-        "Short T (<3.5B):\nT^-0.5 inflates LR\n(-1.1 to -1.6 mnat)",
-        fontsize=7.6,
-        color="#005B8E",
+        t_anchor * 0.96,
+        0.69,
+        "#629 ref\n(3.5B)",
+        ha="right",
+        va="bottom",
+        fontsize=7.0,
+        color="#666666",
+        bbox={"boxstyle": "square,pad=0.12", "fc": "white", "ec": "none", "alpha": 0.85},
+    )
+
+    sweeps_b = [
+        (
+            "4.1B\n(1e18)",
+            w1_map[(1e18, 512)],
+            [
+                w6_map["w6-b-c1e18-d512-x05"],
+                w1_map[(1e18, 512)],
+                w5_map[(1e18, 512)],
+                w6_map["w6-b-c1e18-d512-x15"],
+            ],
+        ),
+        (
+            "12.3B\n(3e18)",
+            w1_map[(3e18, 512)],
+            [
+                w6_map["w6-b-c3e18-d512-x05-b95"],
+                w6_map["w6-b-c3e18-d512-x10-b95"],
+                w5_map[(3e18, 512)],
+                w6_map["w6-b-c3e18-d512-x15-b95"],
+            ],
+        ),
+        (
+            "41.2B\n(1e19)",
+            base_512,
+            [
+                w2_map["w2-lr-c1e19-d512-x05"],
+                b2_95,
+                lr_15_b95,
+                both_512,
+            ],
+        ),
+    ]
+
+    ts_b: list[float] = []
+    opts_b: list[float] = []
+    err_lo: list[float] = []
+    err_hi: list[float] = []
+    for _lbl, ref_row, rows in sweeps_b:
+        xs = np.array([math.log(r.muonh_lr / ref_row.muonh_lr) for r in rows])
+        ys = np.array([r.loss_10_1 for r in rows])
+        a_q, b_q, _c_q = np.polyfit(xs, ys, 2)
+        u_opt = float(-b_q / (2.0 * a_q))
+        m_opt = math.exp(u_opt)
+        du = math.sqrt(0.0005 / float(a_q))
+        ts_b.append(ref_row.tokens)
+        opts_b.append(m_opt)
+        err_lo.append(m_opt - math.exp(u_opt - du))
+        err_hi.append(math.exp(u_opt + du) - m_opt)
+
+    slope_q, _ = np.polyfit(np.log(ts_b), np.log(opts_b), 1)
+    p_emp = float(slope_q - 0.5)
+
+    ax_b.errorbar(
+        ts_b,
+        opts_b,
+        yerr=[err_lo, err_hi],
+        fmt="o",
+        mfc="#D55E00",
+        mec="black",
+        mew=1.0,
+        ecolor="#D55E00",
+        ms=8.2,
+        capsize=3.5,
+        lw=1.4,
+        zorder=6,
+        label="Sweep min (+0.5 mnat band)",
+    )
+
+    ax_b.annotate(
+        f"4.1B (1e18)\n{opts_b[0]:.2f}x",
+        xy=(ts_b[0], opts_b[0]),
+        xytext=(6.6e9, 0.77),
+        fontsize=7.3,
+        color="#B84B00",
+        ha="center",
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 0.9, "shrinkB": 11},
+    )
+    ax_b.annotate(
+        f"12.3B (3e18)\n{opts_b[1]:.2f}x",
+        xy=(ts_b[1], opts_b[1]),
+        xytext=(1.15e10, 0.87),
+        fontsize=7.3,
+        color="#B84B00",
+        ha="center",
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 0.9, "shrinkB": 11},
+    )
+    ax_b.annotate(
+        f"41.2B (1e19): {opts_b[2]:.2f}x\n3-sweep fit: LR $\\propto T^{{{p_emp:.2f}}}$",
+        xy=(ts_b[2], opts_b[2]),
+        xytext=(6.4e10, 0.77),
+        fontsize=7.2,
+        color="#9C3800",
+        fontweight="bold",
+        ha="right",
+        bbox={"boxstyle": "round,pad=0.22", "fc": "#FFF9F5", "ec": "#E5B293", "alpha": 0.95},
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 1.0, "shrinkB": 12},
+    )
+
+    ax_b.text(
+        0.98,
+        0.97,
+        ">1x = baseline $T^{-0.5}$\ndecays too fast",
+        transform=ax_b.transAxes,
+        ha="right",
+        va="top",
+        fontsize=6.9,
+        color="#444444",
+        bbox={"boxstyle": "round,pad=0.24", "fc": "#F8F9F9", "ec": "#CCCCCC", "alpha": 0.95},
     )
 
     ax_b.set_xscale("log")
+    ax_b.set_xticks([3e9, 5e9, 1e10, 2e10, 4e10])
     ax_b.xaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
-    ax_b.set_xlim(1.0e9, 2.0e11)
-    ax_b.set_ylim(-3.55, 0.95)
-    ax_b.set_xlabel("Realized Training Tokens (log scale)")
-    ax_b.set_ylabel("Validation Loss Change vs Baseline (mnat, negative = better)")
+    ax_b.xaxis.set_minor_formatter(plt.NullFormatter())
+    ax_b.set_xlim(2.5e9, 6.8e10)
+    ax_b.set_ylim(0.66, 2.08)
+    ax_b.set_xlabel("Training Tokens T at Fixed Width d = 512 (log scale)")
+    ax_b.set_ylabel("Best LR / Baseline LR (ratio)")
     ax_b.set_title(
-        "B. Combined Rule (T^-0.3 LR, beta2 >= 0.95) vs Baseline\n(13 of 14 paired runs improve across 1e18, 3e18, 1e19)",
-        fontsize=9.8,
+        "B. Best LR vs Token Count (fixed d = 512)\n($\\beta_2 \\geq 0.95$ throughout)",
+        fontsize=9.5,
     )
-    ax_b.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=7.5)
+    ax_b.legend(loc="upper left", frameon=True, framealpha=0.95, fontsize=6.7)
+
+    # =========================================================================
+    # Panel C: 14 Paired Runs — Soft blue/tan region shading (LR only vs LR + beta2)
+    # =========================================================================
+    pairs_c: list[tuple[RunRow, float]] = []
+    for r5 in waves["w5_t03_b95"]:
+        r1 = w1_map[(r5.budget_flops, r5.hidden_size)]
+        pairs_c.append((r5, (r5.loss_10_1 - r1.loss_10_1) * 1000.0))
+
+    pure_lr = [(r, d) for r, d in pairs_c if r.global_batch_size == 32]
+    combined = [(r, d) for r, d in pairs_c if r.global_batch_size >= 64]
+
+    ax_c.axhline(0.0, color="#333333", lw=1.0, zorder=1)
+    ax_c.axvspan(1.0e9, 4.4e9, color="#D6EAF8", alpha=0.45, zorder=0)
+    ax_c.axvspan(4.4e9, 1.8e11, color="#FDEBD0", alpha=0.42, zorder=0)
+    ax_c.axvline(3.5e9, color="#888888", lw=1.0, ls=":", zorder=1)
+    ax_c.text(3.25e9, 0.18, "3.5B\nref", ha="right", va="bottom", fontsize=6.8, color="#555555")
+
+    n_pure_win = sum(1 for _, d in pure_lr if d < 0)
+    n_comb_win = sum(1 for _, d in combined if d < 0)
+    ax_c.text(
+        2.1e9,
+        0.82,
+        f"LR only\n({n_pure_win}/{len(pure_lr)} improved)",
+        ha="center",
+        va="top",
+        fontsize=7.3,
+        color="#1B4F72",
+        fontweight="bold",
+    )
+    ax_c.text(
+        2.8e10,
+        0.82,
+        f"LR + $\\beta_2$\n({n_comb_win}/{len(combined)} improved)",
+        ha="center",
+        va="top",
+        fontsize=7.3,
+        color="#935116",
+        fontweight="bold",
+    )
+
+    ax_c.scatter(
+        [r.tokens for r, _ in pure_lr],
+        [d for _, d in pure_lr],
+        s=64,
+        color="#0072B2",
+        edgecolors="black",
+        linewidths=0.75,
+        marker="o",
+        zorder=4,
+        label="LR only (batch = 32, $\\beta_2$ = 0.974 unchanged)",
+    )
+    b_styles: list[tuple[float, str, str, str]] = [
+        (1e18, "s", "#F39C12", "LR + $\\beta_2$: 1e18 FLOPs (batch 128-1,024)"),
+        (3e18, "^", "#E67E22", "LR + $\\beta_2$: 3e18 FLOPs (batch 64-1,024)"),
+        (1e19, "D", "#C0392B", "LR + $\\beta_2$: 1e19 FLOPs (batch 512-1,024)"),
+    ]
+    for b_val, mk, col, lbl in b_styles:
+        sub = [(r, d) for r, d in combined if r.budget_flops == b_val]
+        ax_c.scatter(
+            [r.tokens for r, _ in sub],
+            [d for _, d in sub],
+            s=62 if b_val != 1e19 else 76,
+            color=col,
+            edgecolors="black",
+            linewidths=0.75,
+            marker=mk,
+            zorder=5,
+            label=lbl,
+        )
+
+    ax_c.annotate(
+        f"Panel A run\n(41.2B, d = 512: {d_both:.2f})",
+        xy=(both_512.tokens, d_both),
+        xytext=(5.5e9, -2.25),
+        fontsize=7.3,
+        color="#922B21",
+        fontweight="bold",
+        ha="left",
+        arrowprops={"arrowstyle": "->", "color": "#C0392B", "lw": 1.0, "shrinkB": 7},
+    )
+    non_win = max(combined, key=lambda item: item[1])
+    ax_c.annotate(
+        f"Only regression:\n3e18, d = {non_win[0].hidden_size} (+{non_win[1]:.2f})",
+        xy=(non_win[0].tokens, non_win[1]),
+        xytext=(1.7e10, 0.22),
+        fontsize=7.1,
+        color="#444444",
+        ha="left",
+        arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.9, "shrinkB": 6},
+    )
+
+    ax_c.set_xscale("log")
+    ax_c.xaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
+    ax_c.set_xlim(1.0e9, 1.8e11)
+    ax_c.set_ylim(-3.65, 0.90)
+    ax_c.set_xlabel("Training Tokens (log scale; dotted = 3.5B ref)")
+    ax_c.set_ylabel("Validation Loss Change vs Baseline (mnat)")
+    ax_c.set_title(
+        "C. Delphi $T^{-0.3}$ + $\\beta_2 \\geq 0.95$ Across Runs\n"
+        "(14 paired runs, 1e18 to 1e19 FLOPs)",
+        fontsize=9.5,
+    )
+    ax_c.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.7)
 
     _save_fig(fig, out_svg, preview_dir)
-
 
 def plot_fig3_batch_rounding(
     waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
@@ -1300,6 +1505,283 @@ def plot_fig4_cost_and_mfu(
     _save_fig(fig, out_svg, preview_dir)
 
 
+def plot_fig5_weighting(
+    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
+) -> None:
+    """Figure 5: 10:1 non-repeat-to-repeat weighted vs 1:1 unweighted validation loss."""
+    w1 = waves["w1_unmodified"]
+    grouped = _group_by_budget(w1)
+    w1_map = {(r.budget_flops, r.hidden_size): r for r in w1}
+    w2_map = {r.run_id: r for r in waves["w2_diagnostics"]}
+    w4_map = {r.run_id: r for r in waves["w4_delphi_lr"]}
+    w6_map = {r.run_id: r for r in waves["w6_fig2_diag"]}
+
+    fits_w_128, ses_w_128 = _fit_metric_ladder(grouped, lambda r: r.loss_10_1, only_d128=True)
+    fits_u_128, ses_u_128 = _fit_metric_ladder(grouped, lambda r: r.loss_1_1, only_d128=True)
+    fits_w_all, ses_w_all = _fit_metric_ladder(grouped, lambda r: r.loss_10_1, only_d128=False)
+    fits_u_all, ses_u_all = _fit_metric_ladder(grouped, lambda r: r.loss_1_1, only_d128=False)
+
+    bs = sorted(grouped)
+    fit_bs = [1e18, 3e18, 1e19, 3e19]
+    pl_lw = fit_power_law(fit_bs, [fits_w_all[b].loss_opt for b in fit_bs], y_name="Lw")
+    pl_lu = fit_power_law(fit_bs, [fits_u_all[b].loss_opt for b in fit_bs], y_name="Lu")
+    pl_dw = fit_power_law(fit_bs, [fits_w_128[b].x_opt for b in fit_bs], y_name="Dw")
+    pl_du = fit_power_law(fit_bs, [fits_u_128[b].x_opt for b in fit_bs], y_name="Du")
+
+    ab_pairs: list[tuple[str, float, float]] = []
+    for r5 in waves["w5_t03_b95"]:
+        r1 = w1_map[(r5.budget_flops, r5.hidden_size)]
+        ab_pairs.append(
+            (
+                "Fig 2C (paired LR + beta2)",
+                (r5.loss_10_1 - r1.loss_10_1) * 1000.0,
+                (r5.loss_1_1 - r1.loss_1_1) * 1000.0,
+            )
+        )
+    for r3 in waves["w3_t16"]:
+        if r3.budget_flops == 3e18:
+            r1 = w1_map[(r3.budget_flops, r3.hidden_size)]
+            ab_pairs.append(
+                (
+                    "Fig 3C (target_steps A/B)",
+                    (r3.loss_10_1 - r1.loss_10_1) * 1000.0,
+                    (r3.loss_1_1 - r1.loss_1_1) * 1000.0,
+                )
+            )
+    extra_pairs: list[tuple[str, RunRow, RunRow]] = [
+        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-b2-c1e19-d512-b295"]),
+        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-b2-c1e19-d512-b2998"]),
+        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-lr-c1e19-d512-x05"]),
+        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w2_map["w2-lr-c1e19-d512-x15"]),
+        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 512)], w6_map["w6-a-c1e19-d512-t03-b280"]),
+        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e19, 384)], w2_map["w2-b2-c1e19-d384-b295"]),
+        ("Fig 2A (beta2 & LR A/Bs)", w1_map[(1e18, 512)], w4_map["w4-d03-c1e18-d512"]),
+        ("Fig 2B (LR sweeps)", w1_map[(1e18, 512)], w6_map["w6-b-c1e18-d512-x05"]),
+        ("Fig 2B (LR sweeps)", w1_map[(1e18, 512)], w6_map["w6-b-c1e18-d512-x15"]),
+        ("Fig 2B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x05-b95"]),
+        ("Fig 2B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x10-b95"]),
+        ("Fig 2B (LR sweeps)", w1_map[(3e18, 512)], w6_map["w6-b-c3e18-d512-x15-b95"]),
+    ]
+    for grp, rf, r in extra_pairs:
+        ab_pairs.append(
+            (grp, (r.loss_10_1 - rf.loss_10_1) * 1000.0, (r.loss_1_1 - rf.loss_1_1) * 1000.0)
+        )
+
+    dws = np.array([x[1] for x in ab_pairs])
+    dus = np.array([x[2] for x in ab_pairs])
+    r_ab = float(np.corrcoef(dws, dus)[0, 1])
+    n_agree = int(np.sum((dws < 0) == (dus < 0)))
+
+    fig, (ax_a, ax_b, ax_c) = plt.subplots(
+        1, 3, figsize=(16.0, 4.9), gridspec_kw={"width_ratios": [1.05, 1.05, 1.05], "wspace": 0.27}
+    )
+    c_grid = np.logspace(math.log10(2.4e17), math.log10(1.4e20), 120)
+
+    # Panel A: Optimal Loss Scaling L*(C)
+    ax_a.plot(
+        c_grid,
+        [pl_lw.predict(float(c)) for c in c_grid],
+        ":",
+        color="#222222",
+        lw=1.5,
+        alpha=0.85,
+        label="10:1 power law (1e18-3e19)",
+        zorder=2,
+    )
+    ax_a.errorbar(
+        bs,
+        [fits_w_all[b].loss_opt for b in bs],
+        yerr=[ses_w_all[b][1] for b in bs],
+        fmt="o-",
+        color="#222222",
+        mfc="#222222",
+        mec="black",
+        ms=5.8,
+        lw=1.8,
+        capsize=2.5,
+        label="10:1 weighted (used in Figs 1-4)",
+        zorder=4,
+    )
+    ax_a.plot(
+        c_grid,
+        [pl_lu.predict(float(c)) for c in c_grid],
+        "--",
+        color="#0072B2",
+        lw=1.5,
+        alpha=0.85,
+        label="1:1 power law (1e18-3e19)",
+        zorder=2,
+    )
+    ax_a.errorbar(
+        bs,
+        [fits_u_all[b].loss_opt for b in bs],
+        yerr=[ses_u_all[b][1] for b in bs],
+        fmt="D-",
+        color="#0072B2",
+        mfc="#0072B2",
+        mec="black",
+        ms=5.4,
+        lw=1.7,
+        capsize=2.5,
+        label="1:1 unweighted (all bases equal)",
+        zorder=5,
+    )
+    gap_w = (fits_w_all[1e20].loss_opt - pl_lw.predict(1e20)) * 1000.0
+    gap_u = (fits_u_all[1e20].loss_opt - pl_lu.predict(1e20)) * 1000.0
+    ax_a.text(
+        0.97,
+        0.96,
+        f"Parallel curves (1:1 sits 12-18 mnat lower)\n"
+        f"Same superlinear bend at 1e20:\n"
+        f"  10:1 weighted: {gap_w:.1f} mnat vs fit\n"
+        f"  1:1 unweighted: {gap_u:.1f} mnat vs fit",
+        transform=ax_a.transAxes,
+        ha="right",
+        va="top",
+        fontsize=6.9,
+        color="#222222",
+        bbox={"boxstyle": "round,pad=0.28", "fc": "#F8F9F9", "ec": "#CCCCCC", "alpha": 0.95},
+    )
+    ax_a.set_xscale("log")
+    ax_a.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
+    ax_a.set_xlim(2.2e17, 1.7e20)
+    ax_a.set_ylim(1.045, 1.208)
+    ax_a.set_xlabel("Compute Budget C (FLOPs)")
+    ax_a.set_ylabel("Fitted Optimal Loss L*(C) (nats)")
+    ax_a.set_title("A. Optimal Loss Scaling L*(C)\n(10:1 weighted vs 1:1 unweighted)")
+    ax_a.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.9)
+
+    # Panel B: Optimal Tokens D*(C)
+    ax_b.plot(
+        c_grid,
+        [pl_dw.predict(float(c)) for c in c_grid],
+        "-",
+        color="#222222",
+        lw=1.9,
+        label=f"10:1 fit (1e18-3e19): $C^{{{pl_dw.alpha:.3f}}}$",
+        zorder=2,
+    )
+    ax_b.plot(
+        c_grid,
+        [pl_du.predict(float(c)) for c in c_grid],
+        "--",
+        color="#0072B2",
+        lw=1.7,
+        label=f"1:1 fit (1e18-3e19): $C^{{{pl_du.alpha:.3f}}}$",
+        zorder=3,
+    )
+    bs_arr = np.array(bs, dtype=float)
+    ax_b.errorbar(
+        bs_arr * 0.93,
+        [fits_w_128[b].x_opt for b in bs],
+        yerr=[ses_w_128[b][0] for b in bs],
+        fmt="o",
+        color="#222222",
+        mfc="#222222",
+        mec="black",
+        ms=6.2,
+        capsize=2.5,
+        lw=1.2,
+        label="10:1 fitted $D^*$ (±1 SE)",
+        zorder=4,
+    )
+    ax_b.errorbar(
+        bs_arr * 1.07,
+        [fits_u_128[b].x_opt for b in bs],
+        yerr=[ses_u_128[b][0] for b in bs],
+        fmt="D",
+        color="#0072B2",
+        mfc="white",
+        mec="#0072B2",
+        mew=1.5,
+        ms=6.0,
+        capsize=2.5,
+        lw=1.2,
+        label="1:1 fitted $D^*$ (±1 SE)",
+        zorder=5,
+    )
+    pred_dw_20 = pl_dw.predict(1e20)
+    pred_du_20 = pl_du.predict(1e20)
+    err_dw = (pred_dw_20 - fits_w_128[1e20].x_opt) / fits_w_128[1e20].x_opt * 100.0
+    err_du = (pred_du_20 - fits_u_128[1e20].x_opt) / fits_u_128[1e20].x_opt * 100.0
+    ax_b.text(
+        0.04,
+        0.96,
+        f"Held-out 1e20 prediction:\n"
+        f"  10:1: {pred_dw_20/1e9:.1f}B vs {fits_w_128[1e20].x_opt/1e9:.1f}B ({err_dw:+.1f}%)\n"
+        f"  1:1:  {pred_du_20/1e9:.1f}B vs {fits_u_128[1e20].x_opt/1e9:.1f}B ({err_du:+.1f}%)\n"
+        f"Discrete best width matches 6/6",
+        transform=ax_b.transAxes,
+        va="top",
+        fontsize=7.0,
+        color="#222222",
+        bbox={"boxstyle": "round,pad=0.28", "fc": "#F8F9F9", "ec": "#CCCCCC", "alpha": 0.95},
+    )
+    ax_b.set_xscale("log")
+    ax_b.set_yscale("log")
+    ax_b.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
+    ax_b.yaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
+    ax_b.set_xlim(2.2e17, 1.7e20)
+    ax_b.set_ylim(2.0e9, 4.5e11)
+    ax_b.set_xlabel("Compute Budget C (FLOPs)")
+    ax_b.set_ylabel("Optimal Tokens $D^*(C)$ (d % 128 == 0)")
+    ax_b.set_title("B. Optimal Token Scaling $D^*(C)$\n(points slightly offset horizontally)")
+    ax_b.legend(loc="lower right", frameon=True, framealpha=0.95, fontsize=6.9)
+
+    # Panel C: All 30 Paired A/B Loss Deltas
+    lim_lo, lim_hi = -4.8, 12.8
+    ax_c.plot(
+        [lim_lo, lim_hi],
+        [lim_lo, lim_hi],
+        "--",
+        color="#777777",
+        lw=1.2,
+        label="y = x (exact agreement)",
+        zorder=1,
+    )
+    ax_c.axhline(0.0, color="#BBBBBB", lw=0.8, zorder=1)
+    ax_c.axvline(0.0, color="#BBBBBB", lw=0.8, zorder=1)
+    styles = {
+        "Fig 2A (beta2 & LR A/Bs)": ("s", "#009E73", 58),
+        "Fig 2B (LR sweeps)": ("^", "#D55E00", 60),
+        "Fig 2C (paired LR + beta2)": ("o", "#0072B2", 56),
+        "Fig 3C (target_steps A/B)": ("D", "#CC79A7", 56),
+    }
+    for grp, (mk, col, sz) in styles.items():
+        sub = [x for x in ab_pairs if x[0] == grp]
+        ax_c.scatter(
+            [x[1] for x in sub],
+            [x[2] for x in sub],
+            s=sz,
+            marker=mk,
+            color=col,
+            edgecolors="black",
+            linewidths=0.65,
+            zorder=4,
+            label=grp,
+        )
+    ax_c.text(
+        0.04,
+        0.96,
+        f"{len(ab_pairs)} paired A/B checks (Figs 2-3):\n"
+        f"  Pearson r = {r_ab:.4f}\n"
+        f"  Sign agreement: {n_agree}/{len(ab_pairs)}\n"
+        f"  (2 flips are ties within ±0.07 mnat)",
+        transform=ax_c.transAxes,
+        va="top",
+        fontsize=7.0,
+        color="#222222",
+        bbox={"boxstyle": "round,pad=0.28", "fc": "#F8F9F9", "ec": "#CCCCCC", "alpha": 0.95},
+    )
+    ax_c.set_xlim(lim_lo, lim_hi)
+    ax_c.set_ylim(lim_lo, lim_hi)
+    ax_c.set_xlabel("Loss Change, 10:1 Weighted (mnat)")
+    ax_c.set_ylabel("Loss Change, 1:1 Unweighted (mnat)")
+    ax_c.set_title("C. Paired A/B Loss Deltas Across Figs 2-3\n(negative = better than baseline)")
+    ax_c.legend(loc="lower right", frameon=True, framealpha=0.95, fontsize=6.8)
+
+    _save_fig(fig, out_svg, preview_dir)
+
 def generate_markdown_tables(
     waves: dict[str, list[RunRow]], summary: dict[str, Any]
 ) -> str:
@@ -1359,8 +1841,11 @@ def main(argv: list[str] | None = None) -> int:
     plot_fig4_cost_and_mfu(
         waves, args.assets_dir / "fig4_compute_cost_and_mfu.svg", args.preview_dir
     )
+    plot_fig5_weighting(
+        waves, args.assets_dir / "fig5_weighting_check.svg", args.preview_dir
+    )
     print(
-        f"Generated 4 SVGs in {args.assets_dir} for "
+        f"Generated 5 SVGs in {args.assets_dir} for "
         f"{summary['counts']['total_completed_runs']} runs."
     )
     return 0

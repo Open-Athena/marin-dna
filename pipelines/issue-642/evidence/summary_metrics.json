@@ -1,13 +1,14 @@
 {
   "counts": {
-    "total_completed_runs": 73,
-    "total_gpu_hours": 3346.7441963347273,
+    "total_completed_runs": 79,
+    "total_gpu_hours": 3404.083022377592,
     "by_wave": {
       "w1_unmodified": 44,
       "w2_diagnostics": 6,
       "w3_t16": 6,
       "w4_delphi_lr": 3,
-      "w5_t03_b95": 14
+      "w5_t03_b95": 14,
+      "w6_fig2_diag": 6
     }
   },
   "parabolas": {
