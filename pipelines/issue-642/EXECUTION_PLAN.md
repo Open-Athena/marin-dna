@@ -125,3 +125,7 @@ uv run --locked mypy src/
 | w5_t03_b95 | `w5-t03-c3e18-d896` | 3e18 | 896 | 32 | 10,024 | 2.63B | 0.00503 | 0.9738 | 1.17541 | 1.16276 | 10.9% | 61.4m | 8 | 192.9 | 16 |
 | w5_t03_b95 | `w5-t03-c1e19-d384` | 1e19 | 384 | 1024 | 12,302 | 103.20B | 0.00945 | 0.9500 | 1.14609 | 1.13051 | 7.5% | 143.1m | 16 | 8.3 | 2 |
 | w5_t03_b95 | `w5-t03-c1e19-d512` | 1e19 | 512 | 512 | 9,812 | 41.15B | 0.00881 | 0.9500 | 1.14026 | 1.12498 | 11.1% | 97.0m | 16 | 13.1 | 19 |
+
+## Wave 1 Extension: 1e20 FLOPs (`w1_1e20`, 7 runs)
+
+Added a centered 7-width pure `d % 128 == 0` curve at `1e20` FLOPs (`d in {384, 512, 640, 768, 896, 1024, 1280}`, `32x`–`64x H100`, `1,715.8` GPU-hours, bringing the full archive to 73 completed runs / `3,346.7` GPU-hours, all synced to CoreWeave W&B under `mdna-exp642-*`). `d = 512` attempt 1 hit CUDA fragmentation OOM at `mb = 16` after 3 minutes and reran cleanly as `w1-c1e20-d512-r2` with `mb = 8, ga = 16` (identical `GBS = 4096`).

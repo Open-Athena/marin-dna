@@ -1,38 +1,40 @@
-"""Generate summary metrics, markdown tables, and publication SVGs for Issue #642."""
+"""Generate 6-budget (3e17-1e20) summary metrics and publication figures for Issue #642."""
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import matplotlib
+import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
-import numpy as np
 from matplotlib.gridspec import GridSpec
+from matplotlib.lines import Line2D
+from matplotlib.ticker import FuncFormatter
 
 from isoflops_pilot.analysis import (
     IsoFlopRecord,
     ParabolaFit,
-    PowerLawFit,
     evaluate_extrapolation_subset,
     fit_isoflop_parabola,
     fit_power_law,
 )
 
-# Okabe-Ito colorblind-safe palette
+WAVES = ("w1_unmodified", "w2_diagnostics", "w3_t16", "w4_delphi_lr", "w5_t03_b95")
 BUDGET_COLORS: dict[float, str] = {
-    3e17: "#8C8C8C",
+    3e17: "#7F8C8D",
     1e18: "#0072B2",
     3e18: "#009E73",
     1e19: "#E69F00",
     3e19: "#D55E00",
+    1e20: "#7E2F8E",
 }
 BUDGET_LABELS: dict[float, str] = {
     3e17: "3e17",
@@ -40,16 +42,16 @@ BUDGET_LABELS: dict[float, str] = {
     3e18: "3e18",
     1e19: "1e19",
     3e19: "3e19",
+    1e20: "1e20",
 }
-WAVE_DIRS = ("w1_unmodified", "w2_diagnostics", "w3_t16", "w4_delphi_lr", "w5_t03_b95")
 
 
 @dataclass(frozen=True)
 class RunRow:
-    """Normalized flat record parsed from one completed evidence JSON."""
+    """Flattened completed run receipt for analysis and plotting."""
 
-    run_id: str
     wave: str
+    run_id: str
     label: str
     budget_flops: float
     realized_flops: float
@@ -67,16 +69,19 @@ class RunRow:
     beta2: float
     loss_10_1: float
     loss_1_1: float
+    loss_novel: float
+    loss_homologous: float
     wall_seconds: float
+    world_size: int
+    gpu_hours: float
     mfu_percent: float
     peak_mem_gb: float
-    residual_rms_final: float
-    dead_experts_max: float
-    world_size: int
-    ep: int
-    target_steps_setting: int
+    tail_residual_rms: float
+    final_residual_rms: float
+    max_dead_experts: float
+    final_dead_experts: float
 
-    def to_isoflop_record(self, label_override: str | None = None) -> IsoFlopRecord:
+    def to_record(self, loss_override: float | None = None) -> IsoFlopRecord:
         return IsoFlopRecord(
             run_id=self.run_id,
             budget_flops=self.budget_flops,
@@ -88,102 +93,146 @@ class RunRow:
             dense_equiv_params=self.dense_equiv_params,
             train_flops_per_token=self.train_flops_per_token,
             tokens=self.tokens,
-            loss_10_1=self.loss_10_1,
+            loss_10_1=self.loss_10_1 if loss_override is None else loss_override,
             loss_1_1=self.loss_1_1,
             global_batch_size=self.global_batch_size,
             wall_seconds=self.wall_seconds,
             mfu_percent=self.mfu_percent,
             peak_mem_gb=self.peak_mem_gb,
-            label=label_override or self.label,
+            label=self.label,
         )
 
 
 def _setup_matplotlib() -> None:
     plt.rcParams.update(
         {
-            "svg.fonttype": "path",
-            "font.family": "sans-serif",
-            "font.sans-serif": ["DejaVu Sans", "Arial", "Helvetica"],
+            "font.family": "DejaVu Sans",
             "font.size": 9.5,
             "axes.titlesize": 10.5,
             "axes.titleweight": "bold",
             "axes.labelsize": 9.5,
-            "xtick.labelsize": 8.8,
-            "ytick.labelsize": 8.8,
-            "legend.fontsize": 8.2,
+            "xtick.labelsize": 8.5,
+            "ytick.labelsize": 8.5,
+            "legend.fontsize": 8.0,
             "axes.spines.top": False,
             "axes.spines.right": False,
             "axes.grid": True,
-            "grid.alpha": 0.25,
+            "grid.alpha": 0.22,
+            "grid.linestyle": "-",
             "grid.linewidth": 0.6,
+            "svg.fonttype": "path",
             "figure.facecolor": "white",
             "axes.facecolor": "white",
-            "savefig.facecolor": "white",
         }
     )
 
 
+def _fmt_tokens(val: float, _pos: int = 0) -> str:
+    if val >= 1e12:
+        return f"{val / 1e12:g}T"
+    if val >= 1e9:
+        return f"{val / 1e9:g}B"
+    if val >= 1e6:
+        return f"{val / 1e6:g}M"
+    return f"{val:g}"
+
+
+def _fmt_flops(val: float, _pos: int = 0) -> str:
+    if val <= 0:
+        return ""
+    exp = round(math.log10(val))
+    coeff = val / (10.0**exp)
+    if abs(coeff - 1.0) < 0.05:
+        return f"1e{exp}"
+    if abs(coeff - 3.0) < 0.15:
+        return f"3e{exp}"
+    return f"{val:.0e}"
+
+
 def load_all_runs(evidence_dir: Path) -> dict[str, list[RunRow]]:
-    """Load all completed receipt JSONs grouped by wave."""
-    out: dict[str, list[RunRow]] = {}
-    for wave in WAVE_DIRS:
+    waves: dict[str, list[RunRow]] = {}
+    for w in WAVES:
+        wdir = evidence_dir / w
         rows: list[RunRow] = []
-        wdir = evidence_dir / wave
-        if not wdir.exists():
-            out[wave] = rows
+        if not wdir.is_dir():
+            waves[w] = rows
             continue
-        for path in sorted(wdir.glob("*.json")):
-            data = json.loads(path.read_text())
-            if data.get("status") != "completed":
+        for p in sorted(wdir.glob("*.json")):
+            d = json.loads(p.read_text(encoding="utf-8"))
+            if d.get("status") != "completed":
                 continue
-            sp = data["spec"]
-            tg = sp["tags"]
-            ms = data["metrics_summary"]["summary"]
+            sp = d["spec"]
+            tags = sp["tags"]
+            ms = d["metrics_summary"]
+            summ = ms.get("summary", {})
+            vf = ms.get("val_wsm", {}).get("final", {})
+            world_size = int(sp["nproc_per_node"]) * int(sp["replicas"])
+            wall_s = float(d["wall_seconds"])
+            tokens = (
+                float(sp["total_steps"])
+                * float(sp["global_batch_size"])
+                * float(sp["seq_len"])
+            )
             rows.append(
                 RunRow(
-                    run_id=str(data["run_id"]),
-                    wave=wave,
-                    label=str(data.get("label", sp.get("label", wave))),
+                    wave=w,
+                    run_id=str(sp["run_id"]),
+                    label=str(sp.get("label", w)),
                     budget_flops=float(sp["budget_flops"]),
-                    realized_flops=float(data["total_flops"]),
+                    realized_flops=float(tags["realized_flops"]),
                     hidden_size=int(sp["hidden_size"]),
-                    num_layers=int(tg["num_layers"]),
-                    active_params=int(tg["active_params"]),
-                    total_params=int(tg["total_params"]),
-                    dense_equiv_params=float(tg["dense_equiv_params"]),
-                    train_flops_per_token=int(tg["train_flops_per_token"]),
-                    tokens=float(data["total_tokens"]),
+                    num_layers=int(tags["num_layers"]),
+                    active_params=int(tags["active_params"]),
+                    total_params=int(tags["total_params"]),
+                    dense_equiv_params=float(tags["dense_equiv_params"]),
+                    train_flops_per_token=int(tags["train_flops_per_token"]),
+                    tokens=tokens,
                     global_batch_size=int(sp["global_batch_size"]),
                     total_steps=int(sp["total_steps"]),
                     muonh_lr=float(sp["muonh_lr"]),
                     adam_lr=float(sp["adam_lr"]),
                     beta2=float(sp["beta2"]),
-                    loss_10_1=float(data["primary_loss"]),
-                    loss_1_1=float(data["primary_loss_unweighted"]),
-                    wall_seconds=float(data["wall_seconds"]),
-                    mfu_percent=float(ms.get("throughput/mfu", {}).get("steady_median", 0.0)),
-                    peak_mem_gb=float(ms.get("system/peak_mem_gb", {}).get("max", 0.0)),
-                    residual_rms_final=float(
-                        ms.get("activations/residual_rms", {}).get("final", 0.0)
+                    loss_10_1=float(d["primary_loss"]),
+                    loss_1_1=float(d["primary_loss_unweighted"]),
+                    loss_novel=float(vf.get("tier/novel/loss", float("nan"))),
+                    loss_homologous=float(vf.get("tier/homologous/loss", float("nan"))),
+                    wall_seconds=wall_s,
+                    world_size=world_size,
+                    gpu_hours=wall_s * world_size / 3600.0,
+                    mfu_percent=float(
+                        summ.get("throughput/mfu", {}).get("steady_mean", 0.0)
                     ),
-                    dead_experts_max=float(ms.get("moe/dead_experts", {}).get("max", 0.0)),
-                    world_size=int(data["world_size"]),
-                    ep=int(data["ep"]),
-                    target_steps_setting=int(tg.get("target_steps_setting", 16384)),
+                    peak_mem_gb=float(
+                        summ.get("system/peak_mem_gb", {}).get("max", 0.0)
+                    ),
+                    tail_residual_rms=float(
+                        summ.get("activations/residual_rms", {}).get(
+                            "last_10pct_mean", 0.0
+                        )
+                    ),
+                    final_residual_rms=float(
+                        summ.get("activations/residual_rms", {}).get("final", 0.0)
+                    ),
+                    max_dead_experts=float(
+                        summ.get("moe/dead_experts", {}).get("max", 0.0)
+                    ),
+                    final_dead_experts=float(
+                        summ.get("moe/dead_experts", {}).get("final", 0.0)
+                    ),
                 )
             )
         rows.sort(key=lambda r: (r.budget_flops, r.hidden_size, r.run_id))
-        out[wave] = rows
-    return out
+        waves[w] = rows
+    return waves
 
 
 def _group_by_budget(rows: list[RunRow]) -> dict[float, list[RunRow]]:
     grouped: dict[float, list[RunRow]] = {}
     for r in rows:
         grouped.setdefault(r.budget_flops, []).append(r)
-    for rows_b in grouped.values():
-        rows_b.sort(key=lambda r: r.hidden_size)
-    return grouped
+    for vals in grouped.values():
+        vals.sort(key=lambda r: r.hidden_size)
+    return dict(sorted(grouped.items()))
 
 
 def _parabola_residuals_mnats(rows: list[RunRow], fit: ParabolaFit) -> dict[int, float]:
@@ -195,266 +244,180 @@ def _parabola_residuals_mnats(rows: list[RunRow], fit: ParabolaFit) -> dict[int,
     return out
 
 
-def _compose_h2_curves(
-    w1_by_b: dict[float, list[RunRow]],
-    w3_by_b: dict[float, list[RunRow]],
-) -> dict[float, list[RunRow]]:
-    """Compose complete H2 (target_steps=2^16) curves using identical GBS=32 points from W1."""
-    out: dict[float, list[RunRow]] = {}
-    for b in (1e18, 3e18):
-        by_d: dict[int, RunRow] = {}
-        for r in w1_by_b.get(b, []):
-            if r.global_batch_size == 32 and r.hidden_size >= 256:
-                by_d[r.hidden_size] = r
-        for r in w3_by_b.get(b, []):
-            by_d[r.hidden_size] = r
-        out[b] = [by_d[d] for d in sorted(by_d)]
+def _bootstrap_fit_se(
+    recs: list[IsoFlopRecord], *, n_boot: int = 500, seed: int = 42
+) -> tuple[float, float]:
+    rng = np.random.default_rng(seed)
+    d_vals: list[float] = []
+    l_vals: list[float] = []
+    n = len(recs)
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, size=n)
+        if len({recs[int(i)].hidden_size for i in idx}) < 3:
+            continue
+        bf = fit_isoflop_parabola([recs[int(i)] for i in idx])
+        if bf.is_interior and bf.a > 0:
+            d_vals.append(bf.x_opt)
+            l_vals.append(bf.loss_opt)
+    d_se = float(np.std(d_vals)) if len(d_vals) >= 20 else float("nan")
+    l_se = float(np.std(l_vals)) if len(l_vals) >= 20 else float("nan")
+    return d_se, l_se
+
+
+def _fit_metric_ladder(
+    grouped: dict[float, list[RunRow]],
+    getter: Any,
+    *,
+    only_d128: bool = False,
+) -> tuple[dict[float, ParabolaFit], dict[float, tuple[float, float]]]:
+    fits: dict[float, ParabolaFit] = {}
+    ses: dict[float, tuple[float, float]] = {}
+    for b, rows in grouped.items():
+        sub = [r for r in rows if (not only_d128) or (r.hidden_size % 128 == 0)]
+        recs = [r.to_record(loss_override=float(getter(r))) for r in sub]
+        fits[b] = fit_isoflop_parabola(recs)
+        ses[b] = _bootstrap_fit_se(recs)
+    return fits, ses
+
+
+def _mnat_per_decade(fits: dict[float, ParabolaFit]) -> list[dict[str, Any]]:
+    bs = sorted(fits)
+    out: list[dict[str, Any]] = []
+    for b1, b2 in itertools.pairwise(bs):
+        dl_mnat = (fits[b1].loss_opt - fits[b2].loss_opt) * 1000.0
+        dlog = math.log10(b2 / b1)
+        out.append(
+            {
+                "from": BUDGET_LABELS[b1],
+                "to": BUDGET_LABELS[b2],
+                "delta_mnat": dl_mnat,
+                "mnat_per_decade": dl_mnat / dlog,
+            }
+        )
     return out
 
 
 def compute_summary(waves: dict[str, list[RunRow]]) -> dict[str, Any]:
-    """Compute all exact parabola fits, power laws, ablation deltas, and throughput stats."""
-    w1_by_b = _group_by_budget(waves["w1_unmodified"])
-    w2_by_id = {r.run_id: r for r in waves["w2_diagnostics"]}
-    w3_by_b = _group_by_budget(waves["w3_t16"])
-    w4_by_b = _group_by_budget(waves["w4_delphi_lr"])
-    w5_by_b = _group_by_budget(waves["w5_t03_b95"])
+    w1 = waves["w1_unmodified"]
+    grouped = _group_by_budget(w1)
 
-    w1_fits_10_1: dict[float, ParabolaFit] = {}
-    w1_fits_1_1: dict[float, ParabolaFit] = {}
-    w1_residuals: dict[str, dict[int, float]] = {}
-    for b, rows in sorted(w1_by_b.items()):
-        recs = [r.to_isoflop_record("unmodified_629") for r in rows]
-        fit10 = fit_isoflop_parabola(recs, y_field="loss_10_1", delta=0.01)
-        fit1 = fit_isoflop_parabola(recs, y_field="loss_1_1", delta=0.01)
-        w1_fits_10_1[b] = fit10
-        w1_fits_1_1[b] = fit1
-        w1_residuals[BUDGET_LABELS[b]] = _parabola_residuals_mnats(rows, fit10)
+    fits_all, ses_all = _fit_metric_ladder(grouped, lambda r: r.loss_10_1)
+    fits_128, ses_128 = _fit_metric_ladder(
+        grouped, lambda r: r.loss_10_1, only_d128=True
+    )
+    fits_1_1, ses_1_1 = _fit_metric_ladder(grouped, lambda r: r.loss_1_1)
+    fits_novel, ses_novel = _fit_metric_ladder(grouped, lambda r: r.loss_novel)
+    fits_hom, ses_hom = _fit_metric_ladder(grouped, lambda r: r.loss_homologous)
 
-    extrap_3pt = evaluate_extrapolation_subset(
-        w1_fits_10_1,
-        train_budgets=[1e18, 3e18, 1e19],
-        eval_budgets=[3e17, 1e18, 3e18, 1e19, 3e19],
-    )
-    extrap_4pt = evaluate_extrapolation_subset(
-        w1_fits_10_1,
-        train_budgets=[3e17, 1e18, 3e18, 1e19],
-        eval_budgets=[3e17, 1e18, 3e18, 1e19, 3e19],
-    )
-    extrap_3pt_uw = evaluate_extrapolation_subset(
-        w1_fits_1_1,
-        train_budgets=[1e18, 3e18, 1e19],
-        eval_budgets=[3e17, 1e18, 3e18, 1e19, 3e19],
-    )
-
-    l_law_3pt: PowerLawFit = fit_power_law(
-        [1e18, 3e18, 1e19],
-        [w1_fits_10_1[b].loss_opt for b in (1e18, 3e18, 1e19)],
-        y_name="L*",
-    )
-    l_law_4pt: PowerLawFit = fit_power_law(
-        [3e17, 1e18, 3e18, 1e19],
-        [w1_fits_10_1[b].loss_opt for b in (3e17, 1e18, 3e18, 1e19)],
-        y_name="L*",
-    )
-
-    boundary_sensitivity: dict[str, Any] = {}
-    for b, drop_d in ((1e18, 128), (3e18, 192)):
-        full_fit = w1_fits_10_1[b]
-        trimmed = [r.to_isoflop_record() for r in w1_by_b[b] if r.hidden_size != drop_d]
-        trim_fit = fit_isoflop_parabola(trimmed, y_field="loss_10_1", delta=0.01)
-        boundary_sensitivity[BUDGET_LABELS[b]] = {
-            "dropped_d": drop_d,
-            "full_D_opt": full_fit.x_opt,
-            "trimmed_D_opt": trim_fit.x_opt,
-            "rel_shift_pct": (trim_fit.x_opt - full_fit.x_opt) / full_fit.x_opt * 100.0,
-            "full_d_opt": full_fit.d_opt_interp,
-            "trimmed_d_opt": trim_fit.d_opt_interp,
+    def _pack_fits(
+        fits: dict[float, ParabolaFit], ses: dict[float, tuple[float, float]]
+    ) -> dict[str, Any]:
+        return {
+            BUDGET_LABELS[b]: {
+                "n_points": f.n_points,
+                "d_opt_tokens": f.x_opt,
+                "d_opt_se_tokens": ses[b][0],
+                "d_opt_interp": f.d_opt_interp,
+                "n_active_opt_interp": f.n_active_opt_interp,
+                "loss_opt": f.loss_opt,
+                "loss_opt_se": ses[b][1],
+                "rmse_mnat": f.rmse * 1000.0,
+                "is_interior": f.is_interior,
+                "best_observed_d": f.best_observed_d,
+                "best_observed_loss": f.best_observed_loss,
+            }
+            for b, f in fits.items()
         }
 
-    # Pure d % 128 == 0 subset fits (eliminating odd-64 +32 MoE d_ff rounding confound)
-    w1_fits_128: dict[float, ParabolaFit] = {}
-    for b, rows in sorted(w1_by_b.items()):
-        rows128 = [r for r in rows if r.hidden_size % 128 == 0]
-        if len(rows128) >= 3:
-            w1_fits_128[b] = fit_isoflop_parabola(
-                [r.to_isoflop_record("unmodified_629_128") for r in rows128],
-                y_field="loss_10_1",
-                delta=0.01,
-            )
-    extrap_3pt_128 = evaluate_extrapolation_subset(
-        w1_fits_128,
-        train_budgets=[1e18, 3e18, 1e19],
-        eval_budgets=[3e17, 1e18, 3e18, 1e19, 3e19],
-    )
+    all_rows = [r for rs in waves.values() for r in rs]
+    per_budget_hw: dict[str, Any] = {}
+    for b, rows in grouped.items():
+        r256 = [r for r in rows if r.hidden_size >= 256]
+        per_budget_hw[BUDGET_LABELS[b]] = {
+            "n_widths": len(rows),
+            "max_wall_min_all": max(r.wall_seconds / 60.0 for r in rows),
+            "max_wall_min_d256": max(r.wall_seconds / 60.0 for r in r256),
+            "mean_mfu_all": float(np.mean([r.mfu_percent for r in rows])),
+            "mean_mfu_d256": float(np.mean([r.mfu_percent for r in r256])),
+            "total_gpu_hours": float(sum(r.gpu_hours for r in rows)),
+            "gpu_counts": sorted({r.world_size for r in rows}),
+        }
 
-    h2_curves = _compose_h2_curves(w1_by_b, w3_by_b)
-    h2_fits: dict[str, dict[str, Any]] = {}
-    for b, rows in sorted(h2_curves.items()):
-        if len(rows) >= 3:
-            fit = fit_isoflop_parabola([r.to_isoflop_record("h2_t16") for r in rows], delta=0.01)
-            h2_fits[BUDGET_LABELS[b]] = asdict(fit)
-
-    h3_fits: dict[str, dict[str, Any]] = {}
-    h3_paired_deltas: list[dict[str, Any]] = []
-    w1_lookup = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
-    for b, rows in sorted(w5_by_b.items()):
-        if len(rows) >= 4:
-            fit = fit_isoflop_parabola(
-                [r.to_isoflop_record("h3_t03_b95") for r in rows], delta=0.01
-            )
-            h3_fits[BUDGET_LABELS[b]] = asdict(fit)
-        for r in rows:
-            base = w1_lookup.get((r.budget_flops, r.hidden_size))
-            if base is not None:
-                h3_paired_deltas.append(
-                    {
-                        "budget": BUDGET_LABELS[b],
-                        "d": r.hidden_size,
-                        "gbs": r.global_batch_size,
-                        "steps": r.total_steps,
-                        "w1_lr": base.muonh_lr,
-                        "h3_lr": r.muonh_lr,
-                        "w1_b2": base.beta2,
-                        "h3_b2": r.beta2,
-                        "w1_loss": base.loss_10_1,
-                        "h3_loss": r.loss_10_1,
-                        "delta_mnats": (r.loss_10_1 - base.loss_10_1) * 1000.0,
-                        "w1_rms": base.residual_rms_final,
-                        "h3_rms": r.residual_rms_final,
-                        "w1_dead": base.dead_experts_max,
-                        "h3_dead": r.dead_experts_max,
-                    }
-                )
-
-    w5_lookup = {(r.budget_flops, r.hidden_size): r for r in waves["w5_t03_b95"]}
-    cause1_d512: list[dict[str, Any]] = []
-    base_d512 = w1_lookup[(1e19, 512)]
-    d512_candidates: list[tuple[str, RunRow | None]] = [
-        ("Unmodified #629 (beta2=0.80, 1.0x LR)", base_d512),
-        ("Fix beta2=0.95 only (1.0x LR)", w2_by_id.get("w2-b2-c1e19-d512-b295")),
-        ("Delphi AdamH beta2=0.9984 (1.0x LR)", w2_by_id.get("w2-b2-c1e19-d512-b2998")),
-        ("beta2=0.95 + 0.5x LR", w2_by_id.get("w2-lr-c1e19-d512-x05")),
-        ("beta2=0.95 + 1.5x LR", w2_by_id.get("w2-lr-c1e19-d512-x15")),
-        ("H3: beta2=0.95 + T^-0.3 LR (1.64x)", w5_lookup.get((1e19, 512))),
-    ]
-    for desc, row in d512_candidates:
-        if row is not None:
-            cause1_d512.append(
-                {
-                    "desc": desc,
-                    "run_id": row.run_id,
-                    "muonh_lr": row.muonh_lr,
-                    "lr_ratio": row.muonh_lr / base_d512.muonh_lr,
-                    "beta2": row.beta2,
-                    "loss_10_1": row.loss_10_1,
-                    "delta_mnats": (row.loss_10_1 - base_d512.loss_10_1) * 1000.0,
-                    "rms": row.residual_rms_final,
-                    "dead": row.dead_experts_max,
-                }
-            )
-
-    cause1_d384: list[dict[str, Any]] = []
-    base_d384 = w1_lookup[(1e19, 384)]
-    for desc, row in (
-        ("Unmodified #629 (beta2=0.80, 1.0x LR)", base_d384),
-        ("Fix beta2=0.95 only (1.0x LR)", w2_by_id.get("w2-b2-c1e19-d384-b295")),
-        ("H3: beta2=0.95 + T^-0.3 LR", w5_lookup.get((1e19, 384))),
-    ):
-        if row is not None:
-            cause1_d384.append(
-                {
-                    "desc": desc,
-                    "run_id": row.run_id,
-                    "muonh_lr": row.muonh_lr,
-                    "lr_ratio": row.muonh_lr / base_d384.muonh_lr,
-                    "beta2": row.beta2,
-                    "loss_10_1": row.loss_10_1,
-                    "delta_mnats": (row.loss_10_1 - base_d384.loss_10_1) * 1000.0,
-                    "rms": row.residual_rms_final,
-                    "dead": row.dead_experts_max,
-                }
-            )
-
-    w4_deltas: list[dict[str, Any]] = []
-    for r in w4_by_b.get(1e18, []):
-        base = w1_lookup[(1e18, r.hidden_size)]
-        w4_deltas.append(
+    base_map = {(r.budget_flops, r.hidden_size): r for r in w1}
+    h3_pairs: list[dict[str, Any]] = []
+    for r in waves["w5_t03_b95"]:
+        b_row = base_map[(r.budget_flops, r.hidden_size)]
+        h3_pairs.append(
             {
-                "run_id": r.run_id,
-                "d": r.hidden_size,
-                "w4_b2": r.beta2,
-                "w1_loss": base.loss_10_1,
-                "w4_loss": r.loss_10_1,
-                "delta_mnats": (r.loss_10_1 - base.loss_10_1) * 1000.0,
-                "w4_rms": r.residual_rms_final,
+                "budget": BUDGET_LABELS[r.budget_flops],
+                "budget_flops": r.budget_flops,
+                "hidden_size": r.hidden_size,
+                "tokens": r.tokens,
+                "gbs": r.global_batch_size,
+                "steps": r.total_steps,
+                "baseline_loss": b_row.loss_10_1,
+                "candidate_loss": r.loss_10_1,
+                "delta_mnat": (r.loss_10_1 - b_row.loss_10_1) * 1000.0,
             }
         )
 
-    wallclock_stats: dict[str, Any] = {}
-    for b, rows in sorted(w1_by_b.items()):
-        gpu_hours = sum(r.wall_seconds * r.world_size / 3600.0 for r in rows)
-        wallclock_stats[BUDGET_LABELS[b]] = {
-            "n_runs": len(rows),
-            "widths": [r.hidden_size for r in rows],
-            "mean_mfu_pct": float(np.mean([r.mfu_percent for r in rows])),
-            "min_mfu_pct": float(min(r.mfu_percent for r in rows)),
-            "max_mfu_pct": float(max(r.mfu_percent for r in rows)),
-            "min_wall_min": float(min(r.wall_seconds for r in rows) / 60.0),
-            "max_wall_min": float(max(r.wall_seconds for r in rows) / 60.0),
-            "d_ge_256_max_wall_min": float(
-                max(r.wall_seconds for r in rows if r.hidden_size >= 256) / 60.0
-            ),
-            "total_h100_hours": gpu_hours,
-            "total_gpus_if_parallel": int(sum(r.world_size for r in rows)),
-        }
-
-    total_runs = sum(len(v) for v in waves.values())
-    total_h100_hours = sum(
-        r.wall_seconds * r.world_size / 3600.0 for rows in waves.values() for r in rows
-    )
-
     return {
-        "counts": {w: len(v) for w, v in waves.items()} | {"total": total_runs},
-        "total_h100_hours": total_h100_hours,
-        "w1_parabolas_10_1": {BUDGET_LABELS[b]: asdict(f) for b, f in w1_fits_10_1.items()},
-        "w1_parabolas_1_1": {BUDGET_LABELS[b]: asdict(f) for b, f in w1_fits_1_1.items()},
-        "w1_residuals_mnats": w1_residuals,
-        "extrapolation_3pt_10_1": extrap_3pt,
-        "extrapolation_4pt_10_1": extrap_4pt,
-        "extrapolation_3pt_1_1": extrap_3pt_uw,
-        "L_star_law_3pt": {
-            "A": l_law_3pt.A,
-            "alpha": l_law_3pt.alpha,
-            "r2": l_law_3pt.r2,
-            "pred_3e19": l_law_3pt.predict(3e19),
-            "emp_L_opt_3e19": w1_fits_10_1[3e19].loss_opt,
-            "emp_minus_pred_3e19_mnats": (
-                w1_fits_10_1[3e19].loss_opt - l_law_3pt.predict(3e19)
-            )
-            * 1000.0,
-            "obs_best_3e19": w1_fits_10_1[3e19].best_observed_loss,
-            "obs_minus_pred_3e19_mnats": (
-                w1_fits_10_1[3e19].best_observed_loss - l_law_3pt.predict(3e19)
-            )
-            * 1000.0,
+        "counts": {
+            "total_completed_runs": len(all_rows),
+            "total_gpu_hours": float(sum(r.gpu_hours for r in all_rows)),
+            "by_wave": {w: len(rs) for w, rs in waves.items()},
         },
-        "L_star_law_4pt": {
-            "A": l_law_4pt.A,
-            "alpha": l_law_4pt.alpha,
-            "r2": l_law_4pt.r2,
-            "pred_3e19": l_law_4pt.predict(3e19),
+        "parabolas": {
+            "primary_10_1_all": _pack_fits(fits_all, ses_all),
+            "primary_10_1_d128": _pack_fits(fits_128, ses_128),
+            "unweighted_1_1_all": _pack_fits(fits_1_1, ses_1_1),
+            "tier_novel_all": _pack_fits(fits_novel, ses_novel),
+            "tier_homologous_all": _pack_fits(fits_hom, ses_hom),
         },
-        "boundary_sensitivity": boundary_sensitivity,
-        "w1_parabolas_d128_only": {BUDGET_LABELS[b]: asdict(f) for b, f in w1_fits_128.items()},
-        "extrapolation_3pt_d128_only": extrap_3pt_128,
-        "h2_parabolas": h2_fits,
-        "h3_parabolas": h3_fits,
-        "h3_paired_deltas": h3_paired_deltas,
-        "cause1_d512_ablation": cause1_d512,
-        "cause1_d384_ablation": cause1_d384,
-        "w4_delphi_beta2_deltas": w4_deltas,
-        "wallclock_stats": wallclock_stats,
+        "loss_slopes_mnat_per_decade": {
+            "primary_10_1_all": _mnat_per_decade(fits_all),
+            "primary_10_1_d128": _mnat_per_decade(fits_128),
+            "tier_novel_all": _mnat_per_decade(fits_novel),
+            "tier_homologous_all": _mnat_per_decade(fits_hom),
+        },
+        "extrapolations": {
+            "primary_all_1e18_3e19_to_1e20": evaluate_extrapolation_subset(
+                fits_all, [1e18, 3e18, 1e19, 3e19], [1e20]
+            ),
+            "primary_all_1e18_1e19_to_1e20": evaluate_extrapolation_subset(
+                fits_all, [1e18, 3e18, 1e19], [1e20]
+            ),
+            "primary_all_6pt": evaluate_extrapolation_subset(
+                fits_all, [3e17, 1e18, 3e18, 1e19, 3e19, 1e20], []
+            ),
+            "primary_d128_1e18_3e19_to_1e20": evaluate_extrapolation_subset(
+                fits_128, [1e18, 3e18, 1e19, 3e19], [1e20]
+            ),
+            "primary_d128_1e18_1e19_to_1e20": evaluate_extrapolation_subset(
+                fits_128, [1e18, 3e18, 1e19], [1e20]
+            ),
+            "primary_d128_6pt": evaluate_extrapolation_subset(
+                fits_128, [3e17, 1e18, 3e18, 1e19, 3e19, 1e20], []
+            ),
+            "unweighted_1_1_1e18_3e19_to_1e20": evaluate_extrapolation_subset(
+                fits_1_1, [1e18, 3e18, 1e19, 3e19], [1e20]
+            ),
+            "tier_novel_1e18_3e19_to_1e20": evaluate_extrapolation_subset(
+                fits_novel, [1e18, 3e18, 1e19, 3e19], [1e20]
+            ),
+            "tier_novel_1e18_1e19_to_1e20": evaluate_extrapolation_subset(
+                fits_novel, [1e18, 3e18, 1e19], [1e20]
+            ),
+            "tier_homologous_1e18_3e19_to_1e20": evaluate_extrapolation_subset(
+                fits_hom, [1e18, 3e18, 1e19, 3e19], [1e20]
+            ),
+        },
+        "hardware_by_budget": per_budget_hw,
+        "paired_t03_b95": {
+            "wins": sum(1 for p in h3_pairs if p["delta_mnat"] < 0),
+            "total": len(h3_pairs),
+            "pairs": h3_pairs,
+        },
     }
 
 
@@ -463,871 +426,948 @@ def _save_fig(fig: plt.Figure, out_svg: Path, preview_dir: Path | None) -> None:
     fig.savefig(out_svg, format="svg", bbox_inches="tight")
     if preview_dir is not None:
         preview_dir.mkdir(parents=True, exist_ok=True)
-        fig.savefig(
-            preview_dir / f"{out_svg.stem}.png", format="png", dpi=180, bbox_inches="tight"
-        )
+        fig.savefig(preview_dir / f"{out_svg.stem}.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
 
-def plot_fig1_unmodified(
-    waves: dict[str, list[RunRow]],
-    summary: dict[str, Any],
-    out_svg: Path,
-    preview_dir: Path | None,
+def plot_fig1_baseline(
+    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Fig 1: Unmodified #629 IsoFLOP curves and direct power-law fits vs held-out 3e19."""
-    _setup_matplotlib()
-    w1_by_b = _group_by_budget(waves["w1_unmodified"])
-    fits = summary["w1_parabolas_10_1"]
+    """Figure 1: 6-budget centered IsoFLOP curves, D*(C) extrapolation, and L*(C) tier split."""
+    w1 = waves["w1_unmodified"]
+    grouped = _group_by_budget(w1)
+    fits_all, ses_all = _fit_metric_ladder(grouped, lambda r: r.loss_10_1)
+    fits_128, ses_128 = _fit_metric_ladder(
+        grouped, lambda r: r.loss_10_1, only_d128=True
+    )
+    fits_novel, ses_novel = _fit_metric_ladder(grouped, lambda r: r.loss_novel)
+    fits_hom, ses_hom = _fit_metric_ladder(grouped, lambda r: r.loss_homologous)
 
-    fig = plt.figure(figsize=(10.6, 5.4))
-    gs = GridSpec(2, 2, width_ratios=[1.35, 1.0], hspace=0.52, wspace=0.30, figure=fig)
-    ax_iso = fig.add_subplot(gs[:, 0])
-    ax_d = fig.add_subplot(gs[0, 1])
-    ax_l = fig.add_subplot(gs[1, 1])
+    fig = plt.figure(figsize=(13.8, 7.8))
+    gs = GridSpec(
+        2, 2, width_ratios=[1.25, 1.0], height_ratios=[1.0, 1.08], wspace=0.25, hspace=0.35
+    )
+    ax_a = fig.add_subplot(gs[:, 0])
+    ax_b = fig.add_subplot(gs[0, 1])
+    ax_c = fig.add_subplot(gs[1, 1])
 
-    for b in (3e17, 1e18, 3e18, 1e19, 3e19):
-        lbl = BUDGET_LABELS[b]
-        rows = w1_by_b[b]
-        fit = fits[lbl]
+    endpoint_offsets: dict[float, tuple[tuple[int, int], tuple[int, int]]] = {
+        3e17: ((-6, 6), (5, 2)),
+        1e18: ((-36, -1), (5, 2)),
+        3e18: ((-36, 0), (5, 2)),
+        1e19: ((-42, 0), (5, 2)),
+        3e19: ((-42, -4), (5, -2)),
+        1e20: ((-42, 4), (5, 2)),
+    }
+    for b, rows in grouped.items():
         col = BUDGET_COLORS[b]
+        f = fits_all[b]
         xs = np.array([r.tokens for r in rows])
         ys = np.array([r.loss_10_1 for r in rows])
-        u_grid = np.linspace(math.log10(xs.min()) - 0.05, math.log10(xs.max()) + 0.05, 150)
-        y_grid = fit["a"] * u_grid**2 + fit["b"] * u_grid + fit["c"]
+        even_mask = np.array([r.hidden_size % 128 == 0 for r in rows])
+        odd_mask = ~even_mask
 
-        is_holdout = b == 3e19
-        ls = "--" if (is_holdout and not fit["is_interior"]) else "-"
-        tag = (
-            f"{lbl} (held-out, D*={fit['x_opt'] / 1e9:.1f}B)"
-            if is_holdout
-            else f"{lbl} (D*={fit['x_opt'] / 1e9:.1f}B)"
+        u_grid = np.linspace(
+            math.log10(float(xs.min())) - 0.04, math.log10(float(xs.max())) + 0.04, 160
         )
-        ax_iso.plot(10.0**u_grid / 1e9, y_grid, color=col, lw=1.9, ls=ls, label=tag, zorder=2)
-        ax_iso.scatter(
-            xs / 1e9,
-            ys,
-            color=col,
-            s=36,
-            edgecolors="white",
-            linewidths=0.6,
-            zorder=4,
-        )
-        if fit["is_interior"]:
-            ax_iso.scatter(
-                [fit["x_opt"] / 1e9],
-                [fit["loss_opt"]],
-                marker="*",
-                s=140,
-                color=col,
-                edgecolors="black",
-                linewidths=0.6,
-                zorder=5,
-            )
-        else:
-            ax_iso.scatter(
-                [fit["best_observed_tokens"] / 1e9],
-                [fit["best_observed_loss"]],
-                marker="o",
-                s=85,
-                facecolors="none",
+        y_grid = f.a * u_grid * u_grid + f.b * u_grid + f.c
+        lbl = f"{BUDGET_LABELS[b]} (D*={f.x_opt / 1e9:.1f}B, RMSE {f.rmse * 1000:.1f}m)"
+        ax_a.plot(10.0**u_grid, y_grid, color=col, lw=2.0, label=lbl, zorder=2)
+        if even_mask.any():
+            ax_a.scatter(xs[even_mask], ys[even_mask], color=col, s=30, zorder=3)
+        if odd_mask.any():
+            ax_a.scatter(
+                xs[odd_mask],
+                ys[odd_mask],
+                facecolors="white",
                 edgecolors=col,
-                linewidths=1.8,
-                zorder=5,
+                linewidths=1.4,
+                s=34,
+                zorder=4,
             )
+        ax_a.scatter(
+            [f.x_opt],
+            [f.loss_opt],
+            marker="*",
+            s=145,
+            color=col,
+            edgecolors="black",
+            linewidths=0.7,
+            zorder=5,
+        )
 
-        r_right = max(rows, key=lambda r: r.tokens)
-        r_left = min(rows, key=lambda r: r.tokens)
-        right_offsets = {
-            3e17: (4, 4),
-            1e18: (4, 4),
-            3e18: (4, 3),
-            1e19: (4, 3),
-            3e19: (4, 3),
-        }
-        left_offsets = {
-            3e17: (2, 7),
-            1e18: (-8, 5),
-            3e18: (-6, 5),
-            1e19: (-4, 6),
-            3e19: (-4, -12),
-        }
-        ax_iso.annotate(
-            f"d={r_right.hidden_size}",
-            xy=(r_right.tokens / 1e9, r_right.loss_10_1),
-            xytext=right_offsets[b],
+        by_tok = sorted(rows, key=lambda r: r.tokens)
+        lo_off, hi_off = endpoint_offsets[b]
+        ax_a.annotate(
+            f"d={by_tok[0].hidden_size}",
+            xy=(by_tok[0].tokens, by_tok[0].loss_10_1),
+            xytext=lo_off,
             textcoords="offset points",
-            fontsize=7.4,
+            fontsize=7.5,
             color=col,
             fontweight="bold",
         )
-        ax_iso.annotate(
-            f"d={r_left.hidden_size}",
-            xy=(r_left.tokens / 1e9, r_left.loss_10_1),
-            xytext=left_offsets[b],
+        ax_a.annotate(
+            f"d={by_tok[-1].hidden_size}",
+            xy=(by_tok[-1].tokens, by_tok[-1].loss_10_1),
+            xytext=hi_off,
             textcoords="offset points",
-            ha="left" if b == 3e17 else "right",
-            fontsize=7.4,
+            fontsize=7.5,
             color=col,
+            fontweight="bold",
         )
 
-    ax_iso.scatter(
-        [], [], marker="*", s=95, color="#555555", edgecolors="black", lw=0.6, label="Fitted interior minimum"
+    ax_a.set_xscale("log")
+    ax_a.xaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
+    ax_a.set_xlim(4.2e8, 2.8e12)
+    ax_a.set_ylim(1.074, 1.216)
+    ax_a.set_xlabel("Realized Training Tokens (log scale)")
+    ax_a.set_ylabel("Validation Loss (10:1 weighted, nats)")
+    ax_a.set_title("A. Baseline IsoFLOP Curves (3e17 to 1e20, 44 runs)")
+    handles_a, _ = ax_a.get_legend_handles_labels()
+    handles_a.extend(
+        [
+            Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="none",
+                markerfacecolor="#333333",
+                markersize=5.5,
+                label="d % 128 == 0",
+            ),
+            Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="none",
+                markerfacecolor="white",
+                markeredgecolor="#333333",
+                markeredgewidth=1.3,
+                markersize=5.5,
+                label="Odd-64 width (+32 expert d_ff)",
+            ),
+            Line2D(
+                [0],
+                [0],
+                marker="*",
+                color="none",
+                markerfacecolor="#555555",
+                markeredgecolor="black",
+                markersize=9,
+                label="Fitted interior minimum",
+            ),
+        ]
     )
+    ax_a.legend(handles=handles_a, loc="lower left", frameon=True, framealpha=0.94, fontsize=7.5)
 
-    n_w1 = len(waves["w1_unmodified"])
-    ax_iso.set_xscale("log")
-    ax_iso.set_xlim(0.35, 780.0)
-    ax_iso.set_ylim(1.106, 1.216)
-    ax_iso.xaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{x:g}B"))
-    ax_iso.set_xlabel("Realized Training Tokens (log scale)")
-    ax_iso.set_ylabel("Validation Loss (10:1 weighted, nats)")
-    ax_iso.set_title(f"A. Centered Baseline IsoFLOP Curves ({n_w1} runs)")
-    ax_iso.legend(loc="lower left", frameon=True, framealpha=0.92, edgecolor="#DDDDDD", fontsize=7.3)
+    # Panel B: Direct D*(C) extrapolation to held-out 1e20
+    fit_bs = [1e18, 3e18, 1e19, 3e19]
+    pl_d_all = fit_power_law(fit_bs, [fits_all[b].x_opt for b in fit_bs], y_name="D_all")
+    pl_d_128 = fit_power_law(fit_bs, [fits_128[b].x_opt for b in fit_bs], y_name="D_128")
+    c_grid = np.logspace(math.log10(2.4e17), math.log10(1.4e20), 120)
 
-    train_bs = [1e18, 3e18, 1e19]
-    d_law = summary["extrapolation_3pt_10_1"]["D_law"]
-    c_grid = np.logspace(np.log10(2.5e17), np.log10(4.5e19), 100)
-    d_pred = d_law["A"] * (c_grid ** d_law["alpha"])
-    ax_d.plot(
+    ax_b.plot(
         c_grid,
-        d_pred / 1e9,
-        color="#222222",
-        lw=1.7,
-        label=f"Fit 1e18-1e19: C^{d_law['alpha']:.3f} (R²={d_law['r2']:.4f})",
+        [pl_d_128.predict(float(c)) for c in c_grid],
+        color="#111111",
+        lw=2.0,
+        label=f"d%128==0 fit (1e18-3e19): C^{pl_d_128.alpha:.3f}",
+        zorder=2,
     )
-    for b in train_bs:
-        f = fits[BUDGET_LABELS[b]]
-        ax_d.scatter(
-            [b], [f["x_opt"] / 1e9], color=BUDGET_COLORS[b], s=55, zorder=5, edgecolors="k", lw=0.6
-        )
-    f317 = fits["3e17"]
-    ax_d.scatter(
-        [3e17],
-        [f317["x_opt"] / 1e9],
-        facecolors="white",
-        edgecolors=BUDGET_COLORS[3e17],
-        s=55,
-        lw=1.6,
-        zorder=5,
-        label=f"3e17 (d*={f317['d_opt_interp']:.0f} < 384 floor)",
+    ax_b.plot(
+        c_grid,
+        [pl_d_all.predict(float(c)) for c in c_grid],
+        color="#888888",
+        lw=1.4,
+        ls="--",
+        label=f"All-widths fit (1e18-3e19): C^{pl_d_all.alpha:.3f}",
+        zorder=1,
     )
-    pred_319 = summary["extrapolation_3pt_10_1"]["predictions"]["3.0e+19"]["pred_D"] / 1e9
-    rel_err_319 = summary["extrapolation_3pt_10_1"]["predictions"]["3.0e+19"]["D_rel_err"] * 100.0
-    f319 = fits["3e19"]
-    ax_d.scatter(
-        [3e19], [pred_319], marker="D", color="#222222", s=45, zorder=5, label=f"3e19 pred ({pred_319:.1f}B)"
+
+    for b in sorted(grouped):
+        col = BUDGET_COLORS[b]
+        f = fits_128[b]
+        se = ses_128[b][0]
+        if b == 3e17:
+            ax_b.errorbar(
+                [b],
+                [f.x_opt],
+                yerr=[se],
+                fmt="o",
+                mfc="white",
+                mec="#666666",
+                ecolor="#888888",
+                ms=6.5,
+                capsize=2.5,
+                lw=1.2,
+                zorder=4,
+            )
+        elif b == 1e20:
+            ax_b.errorbar(
+                [b],
+                [f.x_opt],
+                yerr=[se],
+                fmt="*",
+                mfc=col,
+                mec="black",
+                ecolor=col,
+                ms=13.5,
+                capsize=3.0,
+                lw=1.3,
+                zorder=6,
+                label="Held-out 1e20 fit min (176.3B)",
+            )
+        else:
+            ax_b.errorbar(
+                [b],
+                [f.x_opt],
+                yerr=[se],
+                fmt="o",
+                mfc=col,
+                mec="black",
+                ecolor=col,
+                ms=6.5,
+                capsize=2.5,
+                lw=1.2,
+                zorder=4,
+            )
+
+    pred_128 = pl_d_128.predict(1e20)
+    pred_all = pl_d_all.predict(1e20)
+    ax_b.scatter(
+        [1e20 * 1.18],
+        [pred_128],
+        marker="D",
+        s=44,
+        facecolors="none",
+        edgecolors="#111111",
+        linewidths=1.6,
+        zorder=7,
     )
-    ax_d.scatter(
-        [3e19],
-        [f319["x_opt"] / 1e9],
-        marker="*",
-        color=BUDGET_COLORS[3e19],
-        s=155,
-        edgecolors="k",
-        lw=0.6,
-        zorder=6,
-        label=f"3e19 centered ({f319['x_opt'] / 1e9:.1f}B)",
-    )
-    ax_d.annotate(
-        f"Pred: {pred_319:.1f}B\nEmp: {f319['x_opt'] / 1e9:.1f}B ({rel_err_319:+.1f}%)",
-        xy=(3e19, f319["x_opt"] / 1e9),
-        xytext=(5.0e17, 115.0),
+    ax_b.annotate(
+        f"1e20 d%128==0 pred: {pred_128 / 1e9:.1f}B (+2.0%)\n"
+        f"All-widths pred: {pred_all / 1e9:.1f}B (+17.0%)\n"
+        f"Fit min: 176.3B ± 24.5B",
+        xy=(1e20, fits_128[1e20].x_opt),
+        xytext=(3.2e17, 1.35e11),
         fontsize=7.6,
-        fontweight="bold",
-        color=BUDGET_COLORS[3e19],
-        arrowprops={"arrowstyle": "->", "color": BUDGET_COLORS[3e19], "lw": 1.0},
+        bbox={"boxstyle": "round,pad=0.32", "fc": "white", "ec": "#BBBBBB", "alpha": 0.95},
+        arrowprops={
+            "arrowstyle": "->",
+            "color": "#444444",
+            "lw": 1.1,
+            "connectionstyle": "arc3,rad=-0.10",
+        },
     )
-    ax_d.set_xscale("log")
-    ax_d.set_yscale("log")
-    ax_d.set_xlim(2.2e17, 5.5e19)
-    ax_d.set_ylim(0.55, 360.0)
-    ax_d.yaxis.set_major_formatter(mticker.FuncFormatter(lambda y, _: f"{y:g}B"))
-    ax_d.set_xlabel("Compute Budget C (FLOPs)")
-    ax_d.set_ylabel("Optimal Tokens D*(C)")
-    ax_d.set_title("B. Direct Token Law D*(C) Extrapolates Cleanly")
-    ax_d.legend(loc="lower right", frameon=True, framealpha=0.92, edgecolor="#DDDDDD", fontsize=6.8)
+    ax_b.set_xscale("log")
+    ax_b.set_yscale("log")
+    ax_b.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
+    ax_b.yaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
+    ax_b.set_xlim(2.2e17, 1.7e20)
+    ax_b.set_ylim(2.0e9, 4.8e11)
+    ax_b.set_xlabel("Compute Budget C (FLOPs)")
+    ax_b.set_ylabel("Optimal Tokens D*(C)")
+    ax_b.set_title("B. Direct Token Law D*(C) (±1 bootstrap SE)")
+    ax_b.legend(loc="lower right", frameon=True, framealpha=0.94, fontsize=7.4)
 
-    l_law = summary["L_star_law_3pt"]
-    l_pred = l_law["A"] * (c_grid ** l_law["alpha"])
-    ax_l.plot(
-        c_grid,
-        l_pred,
-        color="#222222",
-        lw=1.7,
-        label=f"Fit 1e18-1e19: C^{l_law['alpha']:.4f}",
+    # Panel C: L*(C) comparing Primary 10:1 vs tier/novel vs tier/homologous
+    bs_all = sorted(grouped)
+    pl_l_prim = fit_power_law(
+        fit_bs, [fits_all[b].loss_opt for b in fit_bs], y_name="L_prim"
     )
-    for b in train_bs:
-        f = fits[BUDGET_LABELS[b]]
-        ax_l.scatter(
-            [b], [f["loss_opt"]], color=BUDGET_COLORS[b], s=55, zorder=5, edgecolors="k", lw=0.6
-        )
-    ax_l.scatter(
-        [3e17],
-        [f317["loss_opt"]],
-        facecolors="white",
-        edgecolors=BUDGET_COLORS[3e17],
-        s=55,
-        lw=1.6,
+    pl_l_nov = fit_power_law(
+        fit_bs, [fits_novel[b].loss_opt for b in fit_bs], y_name="L_nov"
+    )
+
+    ax_c.plot(
+        c_grid,
+        [pl_l_nov.predict(float(c)) for c in c_grid],
+        color="#009E73",
+        lw=1.8,
+        ls="--",
+        alpha=0.85,
+        label="tier/novel power law (1e18-3e19)",
+    )
+    ax_c.errorbar(
+        bs_all,
+        [fits_novel[b].loss_opt for b in bs_all],
+        yerr=[ses_novel[b][1] for b in bs_all],
+        fmt="s-",
+        color="#009E73",
+        mfc="#009E73",
+        mec="black",
+        ms=5.5,
+        lw=1.4,
+        capsize=2.2,
+        label="tier/novel (26.6 -> 24.5 mnat/dec)",
+        zorder=4,
+    )
+    ax_c.plot(
+        c_grid,
+        [pl_l_prim.predict(float(c)) for c in c_grid],
+        color="#222222",
+        lw=1.5,
+        ls=":",
+        alpha=0.85,
+        label="Primary 10:1 power law (1e18-3e19)",
+    )
+    ax_c.errorbar(
+        bs_all,
+        [fits_all[b].loss_opt for b in bs_all],
+        yerr=[ses_all[b][1] for b in bs_all],
+        fmt="o-",
+        color="#222222",
+        mfc="#222222",
+        mec="black",
+        ms=5.6,
+        lw=1.8,
+        capsize=2.2,
+        label="Primary 10:1 (25.8 -> 64.4 mnat/dec)",
         zorder=5,
     )
-    ax_l.scatter(
-        [3e19],
-        [f319["loss_opt"]],
-        marker="*",
-        color=BUDGET_COLORS[3e19],
-        s=155,
-        edgecolors="k",
-        lw=0.6,
-        zorder=6,
-        label=f"3e19 fitted L* ({f319['loss_opt']:.4f})",
+    ax_c.errorbar(
+        bs_all,
+        [fits_hom[b].loss_opt for b in bs_all],
+        yerr=[ses_hom[b][1] for b in bs_all],
+        fmt="^-",
+        color="#C0392B",
+        mfc="#C0392B",
+        mec="black",
+        ms=5.6,
+        lw=1.4,
+        capsize=2.2,
+        label="tier/homologous (94% val; 30.8 -> 74.2 mnat/dec)",
+        zorder=4,
     )
-    ax_l.annotate(
-        f"{l_law['emp_minus_pred_3e19_mnats']:+.1f} mnat\nbelow power law",
-        xy=(3e19, f319["loss_opt"]),
-        xytext=(1.4e18, 1.116),
-        fontsize=7.8,
-        color=BUDGET_COLORS[3e19],
+
+    ax_c.annotate(
+        "tier/novel @ 1e20:\n-1.0 mnat vs power law",
+        xy=(1e20, fits_novel[1e20].loss_opt),
+        xytext=(5.5e18, 1.186),
+        fontsize=7.6,
+        color="#007A59",
         fontweight="bold",
-        arrowprops={"arrowstyle": "->", "color": BUDGET_COLORS[3e19], "lw": 1.1},
+        arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 1.1},
     )
-    ax_l.set_xscale("log")
-    ax_l.set_xlim(2.2e17, 5.5e19)
-    ax_l.set_ylim(1.104, 1.200)
-    ax_l.set_xlabel("Compute Budget C (FLOPs)")
-    ax_l.set_ylabel("Minimum Loss L*(C) (nats)")
-    ax_l.set_title("C. Optimal Loss L*(C) Steepens at 3e19")
-    ax_l.legend(loc="upper right", frameon=True, framealpha=0.92, edgecolor="#DDDDDD", fontsize=7.4)
+    ax_c.annotate(
+        "Primary @ 1e20: -17.2 mnat\n(driven by homology tier)",
+        xy=(1e20, fits_all[1e20].loss_opt),
+        xytext=(5.0e18, 1.096),
+        fontsize=7.5,
+        color="#9B2318",
+        fontweight="bold",
+        bbox={"boxstyle": "round,pad=0.25", "fc": "white", "ec": "#E6B0AA", "alpha": 0.92},
+        arrowprops={
+            "arrowstyle": "->",
+            "color": "#C0392B",
+            "lw": 1.1,
+            "connectionstyle": "arc3,rad=0.10",
+        },
+    )
+
+    ax_c.set_xscale("log")
+    ax_c.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
+    ax_c.set_xlim(2.2e17, 1.7e20)
+    ax_c.set_ylim(1.012, 1.216)
+    ax_c.set_xlabel("Compute Budget C (FLOPs)")
+    ax_c.set_ylabel("Fitted Optimal Loss L*(C) (nats)")
+    ax_c.set_title("C. Optimal Loss L*(C): Novel DNA vs Homologous Tier")
+    ax_c.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=6.8)
 
     _save_fig(fig, out_svg, preview_dir)
 
 
-def plot_fig2_cause1(
-    waves: dict[str, list[RunRow]],
-    summary: dict[str, Any],
-    out_svg: Path,
-    preview_dir: Path | None,
+def plot_fig2_lr_beta2(
+    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Fig 2: Cause 1 - LR(T) decays too fast + beta2 clamps at 0.80; H3 fixes both."""
-    _setup_matplotlib()
-    w1_by_b = _group_by_budget(waves["w1_unmodified"])
-    w5_by_b = _group_by_budget(waves["w5_t03_b95"])
+    """Figure 2: Clean controlled A/Bs for LR token decay and beta2 floor (zero inset clutter)."""
+    w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
+    w2_map = {r.run_id: r for r in waves["w2_diagnostics"]}
+    w5_map = {(r.budget_flops, r.hidden_size): r for r in waves["w5_t03_b95"]}
 
-    fig, (ax_bowl, ax_iso) = plt.subplots(
-        1, 2, figsize=(10.6, 4.7), gridspec_kw={"width_ratios": [1.05, 1.25], "wspace": 0.28}
+    fig, (ax_a, ax_b) = plt.subplots(
+        1, 2, figsize=(13.4, 5.2), gridspec_kw={"wspace": 0.25}
     )
 
-    abls = {row["run_id"]: row for row in summary["cause1_d512_ablation"]}
-    b95_ids = [
-        "w2-lr-c1e19-d512-x05",
-        "w2-b2-c1e19-d512-b295",
-        "w2-lr-c1e19-d512-x15",
-        "w5-t03-c1e19-d512",
-    ]
-    b95_rows = [abls[k] for k in b95_ids if k in abls]
-    b95_rows.sort(key=lambda r: r["muonh_lr"])
-    lrs = [r["muonh_lr"] * 1e3 for r in b95_rows]
-    losses = [r["loss_10_1"] for r in b95_rows]
-    ax_bowl.plot(
-        lrs,
-        losses,
+    base_512 = w1_map[(1e19, 512)]
+    b2_95 = w2_map["w2-b2-c1e19-d512-b295"]
+    b2_998 = w2_map["w2-b2-c1e19-d512-b2998"]
+    lr_05 = w2_map["w2-lr-c1e19-d512-x05"]
+    lr_15 = w2_map["w2-lr-c1e19-d512-x15"]
+    cand_512 = w5_map[(1e19, 512)]
+
+    curve_pts = sorted([lr_05, b2_95, lr_15, cand_512], key=lambda r: r.muonh_lr)
+    ax_a.plot(
+        [r.muonh_lr * 1e3 for r in curve_pts],
+        [r.loss_10_1 for r in curve_pts],
         "-o",
         color="#0072B2",
         lw=2.0,
         ms=6.5,
         label="Fixed beta2 = 0.95 (LR sweep)",
-        zorder=4,
+        zorder=3,
     )
-
-    base = abls["w1-c1e19-d512"]
-    ax_bowl.scatter(
-        [base["muonh_lr"] * 1e3],
-        [base["loss_10_1"]],
+    ax_a.scatter(
+        [base_512.muonh_lr * 1e3],
+        [base_512.loss_10_1],
         marker="s",
-        s=75,
+        s=95,
         color="#D55E00",
-        edgecolors="k",
-        lw=0.7,
+        edgecolors="black",
+        linewidths=0.9,
         zorder=5,
-        label="Current baseline (beta2 = 0.80)",
+        label="Baseline (T^-0.5, beta2 = 0.80)",
     )
-    if "w2-b2-c1e19-d512-b2998" in abls:
-        hi = abls["w2-b2-c1e19-d512-b2998"]
-        ax_bowl.scatter(
-            [hi["muonh_lr"] * 1e3],
-            [hi["loss_10_1"]],
-            marker="D",
-            s=65,
-            color="#CC79A7",
-            edgecolors="k",
-            lw=0.7,
-            zorder=5,
-            label="Delphi beta2 = 0.9984 (+2.6 mnat)",
-        )
-        ax_bowl.annotate(
-            "+2.6 mnat\n(too high)",
-            xy=(hi["muonh_lr"] * 1e3, hi["loss_10_1"]),
-            xytext=(hi["muonh_lr"] * 1e3 + 0.65, hi["loss_10_1"] + 0.0022),
-            fontsize=7.6,
-            color="#CC79A7",
-            arrowprops={"arrowstyle": "->", "color": "#CC79A7", "lw": 0.9},
-        )
-
-    ax_bowl.annotate(
-        "Unmodified\n1.1433",
-        xy=(base["muonh_lr"] * 1e3, base["loss_10_1"]),
-        xytext=(2.25, 1.1445),
-        fontsize=7.6,
-        color="#D55E00",
-        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 0.9},
+    ax_a.scatter(
+        [b2_998.muonh_lr * 1e3],
+        [b2_998.loss_10_1],
+        marker="D",
+        s=80,
+        color="#CC79A7",
+        edgecolors="black",
+        linewidths=0.9,
+        zorder=5,
+        label="Marin AdamH beta2 = 0.9984",
     )
-    if "w2-b2-c1e19-d512-b295" in abls:
-        r0 = abls["w2-b2-c1e19-d512-b295"]
-        ax_bowl.annotate(
-            "-1.6 mnat\n(beta2 only)",
-            xy=(r0["muonh_lr"] * 1e3, r0["loss_10_1"]),
-            xytext=(r0["muonh_lr"] * 1e3 - 2.35, r0["loss_10_1"] - 0.0018),
-            fontsize=7.6,
-            color="#0072B2",
-            arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 0.9},
-        )
-    if "w2-lr-c1e19-d512-x15" in abls:
-        r15 = abls["w2-lr-c1e19-d512-x15"]
-        ax_bowl.annotate(
-            "1.5x LR + beta2=0.95\n1.1393 (-4.0 mnat)",
-            xy=(r15["muonh_lr"] * 1e3, r15["loss_10_1"]),
-            xytext=(r15["muonh_lr"] * 1e3 - 2.45, r15["loss_10_1"] + 0.0040),
-            fontsize=7.6,
-            fontweight="bold",
-            color="#0072B2",
-            arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 1.0},
-        )
-    if "w5-t03-c1e19-d512" in abls:
-        rt03 = abls["w5-t03-c1e19-d512"]
-        ax_bowl.scatter(
-            [rt03["muonh_lr"] * 1e3],
-            [rt03["loss_10_1"]],
-            marker="*",
-            s=140,
-            color="#009E73",
-            edgecolors="k",
-            lw=0.6,
-            zorder=6,
-        )
-        ax_bowl.annotate(
-            "H3 (T^-0.3)\n-3.0 mnat",
-            xy=(rt03["muonh_lr"] * 1e3, rt03["loss_10_1"]),
-            xytext=(rt03["muonh_lr"] * 1e3 - 1.35, rt03["loss_10_1"] + 0.0074),
-            fontsize=7.6,
-            color="#009E73",
-            arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 0.9},
-        )
-
-    d384_abls = {row["run_id"]: row for row in summary["cause1_d384_ablation"]}
-    note_lines = ["Fixed C=1e19, d=512 (GBS=512, 9,812 steps)"]
-    if "w2-b2-c1e19-d384-b295" in d384_abls:
-        d384_b = d384_abls["w2-b2-c1e19-d384-b295"]["delta_mnats"]
-        note_lines.append(f"d=384 (GBS=1024): beta2=0.95 -> {d384_b:+.1f} mnat")
-    if "w5-t03-c1e19-d384" in d384_abls:
-        d384_h = d384_abls["w5-t03-c1e19-d384"]["delta_mnats"]
-        note_lines.append(f"d=384 (GBS=1024): H3 -> {d384_h:+.1f} mnat")
-    ax_bowl.text(
-        0.03,
-        0.04,
-        "\n".join(note_lines),
-        transform=ax_bowl.transAxes,
-        fontsize=7.4,
-        va="bottom",
-        bbox={"boxstyle": "round,pad=0.32", "facecolor": "#F7F7F7", "edgecolor": "#CCCCCC"},
-    )
-
-    ax_bowl.set_xlim(2.0, 9.7)
-    ax_bowl.set_ylim(1.1332, 1.1585)
-    ax_bowl.set_xlabel("MuonH Learning Rate (× 10⁻³)")
-    ax_bowl.set_ylabel("Validation Loss (10:1 weighted, nats)")
-    ax_bowl.set_title("A. Controlled Causal Ablation at 1e19, d=512")
-    ax_bowl.legend(loc="upper right", frameon=True, framealpha=0.92, edgecolor="#DDDDDD", fontsize=7.4)
-
-    for b, col in ((1e18, "#0072B2"), (3e18, "#009E73")):
-        w1_rows = [r for r in w1_by_b.get(b, []) if not (b == 3e18 and r.hidden_size == 192)]
-        w5_rows = w5_by_b.get(b, [])
-        ax_iso.plot(
-            [r.tokens / 1e9 for r in w1_rows],
-            [r.loss_10_1 for r in w1_rows],
-            "--o",
-            color=col,
-            alpha=0.55,
-            lw=1.4,
-            ms=4.8,
-            label=f"{BUDGET_LABELS[b]} Baseline (H1: T^-0.5, beta2>=0.80)",
-        )
-        if w5_rows:
-            ax_iso.plot(
-                [r.tokens / 1e9 for r in w5_rows],
-                [r.loss_10_1 for r in w5_rows],
-                "-s",
-                color=col,
-                lw=2.0,
-                ms=5.4,
-                label=f"{BUDGET_LABELS[b]} H3 (T^-0.3, beta2>=0.95)",
-            )
-
-    ax_iso.annotate(
-        "Short T (<3.5B):\nT^-0.5 over-scales LR\n(H3 saves 1.1-1.6 mnat)",
-        xy=(2.35, 1.1798),
-        xytext=(0.75, 1.1920),
-        fontsize=7.4,
-        color="#0072B2",
-        arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 0.9},
-    )
-    ax_iso.annotate(
-        "Long T (>=30B):\nT^-0.5 under-scales LR\n& beta2 clamps at 0.80",
-        xy=(82.7, 1.1696),
-        xytext=(19.0, 1.1552),
-        fontsize=7.4,
+    ax_a.scatter(
+        [cand_512.muonh_lr * 1e3],
+        [cand_512.loss_10_1],
+        marker="*",
+        s=175,
         color="#009E73",
-        arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 0.9},
+        edgecolors="black",
+        linewidths=0.8,
+        zorder=6,
+        label="Candidate (T^-0.3 LR, beta2 = 0.95)",
     )
 
-    ax_iso.set_xscale("log")
-    ax_iso.set_xlim(0.65, 185.0)
-    ax_iso.set_ylim(1.1535, 1.2165)
-    ax_iso.xaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{x:g}B"))
-    ax_iso.set_xlabel("Realized Training Tokens (log scale)")
-    ax_iso.set_ylabel("Validation Loss (10:1 weighted, nats)")
-    ax_iso.set_title("B. Shallower LR Decay + beta2 Floor Beats Baseline")
-    ax_iso.legend(loc="upper center", frameon=True, framealpha=0.94, edgecolor="#DDDDDD", fontsize=7.2)
-
-    _save_fig(fig, out_svg, preview_dir)
-
-
-def plot_fig3_cause2(
-    waves: dict[str, list[RunRow]],
-    summary: dict[str, Any],
-    out_svg: Path,
-    preview_dir: Path | None,
-) -> None:
-    """Fig 3: Cause 2 - pow2_ceil 2x step jumps vs residuals, and why 2^16 alone fails at d=768."""
-    _setup_matplotlib()
-    w1_by_b = _group_by_budget(waves["w1_unmodified"])
-    w3_by_b = _group_by_budget(waves["w3_t16"])
-    w5_by_b = _group_by_budget(waves["w5_t03_b95"])
-
-    fig = plt.figure(figsize=(10.6, 4.7))
-    gs = GridSpec(2, 2, width_ratios=[1.08, 1.0], hspace=0.14, wspace=0.30, figure=fig)
-    ax_steps = fig.add_subplot(gs[0, 0])
-    ax_res = fig.add_subplot(gs[1, 0], sharex=ax_steps)
-    ax_cmp = fig.add_subplot(gs[:, 1])
-
-    rows_319 = w1_by_b[3e19]
-    ds = [r.hidden_size for r in rows_319]
-    xi_319 = np.arange(len(ds))
-    steps_k = [r.total_steps / 1e3 for r in rows_319]
-    gbs = [r.global_batch_size for r in rows_319]
-    res_map = summary["w1_residuals_mnats"]["3e19"]
-    res_vals = [res_map[d] for d in ds]
-
-    ax_steps.plot(xi_319, steps_k, "-o", color="#0072B2", lw=1.9, ms=5.8)
-    for idx_k, (d, sk, bval) in enumerate(zip(ds, steps_k, gbs)):
-        if sk < 9.5:
-            dx, dy = (0, -13)
-        elif d == 448:
-            dx, dy = (-12, 6)
-        elif d == 576:
-            dx, dy = (14, 4)
-        else:
-            dx, dy = (0, 7)
-        ax_steps.annotate(
-            f"{bval}",
-            xy=(idx_k, sk),
-            xytext=(dx, dy),
-            textcoords="offset points",
-            ha="center",
-            fontsize=6.9,
-            color="#333333",
-        )
-    ax_steps.text(0.02, 0.94, "Numbers = GBS (seq)", transform=ax_steps.transAxes, va="top", fontsize=7.0, color="#444444")
-    ax_steps.axhline(10.0, color="#D55E00", ls=":", lw=1.1, alpha=0.8)
-    ax_steps.text(6.6, 9.5, "10k steps", ha="center", va="top", fontsize=7.2, color="#D55E00")
-    ax_steps.set_ylim(6.0, 17.5)
-    ax_steps.set_ylabel("Training Steps (k)")
-    ax_steps.set_title("A. 3e19 Power-of-Two Step Sawtooth (10 widths)")
-    plt.setp(ax_steps.get_xticklabels(), visible=False)
-
-    bar_cols = ["#D55E00" if v > 1.5 else "#56B4E9" for v in res_vals]
-    ax_res.axhline(0.0, color="#444444", lw=0.9)
-    bars = ax_res.bar(xi_319, res_vals, width=0.62, color=bar_cols, edgecolor="k", lw=0.6, alpha=0.9)
-    for idx_k, (_bar, d, val) in enumerate(zip(bars, ds, res_vals)):
-        if val > 1.5:
-            extra = "\n(45 dead)" if d == 1024 else ""
-            ax_res.text(
-                idx_k,
-                val + 0.25,
-                f"+{val:.1f}{extra}",
-                ha="center",
-                va="bottom",
-                fontsize=7.0,
-                fontweight="bold",
-                color="#D55E00",
-            )
-    ax_res.set_ylim(-5.2, 8.2)
-    ax_res.set_xticks(xi_319)
-    ax_res.set_xticklabels([str(d) for d in ds], fontsize=7.6)
-    ax_res.set_xlabel("Model Hidden Width d (at C = 3e19)")
-    ax_res.set_ylabel("Parabola Residual\n(obs - fit, mnat)")
-
-    w1_318 = {r.hidden_size: r for r in w1_by_b[3e18] if r.hidden_size >= 256}
-    w3_318 = {r.hidden_size: r for r in w3_by_b.get(3e18, [])}
-    w5_318 = {r.hidden_size: r for r in w5_by_b.get(3e18, [])}
-
-    all_ds = sorted(w1_318)
-    x = np.arange(len(all_ds))
-    w = 0.34
-
-    h2_deltas: list[float] = []
-    h2_mask: list[bool] = []
-    for d in all_ds:
-        if d in w3_318:
-            h2_deltas.append((w3_318[d].loss_10_1 - w1_318[d].loss_10_1) * 1000.0)
-            h2_mask.append(True)
-        else:
-            h2_deltas.append(0.0)
-            h2_mask.append(False)
-
-    h3_deltas: list[float] = []
-    h3_mask: list[bool] = []
-    for d in all_ds:
-        if d in w5_318:
-            h3_deltas.append((w5_318[d].loss_10_1 - w1_318[d].loss_10_1) * 1000.0)
-            h3_mask.append(True)
-        else:
-            h3_deltas.append(0.0)
-            h3_mask.append(False)
-
-    ax_cmp.axhline(0.0, color="#333333", lw=1.0)
-    ax_cmp.bar(
-        x - w / 2,
-        h2_deltas,
-        width=w,
-        color="#E69F00",
-        edgecolor="k",
-        lw=0.6,
-        label="H2: 2^16 step target (keeps T^-0.5 LR)",
-    )
-    ax_cmp.bar(
-        x + w / 2,
-        h3_deltas,
-        width=w,
-        color="#009E73",
-        edgecolor="k",
-        lw=0.6,
-        label="H3: T^-0.3 LR + beta2 >= 0.95 (2^14 target)",
-    )
-
-    for idx_i, (xi, val, ok) in enumerate(zip(x - w / 2, h2_deltas, h2_mask)):
-        if ok:
-            va = "bottom" if val >= 0 else "top"
-            dy_bar = 0.14 if val >= 0 else -0.14
-            dx_nudge = -0.08 if all_ds[idx_i] == 384 else 0.0
-            ax_cmp.text(xi + dx_nudge, val + dy_bar, f"{val:+.2f}", ha="center", va=va, fontsize=7.2, color="#8A5A00")
-        elif all_ds[idx_i] == 256:
-            ax_cmp.text(xi, 0.14, "n/a", ha="center", va="bottom", fontsize=7.1, color="#777777", style="italic")
-        elif all_ds[idx_i] == 896:
-            ax_cmp.text(xi, 0.14, "0.00\n(B=32)", ha="center", va="bottom", fontsize=6.7, color="#777777")
-    for idx_i, (xi, val, ok) in enumerate(zip(x + w / 2, h3_deltas, h3_mask)):
-        if ok:
-            va = "bottom" if val >= 0 else "top"
-            dy_bar = 0.14 if val >= 0 else -0.14
-            dx_nudge = 0.08 if all_ds[idx_i] == 384 else 0.0
-            ax_cmp.text(xi + dx_nudge, val + dy_bar, f"{val:+.2f}", ha="center", va=va, fontsize=7.2, color="#00664B")
-
-    idx_768 = all_ds.index(768)
-    ax_cmp.annotate(
-        "H2 RMS spike\n(RMS = 808,\nlr = 0.00412)",
-        xy=(idx_768 - w / 2, h2_deltas[idx_768]),
-        xytext=(idx_768 - 2.35, 2.75),
-        fontsize=7.5,
+    ax_a.annotate(
+        f"Baseline: {base_512.loss_10_1:.4f}",
+        xy=(base_512.muonh_lr * 1e3, base_512.loss_10_1),
+        xytext=(2.2, 1.1455),
+        fontsize=8.2,
+        color="#B84B00",
         fontweight="bold",
-        color="#B85D00",
-        arrowprops={"arrowstyle": "->", "color": "#B85D00", "lw": 1.0},
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 1.1},
+    )
+    ax_a.annotate(
+        f"Marin AdamH beta2\n(+{(b2_998.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat)",
+        xy=(b2_998.muonh_lr * 1e3, b2_998.loss_10_1),
+        xytext=(6.2, 1.1482),
+        fontsize=8.0,
+        color="#9B4A77",
+        fontweight="bold",
+        arrowprops={"arrowstyle": "->", "color": "#CC79A7", "lw": 1.1},
+    )
+    ax_a.annotate(
+        f"beta2 = 0.95 only\n({(b2_95.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat)",
+        xy=(b2_95.muonh_lr * 1e3, b2_95.loss_10_1),
+        xytext=(2.2, 1.1390),
+        fontsize=8.0,
+        color="#005B8E",
+        arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 1.1},
+    )
+    ax_a.annotate(
+        f"1.5x LR + beta2 = 0.95\n({(lr_15.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat total)",
+        xy=(lr_15.muonh_lr * 1e3, lr_15.loss_10_1),
+        xytext=(4.9, 1.1360),
+        fontsize=8.1,
+        color="#005B8E",
+        fontweight="bold",
+        arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 1.1},
+    )
+    ax_a.annotate(
+        f"T^-0.3 LR\n({(cand_512.loss_10_1 - base_512.loss_10_1) * 1000:.1f} mnat)",
+        xy=(cand_512.muonh_lr * 1e3, cand_512.loss_10_1),
+        xytext=(7.6, 1.1445),
+        fontsize=8.0,
+        color="#007A59",
+        fontweight="bold",
+        arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 1.1},
+    )
+    ax_a.set_xlim(2.0, 9.7)
+    ax_a.set_ylim(1.1348, 1.1575)
+    ax_a.set_xlabel("MuonH Learning Rate (x 10^-3)")
+    ax_a.set_ylabel("Validation Loss (10:1 weighted, nats)")
+    ax_a.set_title(
+        "A. Single-Variable A/Bs at 1e19, d=512\n(fixed GBS=512, 9,812 steps; LR scales MuonH + Adam)",
+        fontsize=9.8,
+    )
+    ax_a.legend(loc="upper right", frameon=True, framealpha=0.94, fontsize=7.6)
+
+    # Panel B: All 14 paired runs as Delta loss (mnat) vs tokens
+    ax_b.axhline(0.0, color="#333333", lw=1.1, ls="-", zorder=1)
+    ax_b.axvspan(
+        3.5e10,
+        2.2e11,
+        color="#FDEBD0",
+        alpha=0.55,
+        zorder=0,
+        label="GBS >= 512 (baseline beta2 clamped at 0.80)",
+    )
+    ax_b.axvline(3.5e9, color="#888888", lw=1.0, ls=":", zorder=1)
+    ax_b.text(3.75e9, 0.45, "3.5B anchor", fontsize=7.5, color="#555555")
+
+    markers = {1e18: "o", 3e18: "s", 1e19: "D"}
+    for b in [1e18, 3e18, 1e19]:
+        sub = sorted(
+            [r for r in waves["w5_t03_b95"] if abs(r.budget_flops - b) / b < 0.01],
+            key=lambda r: r.tokens,
+        )
+        xs = [r.tokens for r in sub]
+        deltas = [
+            (r.loss_10_1 - w1_map[(r.budget_flops, r.hidden_size)].loss_10_1) * 1000.0
+            for r in sub
+        ]
+        ax_b.plot(
+            xs,
+            deltas,
+            marker=markers[b],
+            color=BUDGET_COLORS[b],
+            mec="black",
+            mew=0.6,
+            ms=6.8,
+            lw=1.6,
+            label=f"{BUDGET_LABELS[b]} ({len(sub)} paired widths)",
+            zorder=4,
+        )
+
+    r_tie = w5_map[(3e18, 640)]
+    d_tie = (r_tie.loss_10_1 - w1_map[(3e18, 640)].loss_10_1) * 1000.0
+    ax_b.annotate(
+        f"Only non-win: 3e18 d=640 (+{d_tie:.2f}m)",
+        xy=(r_tie.tokens, d_tie),
+        xytext=(5.2e9, 0.62),
+        fontsize=7.8,
+        color="#333333",
+        arrowprops={"arrowstyle": "->", "color": "#555555", "lw": 1.0},
+    )
+    r_win = w5_map[(1e19, 512)]
+    d_win = (r_win.loss_10_1 - w1_map[(1e19, 512)].loss_10_1) * 1000.0
+    ax_b.annotate(
+        f"1e19 d=512 ({d_win:.2f}m)",
+        xy=(r_win.tokens, d_win),
+        xytext=(1.1e10, -1.75),
+        fontsize=8.0,
+        color="#B87300",
+        fontweight="bold",
+        arrowprops={"arrowstyle": "->", "color": "#E69F00", "lw": 1.1},
+    )
+    r_d128 = w5_map[(1e18, 128)]
+    d_d128 = (r_d128.loss_10_1 - w1_map[(1e18, 128)].loss_10_1) * 1000.0
+    ax_b.annotate(
+        f"1e18 d=128 ({d_d128:.2f}m)",
+        xy=(r_d128.tokens, d_d128),
+        xytext=(3.2e10, -3.32),
+        fontsize=7.8,
+        color="#005B8E",
+        arrowprops={"arrowstyle": "->", "color": "#0072B2", "lw": 1.0},
+    )
+    ax_b.text(
+        1.15e9,
+        -2.10,
+        "Short T (<3.5B):\nT^-0.5 inflates LR\n(-1.1 to -1.6 mnat)",
+        fontsize=7.6,
+        color="#005B8E",
     )
 
-    ax_cmp.set_xticks(x)
-    ax_cmp.set_xticklabels([f"d={d}" for d in all_ds])
-    ax_cmp.set_ylim(-2.4, 5.15)
-    ax_cmp.set_xlabel("Model Hidden Width at C = 3e18")
-    ax_cmp.set_ylabel("Validation Loss Change vs Baseline (mnat)\n(negative = better)")
-    ax_cmp.set_title("B. Raising Step Target Alone Is Not Uniformly Better")
-    ax_cmp.legend(loc="upper left", frameon=True, framealpha=0.92, edgecolor="#DDDDDD", fontsize=7.4)
+    ax_b.set_xscale("log")
+    ax_b.xaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
+    ax_b.set_xlim(1.0e9, 2.0e11)
+    ax_b.set_ylim(-3.55, 0.95)
+    ax_b.set_xlabel("Realized Training Tokens (log scale)")
+    ax_b.set_ylabel("Validation Loss Change vs Baseline (mnat, negative = better)")
+    ax_b.set_title(
+        "B. Combined Rule (T^-0.3 LR, beta2 >= 0.95) vs Baseline\n(13 of 14 paired runs improve across 1e18, 3e18, 1e19)",
+        fontsize=9.8,
+    )
+    ax_b.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=7.5)
 
     _save_fig(fig, out_svg, preview_dir)
 
 
-def plot_fig4_cause3(
-    waves: dict[str, list[RunRow]],
-    summary: dict[str, Any],
-    out_svg: Path,
-    preview_dir: Path | None,
+def plot_fig3_batch_rounding(
+    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Fig 4: Cause 3 - Low-budget curvature & grid floor vs diminishing H100 wall-clock savings."""
-    _setup_matplotlib()
-    fits = summary["w1_parabolas_10_1"]
-    wc = summary["wallclock_stats"]
+    """Figure 3: Batch-doubling step dips on 3e19 and 1e20, plus 3e18 target_steps 2^14 -> 2^16 A/B."""
+    w1_grouped = _group_by_budget(waves["w1_unmodified"])
+    w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
 
-    fig = plt.figure(figsize=(10.6, 4.8))
-    gs = GridSpec(2, 2, width_ratios=[1.0, 1.15], height_ratios=[1.25, 0.85], hspace=0.16, wspace=0.28, figure=fig)
-    ax_curv = fig.add_subplot(gs[:, 0])
-    ax_wc = fig.add_subplot(gs[0, 1])
-    ax_mfu = fig.add_subplot(gs[1, 1], sharex=ax_wc)
-
-    steps_lbl = ["3e17 -> 1e18", "1e18 -> 3e18", "3e18 -> 1e19", "1e19 -> 3e19"]
-    l_vals = [
-        fits["3e17"]["loss_opt"],
-        fits["1e18"]["loss_opt"],
-        fits["3e18"]["loss_opt"],
-        fits["1e19"]["loss_opt"],
-        fits["3e19"]["loss_opt"],
-    ]
-    drops_mnat = [(l_vals[i] - l_vals[i + 1]) * 1000.0 for i in range(4)]
-    bar_cols = ["#8C8C8C", "#0072B2", "#009E73", "#D55E00"]
-    xs = np.arange(len(steps_lbl))
-    bars = ax_curv.bar(xs, drops_mnat, width=0.58, color=bar_cols, edgecolor="k", lw=0.6)
-    for bar, val in zip(bars, drops_mnat):
-        ax_curv.text(
-            bar.get_x() + bar.get_width() / 2,
-            val + 0.6,
-            f"{val:.1f}",
-            ha="center",
-            va="bottom",
-            fontsize=8.2,
-            fontweight="bold",
-        )
-    ax_curv.set_xticks(xs)
-    ax_curv.set_xticklabels(steps_lbl, fontsize=8.0)
-    ax_curv.set_ylim(0, 34.5)
-    ax_curv.set_ylabel("Optimal Loss Reduction |ΔL*| (mnat)")
-    ax_curv.set_title("A. Loss Reduction Accelerates Above 3e18")
-
-    bs1 = summary["boundary_sensitivity"]["1e18"]["rel_shift_pct"]
-    ax_curv.text(
-        0.03,
-        0.96,
-        f"Scale floor & centering effects:\n"
-        f"• 3e17: d* = {fits['3e17']['d_opt_interp']:.0f} (< 384 floor)\n"
-        f"• Drop d=128 at 1e18: D* shifts {bs1:+.1f}%\n"
-        f"• Add L=2 d=192 at 3e18: RMSE 0.5 -> 1.9 mnat\n"
-        f"• Unbracketed 3e19 (d>=512): 244B -> 91.5B",
-        transform=ax_curv.transAxes,
-        va="top",
-        fontsize=7.3,
-        bbox={"boxstyle": "round,pad=0.34", "facecolor": "#F7F7F7", "edgecolor": "#CCCCCC"},
+    fig = plt.figure(figsize=(14.8, 6.2))
+    gs = GridSpec(
+        2, 3, width_ratios=[1.15, 0.95, 0.95], height_ratios=[1.0, 1.05], wspace=0.28, hspace=0.14
     )
 
-    budgets = ["3e17", "1e18", "3e18", "1e19", "3e19"]
-    xb = np.arange(len(budgets))
-    max_wall_ge256 = [wc[b]["d_ge_256_max_wall_min"] for b in budgets]
-    max_wall_all = [wc[b]["max_wall_min"] for b in budgets]
-    mean_mfu = [wc[b]["mean_mfu_pct"] for b in budgets]
+    def _plot_sawtooth(col_idx: int, budget: float, title: str) -> None:
+        rows = w1_grouped[budget]
+        fit = fit_isoflop_parabola([r.to_record() for r in rows])
+        resids = _parabola_residuals_mnats(rows, fit)
+        ax_top = fig.add_subplot(gs[0, col_idx])
+        ax_bot = fig.add_subplot(gs[1, col_idx], sharex=ax_top)
 
-    b1 = ax_wc.bar(
-        xb,
-        max_wall_ge256,
-        width=0.52,
-        color="#56B4E9",
-        edgecolor="k",
-        lw=0.6,
-        label="Slowest run (d >= 256, parallel wall time)",
-    )
-    for i, (bar, val) in enumerate(zip(b1, max_wall_ge256)):
-        if i == 0:
-            ax_wc.text(
-                bar.get_x() + bar.get_width() + 0.05,
-                val - 2.0,
-                f"{val:.0f}m",
-                ha="left",
-                va="bottom",
-                fontsize=7.8,
-                color="#005580",
-                fontweight="bold",
-            )
-        else:
-            ax_wc.text(
-                bar.get_x() + bar.get_width() / 2,
-                val + 5.0,
-                f"{val:.0f}m",
-                ha="center",
-                va="bottom",
-                fontsize=7.9,
-                color="#005580",
-                fontweight="bold",
-            )
-    for i, _b in enumerate(budgets):
-        if max_wall_all[i] > max_wall_ge256[i] + 1.0:
-            ax_wc.scatter(
-                [xb[i]],
-                [max_wall_all[i]],
-                marker="^",
-                s=65,
-                color="#D55E00",
-                edgecolors="k",
-                lw=0.6,
-                zorder=5,
-                label="Slowest w/ d=128 (2.7% MFU)" if i == 0 else None,
-            )
-            dx_t, dy_t = (0, 26) if i == 0 else (6, 9)
-            ax_wc.annotate(
-                f"{max_wall_all[i]:.0f}m (d=128)",
-                xy=(xb[i], max_wall_all[i]),
-                xytext=(dx_t, dy_t),
+        xs = np.arange(len(rows))
+        steps_k = [r.total_steps / 1000.0 for r in rows]
+        rv = [resids[r.hidden_size] for r in rows]
+        is_dip = [r.total_steps < 10000 for r in rows]
+
+        for i in range(1, len(rows)):
+            if rows[i].global_batch_size != rows[i - 1].global_batch_size:
+                ax_top.axvline(i - 0.5, color="#AAAAAA", ls="--", lw=0.85, zorder=0)
+                ax_bot.axvline(i - 0.5, color="#AAAAAA", ls="--", lw=0.85, zorder=0)
+
+        ax_top.plot(xs, steps_k, "-o", color="#0072B2", lw=1.8, ms=5.5, zorder=3)
+        for i, r in enumerate(rows):
+            off_y = -13 if is_dip[i] else 6
+            ax_top.annotate(
+                f"{r.global_batch_size}",
+                xy=(i, steps_k[i]),
+                xytext=(0, off_y),
                 textcoords="offset points",
                 ha="center",
-                fontsize=7.3,
-                color="#D55E00",
-                arrowprops={"arrowstyle": "-", "color": "#D55E00", "lw": 0.7} if i == 0 else None,
+                fontsize=7.2,
+                color="#444444",
             )
+            if is_dip[i]:
+                ax_top.scatter([i], [steps_k[i]], color="#D55E00", s=52, zorder=4)
+        ax_top.axhspan(8.192, 16.384, color="#EBF5FB", alpha=0.45, zorder=0)
+        ax_top.set_ylim(6.0, 18.2)
+        if col_idx == 0:
+            ax_top.set_ylabel("Training Steps (k)")
+        ax_top.set_title(title, fontsize=9.8)
+        ax_top.text(
+            0.02,
+            0.90,
+            "Labels = GBS (seq); dashed = 2x B boundary",
+            transform=ax_top.transAxes,
+            fontsize=7.0,
+            color="#555555",
+        )
+        plt.setp(ax_top.get_xticklabels(), visible=False)
 
-    ax_wc.set_ylim(0, 315)
-    ax_wc.set_ylabel("Wall-Clock Time\nper Curve (min)")
-    ax_wc.set_title("B. Low Small-Width H100 MFU Caps Savings Below 1e18")
-    ax_wc.legend(loc="upper left", frameon=True, framealpha=0.92, edgecolor="#DDDDDD", fontsize=7.3)
-    plt.setp(ax_wc.get_xticklabels(), visible=False)
+        bar_colors = ["#D55E00" if d else "#56B4E9" for d in is_dip]
+        ax_bot.axhline(0.0, color="#333333", lw=0.9)
+        ax_bot.bar(
+            xs, rv, width=0.58, color=bar_colors, edgecolor="black", linewidth=0.6, zorder=3
+        )
+        for i, r in enumerate(rows):
+            if is_dip[i]:
+                extra = ""
+                if budget == 3e19 and r.hidden_size == 1024:
+                    extra = "\n(45 dead exp)"
+                elif budget == 1e20 and r.hidden_size == 768:
+                    extra = "\n(4 dead exp)"
+                ax_bot.annotate(
+                    f"+{rv[i]:.1f}{extra}",
+                    xy=(i, rv[i]),
+                    xytext=(0, 3),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.3,
+                    fontweight="bold",
+                    color="#B84B00",
+                )
+        tick_labels = [
+            f"{r.hidden_size}*" if (r.hidden_size % 128 != 0) else f"{r.hidden_size}"
+            for r in rows
+        ]
+        ax_bot.set_xticks(xs)
+        ax_bot.set_xticklabels(tick_labels, fontsize=7.8)
+        ax_bot.set_ylim(-5.5, 8.8)
+        if col_idx == 0:
+            ax_bot.set_ylabel("Parabola Residual (obs - fit, mnat)")
+            ax_bot.set_xlabel("Model Width d at 3e19 (* = odd-64 width)")
+        else:
+            ax_bot.set_xlabel("Model Width d at 1e20 (all d % 128 == 0)")
 
-    ax_mfu.plot(
-        xb,
-        mean_mfu,
-        "-D",
-        color="#009E73",
-        lw=2.0,
-        ms=6,
-        label="Mean H100 MFU (%)",
-        zorder=5,
+    _plot_sawtooth(0, 3e19, "A. 3e19 Batch-Rounding Steps vs Residuals")
+    _plot_sawtooth(1, 1e20, "B. 1e20 (Pure d%128==0) Steps vs Residuals")
+
+    ax_c = fig.add_subplot(gs[:, 2])
+    w3_3e18 = sorted(
+        [r for r in waves["w3_t16"] if abs(r.budget_flops - 3e18) / 3e18 < 0.01],
+        key=lambda r: r.hidden_size,
     )
-    ax_mfu.fill_between(xb, 0, mean_mfu, color="#009E73", alpha=0.12)
-    for xi, mv in zip(xb, mean_mfu):
-        ax_mfu.annotate(
-            f"{mv:.1f}%",
-            xy=(xi, mv),
+    xs_c = np.arange(len(w3_3e18))
+    deltas_c = [
+        (r.loss_10_1 - w1_map[(3e18, r.hidden_size)].loss_10_1) * 1000.0
+        for r in w3_3e18
+    ]
+    colors_c = ["#009E73" if d < 0 else "#D55E00" for d in deltas_c]
+    ax_c.axhline(0.0, color="#333333", lw=1.0)
+    ax_c.bar(
+        xs_c, deltas_c, width=0.55, color=colors_c, edgecolor="black", linewidth=0.7, zorder=3
+    )
+
+    xlabels_c: list[str] = []
+    for i, r in enumerate(w3_3e18):
+        b_row = w1_map[(3e18, r.hidden_size)]
+        val = deltas_c[i]
+        va = "bottom" if val >= 0 else "top"
+        off = 4 if val >= 0 else -4
+        ax_c.annotate(
+            f"{val:+.2f}m",
+            xy=(i, val),
+            xytext=(0, off),
+            textcoords="offset points",
+            ha="center",
+            va=va,
+            fontsize=8.2,
+            fontweight="bold",
+            color="#007A59" if val < 0 else "#B84B00",
+        )
+        xlabels_c.append(
+            f"d={r.hidden_size}\nB:{b_row.global_batch_size}->{r.global_batch_size}\nLR:{b_row.muonh_lr * 1e3:.1f}->{r.muonh_lr * 1e3:.1f}"
+        )
+    ax_c.annotate(
+        "Residual activation RMS\nspiked: 1,258 vs 277\n(normal <= 50)",
+        xy=(3, deltas_c[3]),
+        xytext=(0.55, 2.75),
+        fontsize=7.7,
+        color="#B84B00",
+        fontweight="bold",
+        bbox={"boxstyle": "round,pad=0.3", "fc": "white", "ec": "#D55E00", "alpha": 0.92},
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 1.1},
+    )
+    ax_c.set_xticks(xs_c)
+    ax_c.set_xticklabels(xlabels_c, fontsize=7.6)
+    ax_c.set_xlabel("Width d at 3e18 (LR shown in 1e-3)")
+    ax_c.set_ylim(-2.1, 4.4)
+    ax_c.set_ylabel("Validation Loss Change vs Baseline (mnat, negative = better)")
+    ax_c.set_title(
+        "C. 3e18 A/B: target_steps 2^14 -> 2^16\n(bundles B/4, LR/2, eps*2, beta2 up)",
+        fontsize=9.8,
+    )
+
+    _save_fig(fig, out_svg, preview_dir)
+
+
+def plot_fig4_cost_and_mfu(
+    waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
+) -> None:
+    """Figure 4: Pure hardware cost, wall clock, and MFU across all 6 budgets (3e17 to 1e20)."""
+    grouped = _group_by_budget(waves["w1_unmodified"])
+    bs = sorted(grouped)
+    labels = [BUDGET_LABELS[b] for b in bs]
+    xs = np.arange(len(bs))
+
+    wall_256 = [
+        max(r.wall_seconds / 60.0 for r in grouped[b] if r.hidden_size >= 256)
+        for b in bs
+    ]
+    wall_all = [max(r.wall_seconds / 60.0 for r in grouped[b]) for b in bs]
+    mfu_256 = [
+        float(np.mean([r.mfu_percent for r in grouped[b] if r.hidden_size >= 256]))
+        for b in bs
+    ]
+    mfu_all = [float(np.mean([r.mfu_percent for r in grouped[b]])) for b in bs]
+    gpuh = [float(sum(r.gpu_hours for r in grouped[b])) for b in bs]
+    gang_lbls = [
+        "8x"
+        if max(r.world_size for r in grouped[b]) == 8
+        else f"{min(r.world_size for r in grouped[b])}-{max(r.world_size for r in grouped[b])}x"
+        for b in bs
+    ]
+
+    fig, (ax_a, ax_b, ax_c) = plt.subplots(
+        1, 3, figsize=(14.4, 4.5), gridspec_kw={"wspace": 0.28}
+    )
+
+    ax_a.bar(
+        xs,
+        wall_256,
+        width=0.58,
+        color="#56B4E9",
+        edgecolor="black",
+        linewidth=0.7,
+        label="Slowest run (d >= 256)",
+        zorder=3,
+    )
+    for i, w in enumerate(wall_256):
+        lbl = f"{w:.0f}m\n({gang_lbls[i]})" if w < 120 else f"{w / 60:.1f}h\n({gang_lbls[i]})"
+        ax_a.annotate(
+            lbl,
+            xy=(i, w),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=7.5,
+            fontweight="bold",
+            color="#004C78",
+        )
+
+    for i in (0, 1):
+        ax_a.plot([i, i], [wall_256[i], wall_all[i]], color="#D55E00", lw=1.2, zorder=4)
+        ax_a.scatter(
+            [i],
+            [wall_all[i]],
+            marker="^",
+            s=70,
+            color="#D55E00",
+            edgecolors="black",
+            linewidths=0.7,
+            zorder=5,
+            label="Slowest w/ d=128 (2.7% MFU)" if i == 0 else None,
+        )
+    ax_a.annotate(
+        f"{wall_all[0]:.0f}m (d=128)",
+        xy=(0, wall_all[0]),
+        xytext=(0.15, 165),
+        ha="center",
+        fontsize=7.2,
+        color="#B84B00",
+        fontweight="bold",
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 1.0},
+    )
+    ax_a.annotate(
+        f"{wall_all[1]:.0f}m (d=128)",
+        xy=(1, wall_all[1]),
+        xytext=(1.15, 235),
+        ha="center",
+        fontsize=7.2,
+        color="#B84B00",
+        fontweight="bold",
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 1.0},
+    )
+    ax_a.set_xticks(xs)
+    ax_a.set_xticklabels(labels)
+    ax_a.set_ylim(0, 630)
+    ax_a.set_xlabel("Compute Budget C (FLOPs)")
+    ax_a.set_ylabel("Parallel Wall-Clock Time (min)")
+    ax_a.set_title("A. Slowest Run per Curve (gang size)")
+    ax_a.legend(loc="upper left", frameon=True, framealpha=0.94, fontsize=7.5)
+
+    ax_b.plot(
+        xs, mfu_256, "-D", color="#009E73", lw=2.0, ms=6.2, label="Mean MFU (d >= 256)", zorder=4
+    )
+    ax_b.plot(
+        xs,
+        mfu_all,
+        "--o",
+        color="#666666",
+        lw=1.3,
+        ms=5.0,
+        label="Mean MFU (all widths incl. d=128)",
+        zorder=3,
+    )
+    ax_b.fill_between(xs, 0, mfu_256, color="#009E73", alpha=0.10)
+    for i, m in enumerate(mfu_256):
+        ax_b.annotate(
+            f"{m:.1f}%",
+            xy=(i, m),
             xytext=(0, 7),
             textcoords="offset points",
             ha="center",
+            fontsize=8.0,
+            fontweight="bold",
+            color="#007A59",
+        )
+    ax_b.set_xticks(xs)
+    ax_b.set_xticklabels(labels)
+    ax_b.set_ylim(0, 16.5)
+    ax_b.set_xlabel("Compute Budget C (FLOPs)")
+    ax_b.set_ylabel("Mean H100 MFU (%)")
+    ax_b.set_title("B. Small Widths Under-Utilize H100s")
+    ax_b.legend(loc="upper left", frameon=True, framealpha=0.94, fontsize=7.5)
+
+    bar_cols = ["#7F8C8D", "#0072B2", "#009E73", "#E69F00", "#D55E00", "#7E2F8E"]
+    ax_c.bar(xs, gpuh, width=0.58, color=bar_cols, edgecolor="black", linewidth=0.7, zorder=3)
+    for i, g in enumerate(gpuh):
+        ax_c.annotate(
+            f"{g:,.0f}h",
+            xy=(i, g),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
             fontsize=7.8,
-            color="#00664B",
             fontweight="bold",
         )
-    ax_mfu.set_xticks(xb)
-    ax_mfu.set_xticklabels(budgets)
-    ax_mfu.set_ylim(0, 17.5)
-    ax_mfu.set_xlabel("Compute Budget C (FLOPs)")
-    ax_mfu.set_ylabel("Mean H100\nMFU (%)")
+    ax_c.axvspan(
+        0.55,
+        3.45,
+        color="#EBF5FB",
+        alpha=0.5,
+        zorder=0,
+        label="Fast ladder (1e18-1e19: 398 GPU-h)",
+    )
+    ax_c.set_yscale("log")
+    ax_c.set_xticks(xs)
+    ax_c.set_xticklabels(labels)
+    ax_c.set_ylim(5, 4800)
+    ax_c.set_xlabel("Compute Budget C (FLOPs)")
+    ax_c.set_ylabel("Total Curve Cost (H100 GPU-hours, log)")
+    ax_c.set_title("C. Total GPU-Hours per Curve")
+    ax_c.legend(loc="upper left", frameon=True, framealpha=0.94, fontsize=7.5)
 
     _save_fig(fig, out_svg, preview_dir)
 
 
-def generate_markdown_tables(waves: dict[str, list[RunRow]], summary: dict[str, Any]) -> str:
-    """Auto-generate exact markdown tables from JSON receipts so zero numbers are hand-copied."""
-    lines: list[str] = []
-
-    lines.append("### Auto-Generated Table 1: Unmodified #629 IsoFLOP Parabola Fits (10:1 val loss)")
+def generate_markdown_tables(
+    waves: dict[str, list[RunRow]], summary: dict[str, Any]
+) -> str:
+    del waves
+    lines = ["# Issue #642 Generated Tables (73 completed runs, 3e17 to 1e20)", ""]
+    lines.append("## Centered Baseline Parabola Fits (Primary 10:1, All Widths)")
     lines.append(
-        "| Budget | Widths | Best obs d | Best obs loss | D* (tokens) | d* (interp) | L* (nats) | RMSE (mnat) | Interior | Mean MFU | Max wall (d>=256) |"
+        "| Budget | Widths | D* (B) | d* | L* (nats) | RMSE (mnat) | Mean MFU | GPU-hours |"
     )
-    lines.append("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |")
-    for b in ("3e17", "1e18", "3e18", "1e19", "3e19"):
-        f = summary["w1_parabolas_10_1"][b]
-        wc = summary["wallclock_stats"][b]
-        w_str = f"{min(wc['widths'])}..{max(wc['widths'])} ({wc['n_runs']}w)"
-        if f["is_interior"]:
-            interior = "Yes"
-        elif f["x_opt"] > f["x_max"]:
-            interior = f"No (d={f['best_observed_d']} / high-token edge)"
-        else:
-            interior = f"No (d={f['best_observed_d']} / low-token edge)"
+    lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for b_lbl, info in summary["parabolas"]["primary_10_1_all"].items():
+        hw = summary["hardware_by_budget"][b_lbl]
         lines.append(
-            f"| {b} | {w_str} | {f['best_observed_d']} | {f['best_observed_loss']:.5f} | "
-            f"{f['x_opt'] / 1e9:.2f}B | {f['d_opt_interp']:.1f} | {f['loss_opt']:.5f} | "
-            f"{f['rmse'] * 1000:.2f} | {interior} | {wc['mean_mfu_pct']:.1f}% | "
-            f"{wc['d_ge_256_max_wall_min']:.1f}m |"
+            f"| {b_lbl} | {info['n_points']} | {info['d_opt_tokens'] / 1e9:.2f} | "
+            f"{info['d_opt_interp']:.1f} | {info['loss_opt']:.5f} | {info['rmse_mnat']:.2f} | "
+            f"{hw['mean_mfu_all']:.1f}% | {hw['total_gpu_hours']:.1f} |"
         )
     lines.append("")
-
-    lines.append("### Auto-Generated Table 2: Controlled Cause 1 Ablations (1e19 d=512 & d=384)")
-    lines.append(
-        "| Run | Setting | MuonH LR | beta2 | Val loss (10:1) | Delta vs #629 (mnat) | Tail RMS | Peak dead exp |"
-    )
-    lines.append("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
-    for row in summary["cause1_d512_ablation"]:
+    lines.append("## Pure d % 128 == 0 Parabola Fits (Primary 10:1)")
+    lines.append("| Budget | Widths | D* (B) | d* | L* (nats) | RMSE (mnat) |")
+    lines.append("| --- | ---: | ---: | ---: | ---: | ---: |")
+    for b_lbl, info in summary["parabolas"]["primary_10_1_d128"].items():
         lines.append(
-            f"| `{row['run_id']}` | {row['desc']} | {row['muonh_lr']:.5f} ({row['lr_ratio']:.2f}x) | "
-            f"{row['beta2']:.4f} | {row['loss_10_1']:.5f} | {row['delta_mnats']:+.2f} | "
-            f"{row['rms']:.1f} | {row['dead']:.0f} |"
+            f"| {b_lbl} | {info['n_points']} | {info['d_opt_tokens'] / 1e9:.2f} | "
+            f"{info['d_opt_interp']:.1f} | {info['loss_opt']:.5f} | {info['rmse_mnat']:.2f} |"
         )
-    for row in summary["cause1_d384_ablation"]:
-        lines.append(
-            f"| `{row['run_id']}` | d=384: {row['desc']} | {row['muonh_lr']:.5f} ({row['lr_ratio']:.2f}x) | "
-            f"{row['beta2']:.4f} | {row['loss_10_1']:.5f} | {row['delta_mnats']:+.2f} | "
-            f"{row['rms']:.1f} | {row['dead']:.0f} |"
-        )
-    lines.append("")
-
-    lines.append("### Auto-Generated Table 3: H3 (T^-0.3 + min_beta2=0.95) vs Unmodified #629")
-    lines.append(
-        "| Budget | d | GBS | Steps | #629 LR / b2 | H3 LR / b2 | #629 loss | H3 loss | Delta (mnat) |"
-    )
-    lines.append("| --- | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: |")
-    for row in summary["h3_paired_deltas"]:
-        lines.append(
-            f"| {row['budget']} | {row['d']} | {row['gbs']} | {row['steps']:,} | "
-            f"{row['w1_lr']:.5f} / {row['w1_b2']:.4f} | {row['h3_lr']:.5f} / {row['h3_b2']:.4f} | "
-            f"{row['w1_loss']:.5f} | {row['h3_loss']:.5f} | {row['delta_mnats']:+.2f} |"
-        )
-    lines.append("")
-
-    lines.append("### Auto-Generated Table 4: Complete Raw Run Log (All Waves)")
-    lines.append(
-        "| Wave | Run ID | C | d | GBS | Steps | Tokens | MuonH LR | beta2 | Val 10:1 | Val 1:1 | MFU | Wall | GPUs | RMS | Dead |"
-    )
-    lines.append("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    for wave in WAVE_DIRS:
-        for r in waves[wave]:
-            lines.append(
-                f"| {wave} | `{r.run_id}` | {BUDGET_LABELS[r.budget_flops]} | {r.hidden_size} | "
-                f"{r.global_batch_size} | {r.total_steps:,} | {r.tokens / 1e9:.2f}B | "
-                f"{r.muonh_lr:.5f} | {r.beta2:.4f} | {r.loss_10_1:.5f} | {r.loss_1_1:.5f} | "
-                f"{r.mfu_percent:.1f}% | {r.wall_seconds / 60:.1f}m | {r.world_size} | "
-                f"{r.residual_rms_final:.1f} | {r.dead_experts_max:.0f} |"
-            )
     return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build Issue #642 summary metrics and SVGs")
+    parser = argparse.ArgumentParser(description="Generate Issue #642 analysis and figures")
     parser.add_argument("--evidence-dir", type=Path, default=Path("evidence"))
     parser.add_argument("--assets-dir", type=Path, default=Path("assets"))
-    parser.add_argument("--preview-dir", type=Path, default=Path("evidence/previews"))
+    parser.add_argument("--preview-dir", type=Path, default=None)
     args = parser.parse_args(argv)
 
+    _setup_matplotlib()
     waves = load_all_runs(args.evidence_dir)
     summary = compute_summary(waves)
 
-    (args.evidence_dir / "summary_metrics.json").write_text(json.dumps(summary, indent=2) + "\n")
-    (args.evidence_dir / "generated_tables.md").write_text(generate_markdown_tables(waves, summary))
-
-    plot_fig1_unmodified(
-        waves, summary, args.assets_dir / "fig1_unmodified_isoflops.svg", args.preview_dir
+    (args.evidence_dir / "summary_metrics.json").write_text(
+        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
-    plot_fig2_cause1(
-        waves, summary, args.assets_dir / "fig2_cause1_lr_and_beta2.svg", args.preview_dir
-    )
-    plot_fig3_cause2(
-        waves, summary, args.assets_dir / "fig3_cause2_pow2_step_sawtooth.svg", args.preview_dir
-    )
-    plot_fig4_cause3(
-        waves, summary, args.assets_dir / "fig4_cause3_scale_floor_and_wallclock.svg", args.preview_dir
+    (args.evidence_dir / "generated_tables.md").write_text(
+        generate_markdown_tables(waves, summary), encoding="utf-8"
     )
 
-    print(f"Generated summary_metrics.json + 4 SVGs from {summary['counts']['total']} completed runs.")
-    print("Counts:", summary["counts"])
-    print(f"Total H100 hours: {summary['total_h100_hours']:.1f}")
+    plot_fig1_baseline(
+        waves, args.assets_dir / "fig1_baseline_isoflops.svg", args.preview_dir
+    )
+    plot_fig2_lr_beta2(
+        waves, args.assets_dir / "fig2_lr_and_beta2.svg", args.preview_dir
+    )
+    plot_fig3_batch_rounding(
+        waves, args.assets_dir / "fig3_batch_rounding_steps.svg", args.preview_dir
+    )
+    plot_fig4_cost_and_mfu(
+        waves, args.assets_dir / "fig4_compute_cost_and_mfu.svg", args.preview_dir
+    )
+    print(
+        f"Generated 4 SVGs in {args.assets_dir} for "
+        f"{summary['counts']['total_completed_runs']} runs."
+    )
     return 0
 
 
