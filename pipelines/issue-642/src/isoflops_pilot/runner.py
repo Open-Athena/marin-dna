@@ -12,9 +12,12 @@ import socket
 import sysconfig
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import marin_dna.training.trainer as _trainer_mod
 import numpy as np
 import torch
 import torch.distributed as dist
@@ -36,6 +39,25 @@ from isoflops_pilot.s3_bus import BusClient
 from isoflops_pilot.spec import IsoFlopRunSpec
 
 PREEMPT_EXIT_CODE = 75
+
+
+@contextmanager
+def _override_trainer_data_seed(data_seed: int | None) -> Iterator[None]:
+    """Temporarily override PrefetchingParquetLoader's seed without touching model init seed."""
+    if data_seed is None:
+        yield
+        return
+    orig_cls = _trainer_mod.PrefetchingParquetLoader
+
+    def _patched_loader(*args: Any, **kwargs: Any) -> Any:
+        kwargs["seed"] = int(data_seed)
+        return orig_cls(*args, **kwargs)
+
+    _trainer_mod.PrefetchingParquetLoader = _patched_loader  # type: ignore[assignment,misc]
+    try:
+        yield
+    finally:
+        _trainer_mod.PrefetchingParquetLoader = orig_cls  # type: ignore[misc]
 
 TRIPWIRE_KEYS: tuple[str, ...] = (
     "train/loss",
@@ -315,7 +337,9 @@ def run_spec_local(
         )
 
         t0 = time.perf_counter()
-        result = run_training(train_cfg)
+        override_ds = spec.data_seed if (spec.data_seed is not None and spec.data_seed != spec.seed) else None
+        with _override_trainer_data_seed(override_ds):
+            result = run_training(train_cfg)
         wall = time.perf_counter() - t0
 
         payload: dict[str, Any] | None = None

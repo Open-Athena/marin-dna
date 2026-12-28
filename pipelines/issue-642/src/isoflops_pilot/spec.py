@@ -139,6 +139,7 @@ class IsoFlopRunSpec:
     data_cache_max_bytes: int = 48 * 1024 * 1024 * 1024
     repeat_weight: float = PINNED_REPEAT_WEIGHT
     seed: int = PINNED_SEED
+    data_seed: int | None = None
     eval_seed: int = PINNED_EVAL_SEED
     attempt: int = 1
     label: str = "pilot_wsm"
@@ -224,6 +225,8 @@ def build_isoflop_run_spec(
     max_steps_this_invocation: int | None = None,
     temporary_ckpt_root: str | None = None,
     temporary_every: int = 0,
+    seed: int = PINNED_SEED,
+    data_seed: int | None = None,
     attempt: int = 1,
     label: str = "pilot_wsm",
     tags: dict[str, Any] | None = None,
@@ -304,6 +307,8 @@ def build_isoflop_run_spec(
         "world_size": world_size,
         "ep": ep,
         "target_steps_setting": target_steps,
+        "model_seed": seed,
+        "data_seed": data_seed if data_seed is not None else seed,
     }
     if tags:
         all_tags.update(tags)
@@ -337,6 +342,8 @@ def build_isoflop_run_spec(
         max_steps_this_invocation=max_steps_this_invocation,
         temporary_ckpt_root=temporary_ckpt_root,
         temporary_every=temporary_every,
+        seed=seed,
+        data_seed=data_seed,
         attempt=attempt,
         label=label,
         tags=all_tags,

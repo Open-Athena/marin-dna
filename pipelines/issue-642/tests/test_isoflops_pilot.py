@@ -181,3 +181,25 @@ def test_execution_policy_and_multinode_spec() -> None:
     )
     assert "--replicas" in argv and argv[argv.index("--replicas") + 1] == "2"
     assert "launch-gang" in argv[-1]
+
+
+def test_override_trainer_data_seed() -> None:
+    import marin_dna.training.trainer as trainer_mod
+
+    from isoflops_pilot.runner import _override_trainer_data_seed
+
+    orig = trainer_mod.PrefetchingParquetLoader
+    seen: list[int] = []
+
+    class _Dummy:
+        def __init__(self, *args: object, seed: int = 0, **kwargs: object) -> None:
+            seen.append(seed)
+
+    trainer_mod.PrefetchingParquetLoader = _Dummy  # type: ignore[assignment,misc]
+    try:
+        with _override_trainer_data_seed(202):
+            trainer_mod.PrefetchingParquetLoader(seed=42)  # type: ignore[call-arg]
+        assert seen == [202]
+        assert trainer_mod.PrefetchingParquetLoader is _Dummy
+    finally:
+        trainer_mod.PrefetchingParquetLoader = orig  # type: ignore[misc]
