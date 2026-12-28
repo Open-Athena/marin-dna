@@ -741,7 +741,7 @@ def plot_fig1_baseline(
     ax_a.set_xlim(4.2e8, 2.8e12)
     ax_a.set_ylim(1.074, 1.216)
     ax_a.set_xlabel("Realized Training Tokens (log scale)")
-    ax_a.set_ylabel("Validation Loss (10:1 weighted, nats)")
+    ax_a.set_ylabel("Validation Loss (nats)")
     ax_a.set_title("A. Baseline IsoFLOP Curves (3e17 to 1e20, 44 runs)")
     handles_a, _ = ax_a.get_legend_handles_labels()
     handles_a.extend(
@@ -1066,7 +1066,7 @@ def plot_fig1_baseline(
         lw=1.5,
         ls=":",
         alpha=0.88,
-        label="Primary 10:1 power law (1e18-3e19)",
+        label="Overall loss power law (1e18-3e19)",
         zorder=2,
     )
     ax_d.plot(
@@ -1078,7 +1078,7 @@ def plot_fig1_baseline(
         mec="black",
         ms=5.6,
         lw=1.8,
-        label="Primary 10:1 (25.8 -> 64.4 mnat/dec)",
+        label="Overall loss (25.8 -> 64.4 mnat/dec)",
         zorder=5,
     )
     ax_d.plot(
@@ -1104,7 +1104,7 @@ def plot_fig1_baseline(
         arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 1.1},
     )
     ax_d.annotate(
-        f"Primary @ 1e20: -17.2 mnat\n(~{17.2 / l20_seed_m:.0f}x seed SD; homology bias)",
+        f"Overall @ 1e20: -17.2 mnat\n(~{17.2 / l20_seed_m:.0f}x seed SD; homology bias)",
         xy=(1e20, fits_all[1e20].loss_opt),
         xytext=(3.5e17, 1.095),
         ha="left",
