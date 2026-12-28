@@ -635,20 +635,11 @@ def plot_fig1_baseline(
 
     pred_128 = pl_d_128.predict(1e20)
     pred_all = pl_d_all.predict(1e20)
-    ax_b.scatter(
-        [1e20 * 1.18],
-        [pred_128],
-        marker="D",
-        s=44,
-        facecolors="none",
-        edgecolors="#111111",
-        linewidths=1.6,
-        zorder=7,
-    )
+    se_1e20_b = ses_128[1e20][0] / 1e9
     ax_b.annotate(
         f"1e20 d%128==0 pred: {pred_128 / 1e9:.1f}B (+2.0%)\n"
         f"All-widths pred: {pred_all / 1e9:.1f}B (+17.0%)\n"
-        f"Fit min: 176.3B ± 24.5B",
+        f"Fit min: {fits_128[1e20].x_opt / 1e9:.1f}B ± {se_1e20_b:.1f}B",
         xy=(1e20, fits_128[1e20].x_opt),
         xytext=(3.2e17, 1.35e11),
         fontsize=7.6,
@@ -737,7 +728,7 @@ def plot_fig1_baseline(
         ms=5.6,
         lw=1.4,
         capsize=2.2,
-        label="tier/homologous (94% val; 30.8 -> 74.2 mnat/dec)",
+        label="tier/homologous (95% val; 30.8 -> 74.2 mnat/dec)",
         zorder=4,
     )
 
@@ -753,16 +744,16 @@ def plot_fig1_baseline(
     ax_c.annotate(
         "Primary @ 1e20: -17.2 mnat\n(driven by homology tier)",
         xy=(1e20, fits_all[1e20].loss_opt),
-        xytext=(5.0e18, 1.096),
-        fontsize=7.5,
+        xytext=(3.0e18, 1.088),
+        fontsize=7.4,
         color="#9B2318",
         fontweight="bold",
-        bbox={"boxstyle": "round,pad=0.25", "fc": "white", "ec": "#E6B0AA", "alpha": 0.92},
+        bbox={"boxstyle": "round,pad=0.25", "fc": "white", "ec": "#E6B0AA", "alpha": 0.95},
         arrowprops={
             "arrowstyle": "->",
             "color": "#C0392B",
             "lw": 1.1,
-            "connectionstyle": "arc3,rad=0.10",
+            "connectionstyle": "arc3,rad=0.14",
         },
     )
 
@@ -1186,35 +1177,37 @@ def plot_fig4_cost_and_mfu(
     )
     for i, w in enumerate(wall_256):
         lbl = f"{w:.0f}m\n({gang_lbls[i]})" if w < 120 else f"{w / 60:.1f}h\n({gang_lbls[i]})"
+        x_txt = i - 0.14 if i in (0, 1) else float(i)
         ax_a.annotate(
             lbl,
-            xy=(i, w),
+            xy=(x_txt, w),
             xytext=(0, 4),
             textcoords="offset points",
             ha="center",
             va="bottom",
-            fontsize=7.5,
+            fontsize=7.4,
             fontweight="bold",
             color="#004C78",
         )
 
     for i in (0, 1):
-        ax_a.plot([i, i], [wall_256[i], wall_all[i]], color="#D55E00", lw=1.2, zorder=4)
+        x_tri = i + 0.22
+        ax_a.plot([x_tri, x_tri], [wall_256[i], wall_all[i]], color="#D55E00", lw=1.2, zorder=4)
         ax_a.scatter(
-            [i],
+            [x_tri],
             [wall_all[i]],
             marker="^",
-            s=70,
+            s=68,
             color="#D55E00",
             edgecolors="black",
             linewidths=0.7,
             zorder=5,
-            label="Slowest w/ d=128 (2.7% MFU)" if i == 0 else None,
+            label="Slowest w/ d=128 (2.6-2.7% MFU)" if i == 0 else None,
         )
     ax_a.annotate(
         f"{wall_all[0]:.0f}m (d=128)",
-        xy=(0, wall_all[0]),
-        xytext=(0.15, 165),
+        xy=(0.22, wall_all[0]),
+        xytext=(0.32, 165),
         ha="center",
         fontsize=7.2,
         color="#B84B00",
@@ -1223,8 +1216,8 @@ def plot_fig4_cost_and_mfu(
     )
     ax_a.annotate(
         f"{wall_all[1]:.0f}m (d=128)",
-        xy=(1, wall_all[1]),
-        xytext=(1.15, 235),
+        xy=(1.22, wall_all[1]),
+        xytext=(1.32, 235),
         ha="center",
         fontsize=7.2,
         color="#B84B00",
