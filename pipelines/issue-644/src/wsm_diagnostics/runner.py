@@ -980,6 +980,7 @@ def run_wsd_tail_eval(
     *,
     spec: PairedRunSpec,
     branch80_uri: str,
+    wsd_final_root: str,
     metrics_wsd_path: Path,
     val_subset: DecontamValidationDataset,
     val_full: DecontamValidationDataset,
@@ -1003,114 +1004,100 @@ def run_wsd_tail_eval(
     ):
         parallel_mesh = build_parallel_mesh(parallel, device_type=device.type)
 
-    # Use canonical run_training for WSD cooldown; save disposable final weights locally
-    # inside a temp dir so we can run both subset and full evals cleanly without modifying trainer.
-    tmp_ckpt_dir = Path(tempfile.mkdtemp(prefix=f"wsd_final_{spec.run_id}_"))
-    if dist.is_initialized():
-        dir_box = [str(tmp_ckpt_dir) if rank == 0 else ""]
-        dist.broadcast_object_list(dir_box, src=0, device=device)
-        tmp_ckpt_dir = Path(dir_box[0])
-        tmp_ckpt_dir.mkdir(parents=True, exist_ok=True)
-    wsd_final_root = str(tmp_ckpt_dir / "final_ckpt")
+    # Use canonical run_training for WSD cooldown; save disposable final weights under the
+    # shared bus root (tmp/ttl=1d/mdna-exp644/... on cluster) so multi-node ranks can reload them.
+    cfg_wsd = TrainRunConfig(
+        model_spec=spec.build_model_spec(),
+        data_prefix=spec.data_prefix,
+        metrics_path=metrics_wsd_path,
+        parallel=parallel,
+        backend=backend,
+        optimizer=spec.build_optimizer_config(),
+        checkpoint=CheckpointConfig(
+            init_from=branch80_uri,
+            permanent_root=wsd_final_root,
+            permanent_every=0,
+            save_final=True,
+        ),
+        validation=None,
+        seq_len=spec.seq_len,
+        global_batch_size=spec.global_batch_size,
+        grad_accum_steps=spec.grad_accum_steps,
+        total_steps=spec.total_steps,
+        repeat_weight=spec.repeat_weight,
+        lr_schedule=spec.build_wsd_schedule(),
+        merge_windows=(),
+        seed=spec.seed,
+        data_cache_dir=spec.data_cache_dir,
+        data_cache_max_bytes=spec.data_cache_max_bytes,
+        bf16=bf16,
+        record_replay_fingerprints=spec.record_replay_fingerprints,
+        enable_wandb=spec.enable_wandb,
+        wandb_entity=PINNED_WANDB_ENTITY,
+        wandb_project=PINNED_WANDB_PROJECT,
+        wandb_run_name=spec.wandb_wsd_run_id,
+        wandb_run_id=spec.wandb_wsd_run_id,
+        wandb_api_key=wandb_api_key,
+        git_sha=git_sha,
+        gpu_type=gpu_type,
+    )
+    res = run_training(cfg_wsd)
+    if bool(res.get("preempted", False)):
+        return {"preempted": True, "final_step": res["final_step"]}
 
+    wsd_fps = (
+        _gather_replay_fingerprints(
+            list(res.get("replay_fingerprints", [])), parallel_mesh=parallel_mesh
+        )
+        if spec.record_replay_fingerprints
+        else []
+    )
+
+    # Reload shared final WSD weights for exact subset + full evaluation.
+    model, runtime, optimizer, stateful, _ops = _build_runtime_and_stateful(
+        spec=spec,
+        parallel=parallel,
+        backend=backend,
+        parallel_mesh=parallel_mesh,
+        device=device,
+        bf16=bf16,
+    )
     try:
-        cfg_wsd = TrainRunConfig(
-            model_spec=spec.build_model_spec(),
-            data_prefix=spec.data_prefix,
-            metrics_path=metrics_wsd_path,
-            parallel=parallel,
-            backend=backend,
-            optimizer=spec.build_optimizer_config(),
-            checkpoint=CheckpointConfig(
-                init_from=branch80_uri,
-                permanent_root=wsd_final_root,
-                permanent_every=0,
-                save_final=True,
-            ),
-            validation=None,
-            seq_len=spec.seq_len,
-            global_batch_size=spec.global_batch_size,
-            grad_accum_steps=spec.grad_accum_steps,
-            total_steps=spec.total_steps,
+        final_ckpt_uri = f"{wsd_final_root}/step_{spec.total_steps:08d}"
+        if dist.is_initialized():
+            cbox = [resolve_init_checkpoint(final_ckpt_uri) if rank == 0 else None]
+            dist.broadcast_object_list(cbox, src=0, device=device)
+            commit = cbox[0]
+        else:
+            commit = resolve_init_checkpoint(final_ckpt_uri)
+        assert commit is not None
+        load_dcp_checkpoint(stateful, commit, load_merge_state=False)
+        eval_wsd = _eval_dual_datasets(
+            runtime=runtime,
+            val_subset=val_subset,
+            val_full=val_full,
             repeat_weight=spec.repeat_weight,
-            lr_schedule=spec.build_wsd_schedule(),
-            merge_windows=(),
-            seed=spec.seed,
-            data_cache_dir=spec.data_cache_dir,
-            data_cache_max_bytes=spec.data_cache_max_bytes,
+            batch_size=spec.val_batch_size,
             bf16=bf16,
-            record_replay_fingerprints=spec.record_replay_fingerprints,
-            enable_wandb=spec.enable_wandb,
-            wandb_entity=PINNED_WANDB_ENTITY,
-            wandb_project=PINNED_WANDB_PROJECT,
-            wandb_run_name=spec.wandb_wsd_run_id,
-            wandb_run_id=spec.wandb_wsd_run_id,
-            wandb_api_key=wandb_api_key,
-            git_sha=git_sha,
-            gpu_type=gpu_type,
-        )
-        res = run_training(cfg_wsd)
-        if bool(res.get("preempted", False)):
-            return {"preempted": True, "final_step": res["final_step"]}
-
-        wsd_fps = (
-            _gather_replay_fingerprints(
-                list(res.get("replay_fingerprints", [])), parallel_mesh=parallel_mesh
-            )
-            if spec.record_replay_fingerprints
-            else []
-        )
-
-        # Reload local final WSD weights for exact subset + full evaluation.
-        model, runtime, optimizer, stateful, _ops = _build_runtime_and_stateful(
-            spec=spec,
-            parallel=parallel,
-            backend=backend,
             parallel_mesh=parallel_mesh,
             device=device,
-            bf16=bf16,
         )
-        try:
-            final_ckpt_uri = f"{wsd_final_root}/step_{spec.total_steps:08d}"
-            if dist.is_initialized():
-                cbox = [resolve_init_checkpoint(final_ckpt_uri) if rank == 0 else None]
-                dist.broadcast_object_list(cbox, src=0, device=device)
-                commit = cbox[0]
-            else:
-                commit = resolve_init_checkpoint(final_ckpt_uri)
-            assert commit is not None
-            load_dcp_checkpoint(stateful, commit, load_merge_state=False)
-            eval_wsd = _eval_dual_datasets(
-                runtime=runtime,
-                val_subset=val_subset,
-                val_full=val_full,
-                repeat_weight=spec.repeat_weight,
-                batch_size=spec.val_batch_size,
-                bf16=bf16,
-                parallel_mesh=parallel_mesh,
-                device=device,
-            )
-        finally:
-            del stateful, optimizer, runtime, model
-            gc.collect()
-            if use_cuda:
-                torch.cuda.empty_cache()
-
-        return {
-            "preempted": False,
-            "final_step": int(res["final_step"]),
-            "total_tokens": int(res["total_tokens"]),
-            "total_flops": float(res["total_flops"]),
-            "eval_wsd_1p0t": eval_wsd,
-            "replay_fingerprints": wsd_fps,
-            "wandb_url": res.get("wandb_url"),
-            "wandb_run_path": res.get("wandb_run_path"),
-        }
     finally:
-        if dist.is_initialized():
-            dist.barrier()
-        if rank == 0:
-            shutil.rmtree(tmp_ckpt_dir, ignore_errors=True)
+        del stateful, optimizer, runtime, model
+        gc.collect()
+        if use_cuda:
+            torch.cuda.empty_cache()
+
+    return {
+        "preempted": False,
+        "final_step": int(res["final_step"]),
+        "total_tokens": int(res["total_tokens"]),
+        "total_flops": float(res["total_flops"]),
+        "eval_wsd_1p0t": eval_wsd,
+        "replay_fingerprints": wsd_fps,
+        "wandb_url": res.get("wandb_url"),
+        "wandb_run_path": res.get("wandb_run_path"),
+    }
 
 
 def verify_fsdp2_reshard_invariance(
@@ -1511,6 +1498,7 @@ def run_paired_spec(
 
     branch80_root = f"{bus.root}/checkpoints/{spec.run_id}/branch80"
     branch80_uri = f"{branch80_root}/step_{spec.branch_step:08d}"
+    wsd_final_root = f"{bus.root}/checkpoints/{spec.run_id}/wsd_final"
     metrics_wsm_path = work_dir / "metrics_wsm.jsonl"
     metrics_wsd_path = work_dir / "metrics_wsd.jsonl"
 
@@ -1635,6 +1623,7 @@ def run_paired_spec(
     p3_res = run_wsd_tail_eval(
         spec=spec,
         branch80_uri=branch80_uri,
+        wsd_final_root=wsd_final_root,
         metrics_wsd_path=metrics_wsd_path,
         val_subset=val_subset,
         val_full=val_full,
@@ -1769,7 +1758,7 @@ def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
     bus = BusClient(bus_root)
     overall_rc = 0
 
-    had_exception = False
+    completed_cleanly = False
     try:
         for spec_rel in spec_rel_paths:
             raw = bus.read_json(spec_rel)
@@ -1779,6 +1768,7 @@ def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
 
             work_dir = Path(tempfile.mkdtemp(prefix=f"exp644_{spec.run_id}_"))
             spec_failed = False
+            preempted = False
             try:
                 rc, payload = run_paired_spec(spec, bus=bus, work_dir=work_dir, bf16=use_cuda)
                 if rank == 0 and payload is not None:
@@ -1798,11 +1788,13 @@ def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
                         f"L_WSM-L_WSD={gap}mnats dL_reproj={reproj}mnats",
                         flush=True,
                     )
-                if rc != 0:
+                if rc == PREEMPT_EXIT_CODE:
+                    overall_rc = PREEMPT_EXIT_CODE
+                    preempted = True
+                elif rc != 0:
                     overall_rc = rc
             except Exception as exc:
                 spec_failed = True
-                had_exception = True
                 print(
                     f"[wsm_diagnostics] FAILED rank={rank} {spec.run_id}: {type(exc).__name__}: {exc}",
                     flush=True,
@@ -1819,9 +1811,16 @@ def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
                         "world_size": world_size,
                         "spec": spec.to_dict(),
                     }
-                    bus.write_json(f"results/{spec.run_id}.json", err_payload)
+                    try:
+                        bus.write_json(f"results/{spec.run_id}.json", err_payload)
+                    except (OSError, RuntimeError, ValueError) as write_exc:
+                        print(
+                            f"[wsm_diagnostics] WARNING failed to write error receipt for "
+                            f"{spec.run_id}: {type(write_exc).__name__}: {write_exc}",
+                            flush=True,
+                        )
                 overall_rc = 1
-                if len(spec_rel_paths) == 1:
+                if dist.is_initialized() or len(spec_rel_paths) == 1:
                     raise
             finally:
                 shutil.rmtree(work_dir, ignore_errors=True)
@@ -1830,10 +1829,13 @@ def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
                     sync_t = torch.ones(1, dtype=torch.int64, device=sync_dev)
                     dist.all_reduce(sync_t, op=dist.ReduceOp.SUM)
                     _ = int(sync_t.item())
+            if preempted:
+                break
+        completed_cleanly = True
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         signal.signal(signal.SIGINT, signal.SIG_DFL)
-        if not had_exception and created_pg and dist.is_initialized():
+        if completed_cleanly and created_pg and dist.is_initialized():
             if rank == 0:
                 print("[wsm_diagnostics] TEARDOWN_START", flush=True)
             faulthandler.dump_traceback_later(60.0, exit=True)

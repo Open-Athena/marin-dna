@@ -101,11 +101,11 @@ def resolve_gang_coordination(
         raw_task_id = e.get("IRIS_TASK_ID", "").strip()
         if not raw_task_id:
             raise RuntimeError("Multi-node gang requires IRIS_TASK_ID")
-        from iris.client.client import iris_ctx
+        from iris.client.client import get_iris_ctx
         from iris.cluster.types import TaskAttempt
 
-        ctx = iris_ctx()
-        if ctx.task_attempt is not None:
+        ctx = get_iris_ctx()
+        if ctx is not None and ctx.task_attempt is not None:
             task_index = int(ctx.task_attempt.task_id.task_index or 0)
         else:
             parsed = TaskAttempt.from_wire(raw_task_id)

@@ -5,8 +5,13 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 import socket
+import stat
+import subprocess
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -30,6 +35,8 @@ from marin_dna.training.validation import (
 )
 from torch.distributed.checkpoint.state_dict import StateDictOptions, get_model_state_dict
 
+import wsm_diagnostics.runner as runner_mod
+import wsm_diagnostics.s3_bus as s3_bus_mod
 from wsm_diagnostics.analysis import (
     analyze_stage1_receipts,
     check_stage1_boundary_extension,
@@ -48,14 +55,23 @@ from wsm_diagnostics.plots import (
     plot_fig2_stage1_diagnostics,
     plot_fig3_stage2_cross_scale,
 )
-from wsm_diagnostics.runner import run_paired_spec
-from wsm_diagnostics.s3_bus import BusClient
+from wsm_diagnostics.runner import (
+    PREEMPT_EXIT_CODE,
+    execute_bus_specs,
+    run_paired_spec,
+)
+from wsm_diagnostics.s3_bus import BusClient, CoreWeaveS3Session
 from wsm_diagnostics.spec import (
     STAGE1_LR_GRID,
     PairedRunSpec,
     build_stage1_specs,
 )
-from wsm_diagnostics.submit import build_gpu_submit_argv, build_uploader_submit_argv
+from wsm_diagnostics.submit import (
+    build_gpu_submit_argv,
+    build_uploader_submit_argv,
+    resolve_gang_coordination,
+    resolve_master_endpoint_url,
+)
 
 
 def _tiny_model_spec() -> BiMamba2MoeSpec:
@@ -478,7 +494,9 @@ def _write_synthetic_phase1_datasets(root: Path, *, seq_len: int = 64) -> tuple[
     return str(train_root), str(val_root)
 
 
-def test_paired_runner_end_to_end_replay_invariance_and_diagnostics(tmp_path: Path) -> None:
+def test_paired_runner_end_to_end_replay_invariance_and_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Verify Stage 1 pinned recipe constants first.
     s1_specs = build_stage1_specs(enable_wandb=False)
     assert len(s1_specs) == 7
@@ -547,6 +565,46 @@ def test_paired_runner_end_to_end_replay_invariance_and_diagnostics(tmp_path: Pa
     assert receipt["baselines"]["router_rms_ratio"] is not None
     assert receipt["baselines"]["embed_rms_ratio"] is not None
     assert receipt["baselines"]["train_loss_detrended_std"] is not None
+
+    # Verify wsd_final checkpoint is persisted under shared bus.root/checkpoints/<run_id>/wsd_final.
+    wsd_final_dir = tmp_path / "bus" / "checkpoints" / mini_spec.run_id / "wsd_final"
+    assert (wsd_final_dir / "latest.json").is_file()
+    assert (wsd_final_dir / f"step_{mini_spec.total_steps:08d}" / ".metadata").is_file()
+
+    # Verify resuming from existing branch80 checkpoint skips Phase 1 and reproduces WSD eval.
+    shutil.rmtree(wsd_final_dir)
+    real_run_training = runner_mod.run_training
+    called_cfgs: list[Any] = []
+
+    def _spy_run_training(cfg: Any) -> dict[str, Any]:
+        called_cfgs.append(cfg)
+        return real_run_training(cfg)
+
+    monkeypatch.setattr(runner_mod, "run_training", _spy_run_training)
+    work_dir_resume = tmp_path / "work_resume"
+    work_dir_resume.mkdir()
+    resume_spec = replace(mini_spec, verify_reshard_invariance=False)
+    rc2, receipt2 = run_paired_spec(resume_spec, bus=bus, work_dir=work_dir_resume, bf16=False)
+    assert rc2 == 0
+    assert receipt2 is not None
+    assert receipt2["status"] == "completed"
+    # Phase 1 must be skipped when branch80 already exists; only Phase 3 WSD invokes run_training.
+    assert len(called_cfgs) == 1
+    assert called_cfgs[0].checkpoint.init_from.endswith(
+        f"/checkpoints/{mini_spec.run_id}/branch80/step_{mini_spec.branch_step:08d}"
+    )
+    assert called_cfgs[0].checkpoint.permanent_root.endswith(
+        f"/checkpoints/{mini_spec.run_id}/wsd_final"
+    )
+    assert (wsd_final_dir / f"step_{mini_spec.total_steps:08d}" / ".metadata").is_file()
+    assert receipt2["verification"]["tail_replay_match"]["bit_identical"] is True
+    assert (
+        abs(
+            float(receipt2["loss_diagnostics"]["full"]["loss_10_1"]["wsd_1p0t"])
+            - float(receipt["loss_diagnostics"]["full"]["loss_10_1"]["wsd_1p0t"])
+        )
+        < 1e-6
+    )
 
 
 def _make_synthetic_receipt(
@@ -829,3 +887,144 @@ def test_compute_router_churn_distributed_parallel_mesh(tmp_path: Path) -> None:
     assert abs(res["per_layer_jaccard"][0] - 0.5 * (1.0 + 3.0 / 5.0)) < 1e-12
     assert abs(res["per_layer_jaccard"][1] - 0.5 * (2.0 / 6.0 + 0.0)) < 1e-12
     assert res["worst_layer_index"] == 1
+
+
+def test_execute_bus_specs_preempt_breaks_and_write_error_does_not_mask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bus_root = str(tmp_path / "bus")
+    bus = BusClient(bus_root)
+    base_specs = build_stage1_specs(enable_wandb=False)[:2]
+    spec_a = replace(base_specs[0], run_id="spec-a")
+    spec_b = replace(base_specs[1], run_id="spec-b")
+    bus.write_json("specs/a.json", spec_a.to_dict())
+    bus.write_json("specs/b.json", spec_b.to_dict())
+
+    seen_run_ids: list[str] = []
+
+    def _fake_preempt(spec: PairedRunSpec, **_kwargs: Any) -> tuple[int, None]:
+        seen_run_ids.append(spec.run_id)
+        return PREEMPT_EXIT_CODE, None
+
+    monkeypatch.setattr(runner_mod, "run_paired_spec", _fake_preempt)
+    rc = execute_bus_specs(bus_root=bus_root, spec_rel_paths=["specs/a.json", "specs/b.json"])
+    assert rc == PREEMPT_EXIT_CODE
+    assert seen_run_ids == ["spec-a"]
+
+    def _fake_fail(spec: PairedRunSpec, **_kwargs: Any) -> tuple[int, None]:
+        raise RuntimeError(f"primary-boom-{spec.run_id}")
+
+    def _failing_write_json(self: BusClient, rel_path: str, payload: dict[str, Any]) -> str:
+        raise OSError(f"s3-unavailable-{rel_path}")
+
+    monkeypatch.setattr(runner_mod, "run_paired_spec", _fake_fail)
+    monkeypatch.setattr(BusClient, "write_json", _failing_write_json)
+    with pytest.raises(RuntimeError, match="primary-boom-spec-a"):
+        execute_bus_specs(bus_root=bus_root, spec_rel_paths=["specs/a.json"])
+
+
+def test_coreweave_s3_session_credentials_mode_0600(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_creds = {
+        "AccessKeyId": "AKIA_UNIT_TEST",
+        "SecretAccessKey": "SECRET_UNIT_TEST",
+        "SessionToken": "TOKEN_UNIT_TEST",
+        "Expiration": "2099-01-01T00:00:00+00:00",
+    }
+
+    def _fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if any("cloudflared" in str(part) for part in cmd):
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout="eyJfake.jwt.token\n", stderr=""
+            )
+        return subprocess.CompletedProcess(
+            args=cmd, returncode=0, stdout=json.dumps(fake_creds), stderr=""
+        )
+
+    observed_tmp_modes: list[int] = []
+    real_replace = os.replace
+
+    def _spy_replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+        observed_tmp_modes.append(stat.S_IMODE(Path(src).stat().st_mode))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(s3_bus_mod.subprocess, "run", _fake_run)
+    monkeypatch.setattr(s3_bus_mod.os, "replace", _spy_replace)
+    monkeypatch.delenv("AWS_SHARED_CREDENTIALS_FILE", raising=False)
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+
+    session = CoreWeaveS3Session(iris_cmd=["iris"])
+    try:
+        session.ensure_credentials()
+        assert observed_tmp_modes == [0o600]
+        creds_path = Path(os.environ["AWS_SHARED_CREDENTIALS_FILE"])
+        assert creds_path.is_file()
+        assert stat.S_IMODE(creds_path.stat().st_mode) == 0o600
+        assert os.environ["AWS_PROFILE"] == "coreweave"
+    finally:
+        creds_file = session._creds_path
+        session.close()
+        if creds_file is not None:
+            assert not creds_file.exists()
+
+
+def test_resolve_gang_coordination_and_master_endpoint() -> None:
+    assert resolve_gang_coordination(expect_replicas=1, env={}) == (1, 0, "")
+
+    with pytest.raises(RuntimeError, match="IRIS_NUM_TASKS"):
+        resolve_gang_coordination(expect_replicas=2, env={})
+
+    with pytest.raises(RuntimeError, match="Expected 2"):
+        resolve_gang_coordination(expect_replicas=2, env={"IRIS_NUM_TASKS": "1"})
+
+    with pytest.raises(RuntimeError, match="non-loopback"):
+        resolve_gang_coordination(
+            expect_replicas=2,
+            env={
+                "IRIS_NUM_TASKS": "2",
+                "IRIS_ADVERTISE_HOST": "127.0.0.1",
+                "IRIS_TASK_ID": "/eczech/test-job/1:0",
+            },
+        )
+
+    with pytest.raises(RuntimeError, match="IRIS_TASK_ID"):
+        resolve_gang_coordination(
+            expect_replicas=2,
+            env={"IRIS_NUM_TASKS": "2", "IRIS_ADVERTISE_HOST": "10.0.0.5"},
+        )
+
+    num_tasks, task_index, advertise_host = resolve_gang_coordination(
+        expect_replicas=2,
+        env={
+            "IRIS_NUM_TASKS": "2",
+            "IRIS_ADVERTISE_HOST": "10.0.0.5",
+            "IRIS_TASK_ID": "/eczech/test-job/1:0",
+        },
+    )
+    assert (num_tasks, task_index, advertise_host) == (2, 1, "10.0.0.5")
+
+    class _FakeResolver:
+        def __init__(self, responses: list[list[Any]]) -> None:
+            self._responses = list(responses)
+            self.calls: list[str] = []
+
+        def resolve(self, name: str) -> Any:
+            self.calls.append(name)
+            eps = self._responses.pop(0) if self._responses else []
+            return SimpleNamespace(endpoints=eps)
+
+    resolver = _FakeResolver(
+        [
+            [],
+            [SimpleNamespace(url="tcp://10.0.0.1:29500")],
+        ]
+    )
+    assert resolve_master_endpoint_url(
+        resolver, endpoint_name="torch-master", timeout_seconds=1.0, poll_interval=0.01
+    ) == ("10.0.0.1", "29500")
+    assert resolver.calls == ["torch-master", "torch-master"]
+
+    empty_resolver = _FakeResolver([])
+    with pytest.raises(TimeoutError, match="torch-master"):
+        resolve_master_endpoint_url(
+            empty_resolver, endpoint_name="torch-master", timeout_seconds=0.05, poll_interval=0.01
+        )

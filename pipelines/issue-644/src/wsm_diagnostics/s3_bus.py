@@ -135,8 +135,10 @@ class CoreWeaveS3Session:
         if session_token:
             lines.append(f"aws_session_token={session_token}")
         tmp_write = self._creds_path.with_suffix(".tmp")
-        tmp_write.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        os.chmod(tmp_write, 0o600)
+        tmp_write.unlink(missing_ok=True)
+        fd_w = os.open(tmp_write, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd_w, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
         os.replace(tmp_write, self._creds_path)
 
         for key in (
