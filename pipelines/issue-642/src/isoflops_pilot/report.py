@@ -744,7 +744,8 @@ def plot_fig1_baseline(
     ax_c.annotate(
         "Primary @ 1e20: -17.2 mnat\n(driven by homology tier)",
         xy=(1e20, fits_all[1e20].loss_opt),
-        xytext=(3.0e18, 1.088),
+        xytext=(4.0e17, 1.092),
+        ha="left",
         fontsize=7.4,
         color="#9B2318",
         fontweight="bold",
@@ -753,7 +754,8 @@ def plot_fig1_baseline(
             "arrowstyle": "->",
             "color": "#C0392B",
             "lw": 1.1,
-            "connectionstyle": "arc3,rad=0.14",
+            "connectionstyle": "arc3,rad=0.10",
+            "shrinkB": 5,
         },
     )
 
@@ -1242,7 +1244,7 @@ def plot_fig4_cost_and_mfu(
         color="#666666",
         lw=1.3,
         ms=5.0,
-        label="Mean MFU (all widths incl. d=128)",
+        label="Mean MFU (all widths incl. d<256)",
         zorder=3,
     )
     ax_b.fill_between(xs, 0, mfu_256, color="#009E73", alpha=0.10)
