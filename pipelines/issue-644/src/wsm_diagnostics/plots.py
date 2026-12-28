@@ -170,12 +170,24 @@ def plot_fig2_stage1_diagnostics(
         ys_valid = [float(y) for v, y in zip(vals, ys, strict=True) if v is not None]
         lrs_valid = [float(r["muonh_lr"]) for r, v in zip(rows, vals, strict=True) if v is not None]
         ax.plot(xs_valid, ys_valid, "o-", color=_COLORS["wsm"], lw=1.6, ms=5.5)
-        for xv, yv, lrv in zip(xs_valid, ys_valid, lrs_valid, strict=True):
+        if key == "delta_l_reproj_full_mnats" and xs_valid and max(xs_valid) > 20.0:
+            ax.set_xscale("symlog", linthresh=1.0)
+        is_decreasing = len(xs_valid) >= 2 and xs_valid[-1] < xs_valid[0]
+        for idx_pt, (xv, yv, lrv) in enumerate(zip(xs_valid, ys_valid, lrs_valid, strict=True)):
+            if is_decreasing:
+                dx = -34 if idx_pt < 2 else 5
+                dy = 5 if idx_pt % 2 == 0 else -10
+            elif key == "delta_l_win_full_mnats":
+                dx = 5
+                dy = 5 if idx_pt >= 3 else -9
+            else:
+                dx = 5 if idx_pt < len(xs_valid) - 1 else -34
+                dy = 5 if idx_pt % 2 == 0 else -9
             ax.annotate(
                 f"{lrv:.4f}",
                 (xv, yv),
                 textcoords="offset points",
-                xytext=(4, 3),
+                xytext=(dx, dy),
                 fontsize=7.0,
                 color="#333333",
             )
@@ -190,6 +202,7 @@ def plot_fig2_stage1_diagnostics(
         ax.set_xlabel(xlabel)
         ax.set_ylabel("L_WSM - L_WSD (mnats)")
         ax.set_ylim(y_min, y_max)
+        ax.margins(x=0.14)
 
     # Panel 6: 2,048-window subset vs 35,399-window full parity.
     ax6 = axes.flat[5]
