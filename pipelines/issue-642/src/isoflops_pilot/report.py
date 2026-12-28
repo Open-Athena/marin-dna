@@ -592,30 +592,84 @@ def _save_fig(fig: plt.Figure, out_svg: Path, preview_dir: Path | None) -> None:
     plt.close(fig)
 
 
+def _seed_mc_fit_sd(
+    grouped: dict[float, list[RunRow]],
+    sd_single_nats: float,
+    *,
+    only_d128: bool = True,
+    n_mc: int = 500,
+    seed: int = 12345,
+) -> tuple[dict[float, tuple[float, float]], float, float]:
+    """Propagate Figure 2 single-run seed SD into parabola minima and 1e20 power-law fits."""
+    rng = np.random.default_rng(seed)
+    per_b: dict[float, tuple[float, float]] = {}
+    fit_bs = [1e18, 3e18, 1e19, 3e19]
+    d_draws: dict[float, list[float]] = {b: [] for b in grouped}
+    l_draws: dict[float, list[float]] = {b: [] for b in grouped}
+    for b, rows in grouped.items():
+        sub = [r for r in rows if (not only_d128) or (r.hidden_size % 128 == 0)]
+        for _ in range(n_mc):
+            eps = rng.normal(0.0, sd_single_nats, size=len(sub))
+            j_recs = [
+                r.to_record(loss_override=r.loss_10_1 + float(e))
+                for r, e in zip(sub, eps, strict=True)
+            ]
+            jf = fit_isoflop_parabola(j_recs)
+            if jf.is_interior and jf.a > 0:
+                d_draws[b].append(jf.x_opt)
+                l_draws[b].append(jf.loss_opt)
+        per_b[b] = (float(np.std(d_draws[b])), float(np.std(l_draws[b])))
+
+    n_pl = min(len(d_draws[b]) for b in fit_bs)
+    d20_preds = [
+        fit_power_law(fit_bs, [d_draws[b][i] for b in fit_bs], y_name="D").predict(1e20)
+        for i in range(n_pl)
+    ]
+    l20_preds = [
+        fit_power_law(fit_bs, [l_draws[b][i] for b in fit_bs], y_name="L").predict(1e20)
+        for i in range(n_pl)
+    ]
+    d20_diff_sd_pct = (
+        math.hypot(float(np.std(d20_preds)), per_b[1e20][0]) / float(np.mean(d20_preds)) * 100.0
+    )
+    l20_diff_sd_mnat = math.hypot(float(np.std(l20_preds)), per_b[1e20][1]) * 1000.0
+    return per_b, d20_diff_sd_pct, l20_diff_sd_mnat
+
+
 def plot_fig1_baseline(
     waves: dict[str, list[RunRow]],
     noise_summary: dict[str, Any],
     out_svg: Path,
     preview_dir: Path | None,
 ) -> None:
-    """Figure 1: 6-budget centered IsoFLOP curves, D*(C) extrapolation, and L*(C) tier split."""
+    """Figure 1: 6-budget IsoFLOP curves, residuals vs Fig 2 seed noise, D*(C), and L*(C)."""
     w1 = waves["w1_unmodified"]
     grouped = _group_by_budget(w1)
-    fits_all, ses_all = _fit_metric_ladder(grouped, lambda r: r.loss_10_1)
+    fits_all, _ses_all = _fit_metric_ladder(grouped, lambda r: r.loss_10_1)
     fits_128, ses_128 = _fit_metric_ladder(
         grouped, lambda r: r.loss_10_1, only_d128=True
     )
-    fits_novel, ses_novel = _fit_metric_ladder(grouped, lambda r: r.loss_novel)
-    fits_hom, ses_hom = _fit_metric_ladder(grouped, lambda r: r.loss_homologous)
+    fits_novel, _ses_novel = _fit_metric_ladder(grouped, lambda r: r.loss_novel)
+    fits_hom, _ses_hom = _fit_metric_ladder(grouped, lambda r: r.loss_homologous)
 
-    fig = plt.figure(figsize=(13.8, 7.8))
-    gs = GridSpec(
-        2, 2, width_ratios=[1.25, 1.0], height_ratios=[1.0, 1.08], wspace=0.25, hspace=0.35
+    single_sd_m = float(noise_summary["pooled_single_run_sd_mnat"])
+    gpu_sd_m = float(noise_summary["pooled_gpu_nondet_sd_mnat"])
+    seed_mc_128, d20_seed_pct, l20_seed_m = _seed_mc_fit_sd(
+        grouped, single_sd_m / 1000.0, only_d128=True
     )
-    ax_a = fig.add_subplot(gs[:, 0])
-    ax_b = fig.add_subplot(gs[0, 1])
-    ax_c = fig.add_subplot(gs[1, 1])
 
+    fig = plt.figure(figsize=(14.4, 8.8))
+    gs_outer = GridSpec(1, 2, width_ratios=[1.26, 1.0], wspace=0.25)
+    gs_left = gs_outer[0].subgridspec(2, 1, height_ratios=[2.15, 1.05], hspace=0.28)
+    gs_right = gs_outer[1].subgridspec(2, 1, height_ratios=[1.0, 1.08], hspace=0.33)
+    ax_a = fig.add_subplot(gs_left[0, 0])
+    ax_res = fig.add_subplot(gs_left[1, 0])
+    ax_c = fig.add_subplot(gs_right[0, 0])
+    ax_d = fig.add_subplot(gs_right[1, 0])
+
+    # =========================================================================
+    # Panel A: Centered IsoFLOP Curves
+    # =========================================================================
     endpoint_offsets: dict[float, tuple[tuple[int, int], tuple[int, int]]] = {
         3e17: ((-6, 6), (5, 2)),
         1e18: ((-36, -1), (5, 2)),
@@ -639,7 +693,7 @@ def plot_fig1_baseline(
         lbl = f"{BUDGET_LABELS[b]} (D*={f.x_opt / 1e9:.1f}B, RMSE {f.rmse * 1000:.1f}m)"
         ax_a.plot(10.0**u_grid, y_grid, color=col, lw=2.0, label=lbl, zorder=2)
         if even_mask.any():
-            ax_a.scatter(xs[even_mask], ys[even_mask], color=col, s=30, zorder=3)
+            ax_a.scatter(xs[even_mask], ys[even_mask], color=col, s=28, zorder=3)
         if odd_mask.any():
             ax_a.scatter(
                 xs[odd_mask],
@@ -647,14 +701,14 @@ def plot_fig1_baseline(
                 facecolors="white",
                 edgecolors=col,
                 linewidths=1.4,
-                s=34,
+                s=32,
                 zorder=4,
             )
         ax_a.scatter(
             [f.x_opt],
             [f.loss_opt],
             marker="*",
-            s=145,
+            s=140,
             color=col,
             edgecolors="black",
             linewidths=0.7,
@@ -668,7 +722,7 @@ def plot_fig1_baseline(
             xy=(by_tok[0].tokens, by_tok[0].loss_10_1),
             xytext=lo_off,
             textcoords="offset points",
-            fontsize=7.5,
+            fontsize=7.3,
             color=col,
             fontweight="bold",
         )
@@ -677,7 +731,7 @@ def plot_fig1_baseline(
             xy=(by_tok[-1].tokens, by_tok[-1].loss_10_1),
             xytext=hi_off,
             textcoords="offset points",
-            fontsize=7.5,
+            fontsize=7.3,
             color=col,
             fontweight="bold",
         )
@@ -698,7 +752,7 @@ def plot_fig1_baseline(
                 marker="o",
                 color="none",
                 markerfacecolor="#333333",
-                markersize=5.5,
+                markersize=5.2,
                 label="d % 128 == 0",
             ),
             Line2D(
@@ -709,7 +763,7 @@ def plot_fig1_baseline(
                 markerfacecolor="white",
                 markeredgecolor="#333333",
                 markeredgewidth=1.3,
-                markersize=5.5,
+                markersize=5.2,
                 label="Odd-64 width (+32 expert d_ff)",
             ),
             Line2D(
@@ -719,130 +773,241 @@ def plot_fig1_baseline(
                 color="none",
                 markerfacecolor="#555555",
                 markeredgecolor="black",
-                markersize=9,
+                markersize=8.5,
                 label="Fitted interior minimum",
             ),
         ]
     )
-    ax_a.legend(handles=handles_a, loc="lower left", frameon=True, framealpha=0.94, fontsize=7.5)
-    single_sd = float(noise_summary["pooled_single_run_sd_mnat"])
-    ax_a.text(
-        0.025,
-        0.355,
-        f"Measured single-run seed SD:\n"
-        f"±{single_sd:.2f} mnat (Fig 2)\n"
-        f"3e17-1e18 RMSE near noise;\n"
-        f"3e19-1e20 spikes well above",
-        transform=ax_a.transAxes,
-        ha="left",
-        va="bottom",
-        fontsize=7.2,
-        color="#222222",
-        bbox={"boxstyle": "round,pad=0.28", "fc": "#F8F9F9", "ec": "#CCCCCC", "alpha": 0.94},
-    )
+    ax_a.legend(handles=handles_a, loc="lower left", frameon=True, framealpha=0.94, fontsize=7.0)
 
-    # Panel B: Direct D*(C) extrapolation to held-out 1e20
+    # =========================================================================
+    # Panel B: Parabola Residuals Directly Overlaid on Figure 2 Seed Noise
+    # =========================================================================
+    bs_ord = sorted(grouped)
+    ax_res.axhspan(
+        -2.0 * single_sd_m,
+        2.0 * single_sd_m,
+        color="#D5D8DC",
+        alpha=0.35,
+        zorder=0,
+        label=f"±2 SD seed noise (±{2.0 * single_sd_m:.2f}m, Fig 2)",
+    )
+    ax_res.axhspan(
+        -gpu_sd_m,
+        gpu_sd_m,
+        color="#ABB2B9",
+        alpha=0.38,
+        zorder=1,
+        label=f"±1 SD GPU non-det. (±{gpu_sd_m:.2f}m, Fig 2)",
+    )
+    ax_res.axhline(0.0, color="#444444", lw=0.9, ls=":", zorder=2)
+
+    by_b_noise = noise_summary["by_budget"]
+    for idx, b in enumerate(bs_ord):
+        b_lbl = BUDGET_LABELS[b]
+        col = BUDGET_COLORS[b]
+        rows = grouped[b]
+        resids = _parabola_residuals_mnats(rows, fits_all[b])
+        n_pts = len(rows)
+        offsets = np.linspace(-0.20, 0.20, n_pts)
+        for off, r in zip(offsets, rows, strict=True):
+            rv = resids[r.hidden_size]
+            if r.hidden_size % 128 == 0:
+                ax_res.scatter(
+                    [idx + off],
+                    [rv],
+                    s=28,
+                    color=col,
+                    edgecolors="black",
+                    linewidths=0.45,
+                    zorder=4,
+                )
+            else:
+                ax_res.scatter(
+                    [idx + off],
+                    [rv],
+                    s=30,
+                    facecolors="white",
+                    edgecolors=col,
+                    linewidths=1.35,
+                    zorder=5,
+                )
+
+        # Overlay actual 9-run Wave 7 crossed-seed spread (mean-centered) at 3e17, 1e18, 3e18
+        if b_lbl in by_b_noise:
+            mat = np.array(by_b_noise[b_lbl]["matrix_10_1_mnat"], dtype=float).ravel()
+            centered = mat - float(np.mean(mat))
+            x_bar = idx + 0.30
+            ax_res.plot(
+                [x_bar, x_bar],
+                [float(centered.min()), float(centered.max())],
+                color="#D55E00",
+                lw=2.0,
+                zorder=6,
+                label="Measured 9-seed spread (Fig 2)" if idx == 0 else None,
+            )
+            ax_res.scatter(
+                [x_bar] * len(centered),
+                centered,
+                s=11,
+                color="#D55E00",
+                alpha=0.85,
+                zorder=7,
+            )
+
+    ax_res.annotate(
+        "Batch-doubling spikes\n(3x-5x above seed noise)",
+        xy=(4.0 - 0.16, 6.27),
+        xytext=(2.55, 5.15),
+        fontsize=6.9,
+        color="#9C3800",
+        fontweight="bold",
+        ha="center",
+        bbox={"boxstyle": "round,pad=0.20", "fc": "#FFF9F5", "ec": "#E5B293", "alpha": 0.94},
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 0.9, "shrinkB": 5},
+    )
+    ax_res.set_xticks(range(len(bs_ord)))
+    ax_res.set_xticklabels([BUDGET_LABELS[b] for b in bs_ord])
+    ax_res.set_xlim(-0.48, 5.48)
+    ax_res.set_ylim(-5.6, 7.6)
+    ax_res.set_xlabel("Compute Budget C (FLOPs)")
+    ax_res.set_ylabel("Residual (obs - fit, mnat)")
+    ax_res.set_title(
+        "B. Parabola Residuals vs. Measured Seed Noise (Fig 2)\n"
+        "(3e17-1e18 scatter near seed noise; 1e19-1e20 outliers stand far outside)",
+        fontsize=9.4,
+    )
+    ax_res.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=6.6, ncol=1)
+
+    # =========================================================================
+    # Panel C: Direct D*(C) — Width-Bootstrap SE vs. Propagated Fig 2 Seed Noise
+    # =========================================================================
     fit_bs = [1e18, 3e18, 1e19, 3e19]
     pl_d_all = fit_power_law(fit_bs, [fits_all[b].x_opt for b in fit_bs], y_name="D_all")
     pl_d_128 = fit_power_law(fit_bs, [fits_128[b].x_opt for b in fit_bs], y_name="D_128")
     c_grid = np.logspace(math.log10(2.4e17), math.log10(1.4e20), 120)
 
-    ax_b.plot(
+    # Shaded +/-2 SD propagated seed-noise envelope around d%128==0 power law
+    y_pl_128 = np.array([pl_d_128.predict(float(c)) for c in c_grid])
+    ax_c.fill_between(
         c_grid,
-        [pl_d_128.predict(float(c)) for c in c_grid],
+        y_pl_128 * (1.0 - 2.0 * d20_seed_pct / 100.0),
+        y_pl_128 * (1.0 + 2.0 * d20_seed_pct / 100.0),
+        color="#D55E00",
+        alpha=0.14,
+        zorder=1,
+        label=f"±2 SD seed-noise band (±{2.0 * d20_seed_pct:.1f}%, Fig 2)",
+    )
+    ax_c.plot(
+        c_grid,
+        y_pl_128,
         color="#111111",
         lw=2.0,
-        label=f"d%128==0 fit (1e18-3e19): C^{pl_d_128.alpha:.3f}",
+        label=f"d%128==0 fit (1e18-3e19): $C^{{{pl_d_128.alpha:.3f}}}$",
         zorder=2,
     )
-    ax_b.plot(
+    ax_c.plot(
         c_grid,
         [pl_d_all.predict(float(c)) for c in c_grid],
-        color="#888888",
+        color="#777777",
         lw=1.4,
         ls="--",
-        label=f"All-widths fit (1e18-3e19): C^{pl_d_all.alpha:.3f}",
-        zorder=1,
+        label=f"All-widths fit (1e18-3e19): $C^{{{pl_d_all.alpha:.3f}}}$",
+        zorder=2,
     )
 
     for b in sorted(grouped):
         col = BUDGET_COLORS[b]
         f = fits_128[b]
-        se = ses_128[b][0]
+        se_boot = ses_128[b][0]
+        se_seed = seed_mc_128[b][0]
+        # Outer thin gray bar: width-resampling bootstrap SE (grid/outlier sensitivity)
+        ax_c.errorbar(
+            [b],
+            [f.x_opt],
+            yerr=[se_boot],
+            fmt="none",
+            ecolor="#7F8C8D",
+            capsize=2.6,
+            lw=1.2,
+            zorder=3,
+            label="Width-bootstrap SE (grid/outlier sensitivity)" if b == 1e18 else None,
+        )
+        # Inner thick orange bar: propagated Fig 2 seed-noise SD (1.2%-3.5%)
+        ax_c.errorbar(
+            [b],
+            [f.x_opt],
+            yerr=[se_seed],
+            fmt="none",
+            ecolor="#D55E00",
+            capsize=3.2,
+            lw=2.2,
+            zorder=4,
+        )
         if b == 3e17:
-            ax_b.errorbar(
+            ax_c.scatter(
                 [b],
                 [f.x_opt],
-                yerr=[se],
-                fmt="o",
-                mfc="white",
-                mec="#666666",
-                ecolor="#888888",
-                ms=6.5,
-                capsize=2.5,
-                lw=1.2,
-                zorder=4,
+                s=44,
+                facecolors="white",
+                edgecolors="#666666",
+                linewidths=1.3,
+                zorder=5,
             )
         elif b == 1e20:
-            ax_b.errorbar(
+            ax_c.scatter(
                 [b],
                 [f.x_opt],
-                yerr=[se],
-                fmt="*",
-                mfc=col,
-                mec="black",
-                ecolor=col,
-                ms=13.5,
-                capsize=3.0,
-                lw=1.3,
+                marker="*",
+                s=170,
+                color=col,
+                edgecolors="black",
+                linewidths=0.8,
                 zorder=6,
                 label="Held-out 1e20 fit min (176.3B)",
             )
         else:
-            ax_b.errorbar(
+            ax_c.scatter(
                 [b],
                 [f.x_opt],
-                yerr=[se],
-                fmt="o",
-                mfc=col,
-                mec="black",
-                ecolor=col,
-                ms=6.5,
-                capsize=2.5,
-                lw=1.2,
-                zorder=4,
+                s=44,
+                color=col,
+                edgecolors="black",
+                linewidths=0.7,
+                zorder=5,
             )
 
     pred_128 = pl_d_128.predict(1e20)
     pred_all = pl_d_all.predict(1e20)
-    se_1e20_b = ses_128[1e20][0] / 1e9
-    ax_b.annotate(
-        f"1e20 d%128==0 pred: {pred_128 / 1e9:.1f}B (+2.0%)\n"
-        f"All-widths pred: {pred_all / 1e9:.1f}B (+17.0%)\n"
-        f"Fit min: {fits_128[1e20].x_opt / 1e9:.1f}B ± {se_1e20_b:.1f}B",
+    ax_c.annotate(
+        f"1e20 d%128==0 pred: {pred_128 / 1e9:.1f}B (+2.0%, inside seed SD)\n"
+        f"All-widths pred: {pred_all / 1e9:.1f}B (+17.0%, ~7x seed SD)\n"
+        f"Seed noise shifts D* only 1.2-3.5% vs 7-36% grid bootstrap",
         xy=(1e20, fits_128[1e20].x_opt),
-        xytext=(3.2e17, 1.35e11),
-        fontsize=7.6,
-        bbox={"boxstyle": "round,pad=0.32", "fc": "white", "ec": "#BBBBBB", "alpha": 0.95},
+        xytext=(2.6e17, 1.45e11),
+        fontsize=6.9,
+        bbox={"boxstyle": "round,pad=0.28", "fc": "white", "ec": "#BBBBBB", "alpha": 0.95},
         arrowprops={
             "arrowstyle": "->",
             "color": "#444444",
-            "lw": 1.1,
-            "connectionstyle": "arc3,rad=-0.10",
+            "lw": 1.0,
+            "connectionstyle": "arc3,rad=-0.08",
         },
     )
-    ax_b.set_xscale("log")
-    ax_b.set_yscale("log")
-    ax_b.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
-    ax_b.yaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
-    ax_b.set_xlim(2.2e17, 1.7e20)
-    ax_b.set_ylim(2.0e9, 4.8e11)
-    ax_b.set_xlabel("Compute Budget C (FLOPs)")
-    ax_b.set_ylabel("Optimal Tokens D*(C)")
-    ax_b.set_title("B. Direct Token Law D*(C) (±1 bootstrap SE)")
-    ax_b.legend(loc="lower right", frameon=True, framealpha=0.94, fontsize=7.4)
+    ax_c.set_xscale("log")
+    ax_c.set_yscale("log")
+    ax_c.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
+    ax_c.yaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
+    ax_c.set_xlim(2.2e17, 1.7e20)
+    ax_c.set_ylim(2.0e9, 5.2e11)
+    ax_c.set_xlabel("Compute Budget C (FLOPs)")
+    ax_c.set_ylabel("Optimal Tokens $D^*(C)$")
+    ax_c.set_title("C. Direct Token Law $D^*(C)$ (Grid Bootstrap vs. Seed Noise)")
+    ax_c.legend(loc="lower right", frameon=True, framealpha=0.94, fontsize=6.6)
 
-    # Panel C: L*(C) comparing Primary 10:1 vs tier/novel vs tier/homologous
+    # =========================================================================
+    # Panel D: L*(C) comparing Primary 10:1 vs tier/novel vs tier/homologous
+    # =========================================================================
     bs_all = sorted(grouped)
     pl_l_prim = fit_power_law(
         fit_bs, [fits_all[b].loss_opt for b in fit_bs], y_name="L_prim"
@@ -851,85 +1016,102 @@ def plot_fig1_baseline(
         fit_bs, [fits_novel[b].loss_opt for b in fit_bs], y_name="L_nov"
     )
 
-    ax_c.plot(
+    y_nov_grid = np.array([pl_l_nov.predict(float(c)) for c in c_grid])
+    y_prim_grid = np.array([pl_l_prim.predict(float(c)) for c in c_grid])
+    band_l = 2.0 * l20_seed_m / 1000.0  # +/-2 SD propagated seed noise (~+/-1.0 mnat)
+
+    ax_d.fill_between(
         c_grid,
-        [pl_l_nov.predict(float(c)) for c in c_grid],
+        y_nov_grid - band_l,
+        y_nov_grid + band_l,
         color="#009E73",
-        lw=1.8,
-        ls="--",
-        alpha=0.85,
-        label="tier/novel power law (1e18-3e19)",
+        alpha=0.22,
+        zorder=1,
     )
-    ax_c.errorbar(
+    ax_d.fill_between(
+        c_grid,
+        y_prim_grid - band_l,
+        y_prim_grid + band_l,
+        color="#777777",
+        alpha=0.22,
+        zorder=1,
+        label=f"±2 SD seed-noise band (±{band_l * 1000:.1f} mnat, Fig 2)",
+    )
+    ax_d.plot(
+        c_grid,
+        y_nov_grid,
+        color="#009E73",
+        lw=1.7,
+        ls="--",
+        alpha=0.88,
+        label="tier/novel power law (1e18-3e19)",
+        zorder=2,
+    )
+    ax_d.plot(
         bs_all,
         [fits_novel[b].loss_opt for b in bs_all],
-        yerr=[ses_novel[b][1] for b in bs_all],
-        fmt="s-",
+        "s-",
         color="#009E73",
         mfc="#009E73",
         mec="black",
         ms=5.5,
         lw=1.4,
-        capsize=2.2,
         label="tier/novel (26.6 -> 24.5 mnat/dec)",
         zorder=4,
     )
-    ax_c.plot(
+    ax_d.plot(
         c_grid,
-        [pl_l_prim.predict(float(c)) for c in c_grid],
+        y_prim_grid,
         color="#222222",
         lw=1.5,
         ls=":",
-        alpha=0.85,
+        alpha=0.88,
         label="Primary 10:1 power law (1e18-3e19)",
+        zorder=2,
     )
-    ax_c.errorbar(
+    ax_d.plot(
         bs_all,
         [fits_all[b].loss_opt for b in bs_all],
-        yerr=[ses_all[b][1] for b in bs_all],
-        fmt="o-",
+        "o-",
         color="#222222",
         mfc="#222222",
         mec="black",
         ms=5.6,
         lw=1.8,
-        capsize=2.2,
         label="Primary 10:1 (25.8 -> 64.4 mnat/dec)",
         zorder=5,
     )
-    ax_c.errorbar(
+    ax_d.plot(
         bs_all,
         [fits_hom[b].loss_opt for b in bs_all],
-        yerr=[ses_hom[b][1] for b in bs_all],
-        fmt="^-",
+        "^-",
         color="#C0392B",
         mfc="#C0392B",
         mec="black",
         ms=5.6,
         lw=1.4,
-        capsize=2.2,
         label="tier/homologous (95% val; 30.8 -> 74.2 mnat/dec)",
         zorder=4,
     )
 
-    ax_c.annotate(
-        "tier/novel @ 1e20:\n-1.0 mnat vs power law",
+    ax_d.annotate(
+        "tier/novel @ 1e20: -1.0 mnat\n(within ±2 SD seed noise)",
         xy=(1e20, fits_novel[1e20].loss_opt),
-        xytext=(5.5e18, 1.186),
-        fontsize=7.6,
+        xytext=(3.2e18, 1.186),
+        fontsize=7.2,
         color="#007A59",
         fontweight="bold",
         arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 1.1},
     )
-    ax_c.annotate(
-        "Primary @ 1e20: -17.2 mnat\n(driven by homology tier)",
+    ax_d.annotate(
+        f"Primary @ 1e20: -17.2 mnat\n(~{17.2 / l20_seed_m:.0f}x seed SD; homology bias)",
         xy=(1e20, fits_all[1e20].loss_opt),
-        xytext=(4.0e17, 1.092),
+        xytext=(3.5e17, 1.095),
         ha="left",
-        fontsize=7.4,
+        fontsize=7.2,
         color="#9B2318",
         fontweight="bold",
-        bbox={"boxstyle": "round,pad=0.25", "fc": "white", "ec": "#E6B0AA", "alpha": 0.95},
+        bbox={"boxstyle": "round,pad=0.24", "fc": "white", "ec": "#E6B0AA", "alpha": 0.95},
         arrowprops={
             "arrowstyle": "->",
             "color": "#C0392B",
@@ -939,14 +1121,14 @@ def plot_fig1_baseline(
         },
     )
 
-    ax_c.set_xscale("log")
-    ax_c.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
-    ax_c.set_xlim(2.2e17, 1.7e20)
-    ax_c.set_ylim(1.012, 1.216)
-    ax_c.set_xlabel("Compute Budget C (FLOPs)")
-    ax_c.set_ylabel("Fitted Optimal Loss L*(C) (nats)")
-    ax_c.set_title("C. Optimal Loss L*(C): Novel DNA vs Homologous Tier")
-    ax_c.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=6.8)
+    ax_d.set_xscale("log")
+    ax_d.xaxis.set_major_formatter(FuncFormatter(_fmt_flops))
+    ax_d.set_xlim(2.2e17, 1.7e20)
+    ax_d.set_ylim(1.012, 1.216)
+    ax_d.set_xlabel("Compute Budget C (FLOPs)")
+    ax_d.set_ylabel("Fitted Optimal Loss $L^*(C)$ (nats)")
+    ax_d.set_title("D. Optimal Loss $L^*(C)$: Novel DNA vs. Homologous Tier")
+    ax_d.legend(loc="lower left", frameon=True, framealpha=0.94, fontsize=6.5)
 
     _save_fig(fig, out_svg, preview_dir)
 
@@ -967,12 +1149,12 @@ def plot_fig2_noise(
     )
 
     # =========================================================================
-    # Panel A: Noise by source across all 3 budgets (all measured)
+    # Panel A: Noise by source across all 3 budgets (ordered ascending by mean SD)
     # =========================================================================
     cats = [
+        "Data & mask\nseed (ANOVA)",
         "GPU non-det.\n(same seed)",
         "Model init\nseed (ANOVA)",
-        "Data & mask\nseed (ANOVA)",
         "Combined\n(single run)",
     ]
     x = np.arange(len(cats))
@@ -985,9 +1167,9 @@ def plot_fig2_noise(
     for b_lbl, offset, bar_col, txt_col, leg_lbl in b_styles:
         info = by_b[b_lbl]
         vals = [
+            float(info["sd_data_anova_mnat"]),
             float(info["sd_gpu_nondet_mnat"]),
             float(info["sd_model_anova_mnat"]),
-            float(info["sd_data_anova_mnat"]),
             float(info["sd_combined_mnat"]),
         ]
         bars = ax_a.bar(
