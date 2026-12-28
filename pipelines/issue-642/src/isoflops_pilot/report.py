@@ -781,7 +781,7 @@ def plot_fig1_baseline(
 def plot_fig2_lr_beta2(
     waves: dict[str, list[RunRow]], out_svg: Path, preview_dir: Path | None
 ) -> None:
-    """Figure 2: Isolating beta2 and LR failures (all measured data, zero mocks)."""
+    """Figure 2: Conceptual 3-panel story of beta2 masking, LR token decay, and breadth."""
     w1_map = {(r.budget_flops, r.hidden_size): r for r in waves["w1_unmodified"]}
     w2_map = {r.run_id: r for r in waves["w2_diagnostics"]}
     w5_map = {(r.budget_flops, r.hidden_size): r for r in waves["w5_t03_b95"]}
@@ -790,12 +790,12 @@ def plot_fig2_lr_beta2(
     fig, (ax_a, ax_b, ax_c) = plt.subplots(
         1,
         3,
-        figsize=(16.4, 5.35),
-        gridspec_kw={"width_ratios": [1.06, 1.06, 1.12], "wspace": 0.26},
+        figsize=(16.6, 5.35),
+        gridspec_kw={"width_ratios": [1.08, 1.06, 1.12], "wspace": 0.27},
     )
 
     # =========================================================================
-    # Panel A: Isolating beta2 and LR at 1e19, d = 512 (41.2B tokens, batch=512)
+    # Panel A: Diverging interaction plot — Clamped beta2 masks the LR optimum
     # =========================================================================
     base_512 = w1_map[(1e19, 512)]
     b2_95 = w2_map["w2-b2-c1e19-d512-b295"]
@@ -804,110 +804,130 @@ def plot_fig2_lr_beta2(
     b2_998 = w2_map["w2-b2-c1e19-d512-b2998"]
     lr_15_b95 = w2_map["w2-lr-c1e19-d512-x15"]
 
+    m_delphi = both_512.muonh_lr / base_512.muonh_lr
+    m_x15 = lr_15_b95.muonh_lr / base_512.muonh_lr
+
     d_b2 = (b2_95.loss_10_1 - base_512.loss_10_1) * 1000.0
     d_lr = (lr_only.loss_10_1 - base_512.loss_10_1) * 1000.0
     d_both = (both_512.loss_10_1 - base_512.loss_10_1) * 1000.0
     d_high = (b2_998.loss_10_1 - base_512.loss_10_1) * 1000.0
     d_x15 = (lr_15_b95.loss_10_1 - base_512.loss_10_1) * 1000.0
 
-    x_pos = np.array([0.0, 1.05, 2.15, 3.25, 4.45])
-    vals_a = [0.0, d_b2, d_lr, d_both, d_high]
-    cols_a = ["#95A5A6", "#56B4E9", "#D55E00", "#009E73", "#CC79A7"]
-    labels_a = [
-        "Baseline\n$T^{-0.5}$\n$\\beta_2$=0.80",
-        "$\\beta_2$ only\n$T^{-0.5}$\n$\\beta_2$=0.95",
-        "LR only\n$T^{-0.3}$\n$\\beta_2$=0.80",
-        "Both\n$T^{-0.3}$\n$\\beta_2$=0.95",
-        "High $\\beta_2$\n$T^{-0.5}$\nMarin 0.9984",
-    ]
-    ax_a.axhline(0.0, color="#333333", lw=1.0, zorder=1)
-    ax_a.bar(
-        x_pos,
-        vals_a,
-        width=0.68,
-        color=cols_a,
-        edgecolor="black",
-        linewidth=0.75,
-        zorder=3,
+    ax_a.axhline(0.0, color="#666666", ls=":", lw=1.0, zorder=1)
+    ax_a.axvline(1.0, color="#CCCCCC", ls="--", lw=0.9, zorder=1)
+
+    # Clamped beta2 = 0.80 curve (shoots UP with higher LR)
+    ax_a.plot(
+        [1.0, m_delphi],
+        [0.0, d_lr],
+        "-o",
+        color="#D55E00",
+        mfc="#D55E00",
+        mec="black",
+        mew=0.9,
+        ms=8.2,
+        lw=2.3,
+        zorder=4,
+        label="Clamped $\\beta_2$ = 0.80 (3-step memory)",
     )
-    ax_a.axvline(3.85, color="#BBBBBB", ls="--", lw=0.9, zorder=1)
-    ax_a.text(
-        1.62,
-        3.32,
-        "LR and $\\beta_2$ alone vs combined",
-        ha="center",
-        fontsize=7.8,
+    # Un-clamped beta2 = 0.95 curve (drops DOWN into clean optimum)
+    ax_a.plot(
+        [1.0, m_x15, m_delphi],
+        [d_b2, d_x15, d_both],
+        "-s",
+        color="#009E73",
+        mfc="#009E73",
+        mec="black",
+        mew=0.9,
+        ms=7.8,
+        lw=2.3,
+        zorder=5,
+        label="Un-clamped $\\beta_2$ = 0.95 (13-step memory)",
+    )
+    # Marin high-beta2 control at baseline LR
+    ax_a.scatter(
+        [1.0],
+        [d_high],
+        marker="D",
+        s=76,
+        color="#CC79A7",
+        edgecolors="black",
+        linewidths=0.9,
+        zorder=6,
+        label="Too slow: Marin $\\beta_2$ = 0.9984",
+    )
+
+    # Direct conceptual annotations (zero clutter)
+    ax_a.annotate(
+        f"Too slow: Marin\n0.9984 (+{d_high:.2f})",
+        xy=(1.0, d_high),
+        xytext=(1.10, 2.78),
+        fontsize=7.2,
+        color="#8E3B6B",
         fontweight="bold",
-        color="#333333",
+        ha="left",
+        va="center",
+        arrowprops={"arrowstyle": "->", "color": "#CC79A7", "lw": 0.9, "shrinkB": 6},
+    )
+    ax_a.annotate(
+        f"With $\\beta_2$ = 0.80:\nhigher LR destabilizes routing (+{d_lr:.2f})",
+        xy=(m_delphi, d_lr),
+        xytext=(1.44, 0.62),
+        fontsize=7.0,
+        color="#A84300",
+        fontweight="bold",
+        ha="center",
+        va="center",
+        bbox={"boxstyle": "round,pad=0.22", "fc": "#FFF8F3", "ec": "#E5B293", "alpha": 0.95},
+        arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 1.0, "shrinkB": 7},
+    )
+    ax_a.annotate(
+        f"With $\\beta_2$ = 0.95:\nhigher LR improves loss\n({d_x15:.2f} at 1.5x; {d_both:.2f} at Delphi)",
+        xy=(m_x15, d_x15),
+        xytext=(1.42, -1.68),
+        fontsize=7.0,
+        color="#006B4F",
+        fontweight="bold",
+        ha="center",
+        va="center",
+        bbox={"boxstyle": "round,pad=0.22", "fc": "#F2FBF8", "ec": "#9FD8C7", "alpha": 0.95},
+        arrowprops={"arrowstyle": "->", "color": "#009E73", "lw": 1.0, "shrinkB": 7},
     )
     ax_a.text(
-        4.45,
-        3.32,
-        "High $\\beta_2$",
-        ha="center",
-        fontsize=7.8,
-        color="#7D3C63",
+        0.985,
+        0.18,
+        "Baseline\n(0.0)",
+        ha="right",
+        va="bottom",
+        fontsize=7.0,
+        color="#555555",
+    )
+    ax_a.text(
+        0.985,
+        d_b2 - 0.15,
+        f"{d_b2:.2f}",
+        ha="right",
+        va="top",
+        fontsize=7.4,
+        color="#006B4F",
         fontweight="bold",
     )
 
-    label_cols = ["#444444", "#005B8E", "#A84300", "#007A59", "#8E3B6B"]
-    for i, (xp, v, lcol) in enumerate(zip(x_pos, vals_a, label_cols)):
-        if i == 0:
-            ax_a.text(
-                xp,
-                0.14,
-                "0.0\n(ref)",
-                ha="center",
-                va="bottom",
-                fontsize=7.7,
-                color=lcol,
-                fontweight="bold",
-            )
-        elif v < 0:
-            ax_a.text(
-                xp,
-                v - 0.14,
-                f"{v:.2f}",
-                ha="center",
-                va="top",
-                fontsize=8.0,
-                color=lcol,
-                fontweight="bold",
-            )
-        else:
-            ax_a.text(
-                xp,
-                v + 0.14,
-                f"+{v:.2f}",
-                ha="center",
-                va="bottom",
-                fontsize=8.0,
-                color=lcol,
-                fontweight="bold",
-            )
-
-    ax_a.text(
-        0.02,
-        0.03,
-        f"At 1.5x LR with $\\beta_2$=0.95, loss reaches {d_x15:.2f}.\n"
-        f"Raising LR while $\\beta_2$=0.80 destabilizes routing.",
-        transform=ax_a.transAxes,
-        fontsize=6.8,
-        color="#444444",
-        bbox={"boxstyle": "round,pad=0.25", "fc": "#F8F9F9", "ec": "#CCCCCC"},
-    )
-    ax_a.set_xticks(x_pos)
-    ax_a.set_xticklabels(labels_a, fontsize=7.3)
-    ax_a.set_ylim(-4.65, 3.72)
+    ax_a.set_xlim(0.86, 1.76)
+    ax_a.set_ylim(-4.65, 3.65)
+    ax_a.set_xticks([1.0, 1.25, 1.5, m_delphi])
+    ax_a.set_xticklabels(["1.0x\n(Baseline)", "1.25x", "1.5x", "1.64x\n(Delphi)"])
+    ax_a.set_xlabel("Learning Rate Multiplier (vs Baseline $T^{-0.5}$)")
     ax_a.set_ylabel("Validation Loss Change vs Baseline (mnat; lower = better)")
     ax_a.set_title(
-        "A. Isolating $\\beta_2$ and LR (41.2B tokens, d = 512)\n"
-        "(fixed batch = 512, 9,812 steps)",
-        fontsize=9.5,
+        "A. Clamped $\\beta_2$ Masks the Higher-LR Optimum\n"
+        "(41.2B tokens, d = 512, batch = 512)",
+        fontsize=9.4,
     )
+    ax_a.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.8)
 
     # =========================================================================
-    # Panel B: Best LR vs Token Count at Fixed Width d = 512, beta2 >= 0.95
+    # Panel B: Best LR vs Token Count once beta2 is healthy (>= 0.95)
     # =========================================================================
     t_grid = np.logspace(math.log10(2.5e9), math.log10(6.8e10), 120)
     t_anchor = 3.5e9
@@ -931,7 +951,7 @@ def plot_fig2_lr_beta2(
         "-.",
         color="#0072B2",
         lw=1.8,
-        label="Shallower $T^{-0.346}$ (Marin #7856)",
+        label="Marin #7856 ($T^{-0.346}$)",
         zorder=2,
     )
     ax_b.plot(
@@ -940,12 +960,12 @@ def plot_fig2_lr_beta2(
         "-",
         color="#009E73",
         lw=1.8,
-        label="Shallower $T^{-0.30}$ (Delphi)",
+        label="Delphi ($T^{-0.30}$)",
         zorder=2,
     )
     ax_b.axvline(t_anchor, color="#999999", ls=":", lw=1.0, zorder=1)
     ax_b.text(
-        t_anchor * 0.96,
+        t_anchor * 0.95,
         0.69,
         "#629 ref\n(3.5B)",
         ha="right",
@@ -957,7 +977,7 @@ def plot_fig2_lr_beta2(
 
     sweeps_b = [
         (
-            "4.1B\n(1e18)",
+            "4.1B",
             w1_map[(1e18, 512)],
             [
                 w6_map["w6-b-c1e18-d512-x05"],
@@ -967,7 +987,7 @@ def plot_fig2_lr_beta2(
             ],
         ),
         (
-            "12.3B\n(3e18)",
+            "12.3B",
             w1_map[(3e18, 512)],
             [
                 w6_map["w6-b-c3e18-d512-x05-b95"],
@@ -977,7 +997,7 @@ def plot_fig2_lr_beta2(
             ],
         ),
         (
-            "41.2B\n(1e19)",
+            "41.2B",
             base_512,
             [
                 w2_map["w2-lr-c1e19-d512-x05"],
@@ -1020,20 +1040,20 @@ def plot_fig2_lr_beta2(
         capsize=3.5,
         lw=1.4,
         zorder=6,
-        label="Sweep min (+0.5 mnat band)",
+        label="Sweep min (bars = flat bowl, +0.5 mnat)",
     )
 
     ax_b.annotate(
-        f"4.1B (1e18)\n{opts_b[0]:.2f}x",
+        f"4.1B\n({opts_b[0]:.2f}x)",
         xy=(ts_b[0], opts_b[0]),
-        xytext=(6.6e9, 0.77),
+        xytext=(6.5e9, 0.78),
         fontsize=7.3,
         color="#B84B00",
         ha="center",
         arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 0.9, "shrinkB": 11},
     )
     ax_b.annotate(
-        f"12.3B (3e18)\n{opts_b[1]:.2f}x",
+        f"12.3B\n({opts_b[1]:.2f}x)",
         xy=(ts_b[1], opts_b[1]),
         xytext=(1.15e10, 0.87),
         fontsize=7.3,
@@ -1042,10 +1062,10 @@ def plot_fig2_lr_beta2(
         arrowprops={"arrowstyle": "->", "color": "#D55E00", "lw": 0.9, "shrinkB": 11},
     )
     ax_b.annotate(
-        f"41.2B (1e19): {opts_b[2]:.2f}x\n3-sweep fit: LR $\\propto T^{{{p_emp:.2f}}}$",
+        f"41.2B ({opts_b[2]:.2f}x): clears 1.0x\n3-sweep fit: LR $\\propto T^{{{p_emp:.2f}}}$",
         xy=(ts_b[2], opts_b[2]),
-        xytext=(6.4e10, 0.77),
-        fontsize=7.2,
+        xytext=(6.4e10, 0.76),
+        fontsize=7.1,
         color="#9C3800",
         fontweight="bold",
         ha="right",
@@ -1056,11 +1076,11 @@ def plot_fig2_lr_beta2(
     ax_b.text(
         0.98,
         0.97,
-        ">1x = baseline $T^{-0.5}$\ndecays too fast",
+        "Above 1.0x = baseline\ndecays LR too fast",
         transform=ax_b.transAxes,
         ha="right",
         va="top",
-        fontsize=6.9,
+        fontsize=6.8,
         color="#444444",
         bbox={"boxstyle": "round,pad=0.24", "fc": "#F8F9F9", "ec": "#CCCCCC", "alpha": 0.95},
     )
@@ -1070,14 +1090,15 @@ def plot_fig2_lr_beta2(
     ax_b.xaxis.set_major_formatter(FuncFormatter(_fmt_tokens))
     ax_b.xaxis.set_minor_formatter(plt.NullFormatter())
     ax_b.set_xlim(2.5e9, 6.8e10)
-    ax_b.set_ylim(0.66, 2.08)
+    ax_b.set_ylim(0.66, 2.12)
     ax_b.set_xlabel("Training Tokens T at Fixed Width d = 512 (log scale)")
     ax_b.set_ylabel("Best LR / Baseline LR (ratio)")
     ax_b.set_title(
-        "B. Best LR vs Token Count (fixed d = 512)\n($\\beta_2 \\geq 0.95$ throughout)",
-        fontsize=9.5,
+        "B. Once $\\beta_2$ Is Healthy, Best LR Outpaces $T^{-0.5}$\n"
+        "(fixed width d = 512, $\\beta_2 \\geq 0.95$)",
+        fontsize=9.4,
     )
-    ax_b.legend(loc="upper left", frameon=True, framealpha=0.95, fontsize=6.7)
+    ax_b.legend(loc="upper left", frameon=True, framealpha=0.95, fontsize=6.6)
 
     # =========================================================================
     # Panel C: 14 Paired Runs — Soft blue/tan region shading (LR only vs LR + beta2)
@@ -1094,29 +1115,38 @@ def plot_fig2_lr_beta2(
     ax_c.axvspan(1.0e9, 4.4e9, color="#D6EAF8", alpha=0.45, zorder=0)
     ax_c.axvspan(4.4e9, 1.8e11, color="#FDEBD0", alpha=0.42, zorder=0)
     ax_c.axvline(3.5e9, color="#888888", lw=1.0, ls=":", zorder=1)
-    ax_c.text(3.25e9, 0.18, "3.5B\nref", ha="right", va="bottom", fontsize=6.8, color="#555555")
+    ax_c.text(3.25e9, 0.16, "3.5B\nref", ha="right", va="bottom", fontsize=6.8, color="#555555")
 
     n_pure_win = sum(1 for _, d in pure_lr if d < 0)
     n_comb_win = sum(1 for _, d in combined if d < 0)
     ax_c.text(
         2.1e9,
-        0.82,
-        f"LR only\n({n_pure_win}/{len(pure_lr)} improved)",
+        0.83,
+        f"LR fix alone\n({n_pure_win}/{len(pure_lr)} improved)",
         ha="center",
         va="top",
-        fontsize=7.3,
+        fontsize=7.2,
         color="#1B4F72",
         fontweight="bold",
     )
     ax_c.text(
         2.8e10,
-        0.82,
-        f"LR + $\\beta_2$\n({n_comb_win}/{len(combined)} improved)",
+        0.83,
+        f"LR + $\\beta_2$ together\n({n_comb_win}/{len(combined)} improved)",
         ha="center",
         va="top",
-        fontsize=7.3,
+        fontsize=7.2,
         color="#935116",
         fontweight="bold",
+    )
+    ax_c.text(
+        1.12e9,
+        -0.42,
+        "<3.5B:\n$T^{-0.3}$ lowers LR",
+        ha="left",
+        va="top",
+        fontsize=6.6,
+        color="#1B4F72",
     )
 
     ax_c.scatter(
@@ -1128,7 +1158,7 @@ def plot_fig2_lr_beta2(
         linewidths=0.75,
         marker="o",
         zorder=4,
-        label="LR only (batch = 32, $\\beta_2$ = 0.974 unchanged)",
+        label="LR only (batch = 32, $\\beta_2$ healthy & unchanged)",
     )
     b_styles: list[tuple[float, str, str, str]] = [
         (1e18, "s", "#F39C12", "LR + $\\beta_2$: 1e18 FLOPs (batch 128-1,024)"),
@@ -1150,10 +1180,10 @@ def plot_fig2_lr_beta2(
         )
 
     ax_c.annotate(
-        f"Panel A run\n(41.2B, d = 512: {d_both:.2f})",
+        f"Panel A run\n({d_both:.2f} mnat)",
         xy=(both_512.tokens, d_both),
-        xytext=(5.5e9, -2.25),
-        fontsize=7.3,
+        xytext=(7.0e9, -2.28),
+        fontsize=7.2,
         color="#922B21",
         fontweight="bold",
         ha="left",
@@ -1161,10 +1191,10 @@ def plot_fig2_lr_beta2(
     )
     non_win = max(combined, key=lambda item: item[1])
     ax_c.annotate(
-        f"Only regression:\n3e18, d = {non_win[0].hidden_size} (+{non_win[1]:.2f})",
+        f"Only regression\n(+{non_win[1]:.2f} mnat)",
         xy=(non_win[0].tokens, non_win[1]),
-        xytext=(1.7e10, 0.22),
-        fontsize=7.1,
+        xytext=(1.9e10, 0.22),
+        fontsize=7.0,
         color="#444444",
         ha="left",
         arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.9, "shrinkB": 6},
@@ -1177,11 +1207,11 @@ def plot_fig2_lr_beta2(
     ax_c.set_xlabel("Training Tokens (log scale; dotted = 3.5B ref)")
     ax_c.set_ylabel("Validation Loss Change vs Baseline (mnat)")
     ax_c.set_title(
-        "C. Delphi $T^{-0.3}$ + $\\beta_2 \\geq 0.95$ Across Runs\n"
-        "(14 paired runs, 1e18 to 1e19 FLOPs)",
-        fontsize=9.5,
+        "C. Paired Checks Across Budgets\n"
+        "(Delphi $T^{-0.3}$ + $\\beta_2 \\geq 0.95$ vs baseline)",
+        fontsize=9.4,
     )
-    ax_c.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.7)
+    ax_c.legend(loc="lower left", frameon=True, framealpha=0.95, fontsize=6.6)
 
     _save_fig(fig, out_svg, preview_dir)
 
