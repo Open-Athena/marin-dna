@@ -177,21 +177,13 @@ def build_run_metadata(
                 "kind": lr_schedule.kind.value,
                 "warmup_steps": lr_schedule.warmup_steps,
                 "decay_steps": lr_schedule.decay_steps,
-                "decay_curve": (
-                    lr_schedule.decay_curve.value
-                    if lr_schedule.decay_curve is not None
-                    else None
-                ),
-                "min_lr_ratio": lr_schedule.min_lr_ratio,
             },
             "merge_windows": [
                 {
                     "name": w.name,
-                    "curve": w.curve.value,
                     "window_steps": w.window_steps,
                     "snapshot_every": w.snapshot_every,
                     "target_step": w.resolve_target_step(total_steps),
-                    "reproject_hyperball": w.reproject_hyperball,
                 }
                 for w in merge_windows
             ],
