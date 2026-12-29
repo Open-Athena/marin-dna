@@ -2136,35 +2136,64 @@ def plot_fig5_cost_and_mfu(
     ax_b.set_title("B. Small Widths Under-Utilize H100s")
     ax_b.legend(loc="upper left", frameon=True, framealpha=0.94, fontsize=7.5)
 
+    def _pack_128_hours(rows: list[RunRow], cap: int = 128) -> float:
+        jobs = sorted(
+            [(r.wall_seconds / 3600.0, int(r.world_size)) for r in rows if r.hidden_size >= 256],
+            reverse=True,
+        )
+        running: list[tuple[float, int]] = []
+        t = 0.0
+        rem = list(jobs)
+        while rem:
+            used = sum(g for _, g in running)
+            placed = False
+            for idx, (dur, g) in enumerate(rem):
+                if used + g <= cap:
+                    running.append((t + dur, g))
+                    rem.pop(idx)
+                    placed = True
+                    break
+            if not placed:
+                t = min(et for et, _ in running)
+                running = [(et, g) for et, g in running if et > t + 1e-9]
+        return max((et for et, _ in running), default=t)
+
+    wall_128 = [_pack_128_hours(grouped[b]) for b in bs]
+    fast_rows = [r for b in bs[1:5] for r in grouped[b]]
+    fast_gpuh = sum(gpuh[1:5])
+    fast_wall_128 = _pack_128_hours(fast_rows)
+
     bar_cols = ["#7F8C8D", "#0072B2", "#009E73", "#E69F00", "#D55E00", "#7E2F8E"]
     ax_c.bar(xs, gpuh, width=0.58, color=bar_cols, edgecolor="black", linewidth=0.7, zorder=3)
     for i, g in enumerate(gpuh):
+        lbl_c = f"{g:,.0f}h\n(~{wall_128[i]:.1f}h)" if i >= 3 else f"{g:,.0f}h"
         ax_c.annotate(
-            f"{g:,.0f}h",
+            lbl_c,
             xy=(i, g),
             xytext=(0, 4),
             textcoords="offset points",
             ha="center",
             va="bottom",
-            fontsize=7.8,
+            fontsize=7.5,
             fontweight="bold",
+            linespacing=1.15,
         )
     ax_c.axvspan(
         0.55,
-        3.45,
+        4.45,
         color="#EBF5FB",
-        alpha=0.5,
+        alpha=0.55,
         zorder=0,
-        label="Fast ladder (1e18-1e19: 398 GPU-h)",
+        label=f"Fast ladder (1e18-3e19:\n{fast_gpuh:,.0f} GPU-h, ~{fast_wall_128:.1f}h on 128 H100s)",
     )
     ax_c.set_yscale("log")
     ax_c.set_xticks(xs)
     ax_c.set_xticklabels(labels)
-    ax_c.set_ylim(5, 4800)
+    ax_c.set_ylim(5, 9500)
     ax_c.set_xlabel("Compute Budget C (FLOPs)")
     ax_c.set_ylabel("Total Curve Cost (H100 GPU-hours, log)")
-    ax_c.set_title("C. Total GPU-Hours per Curve")
-    ax_c.legend(loc="upper left", frameon=True, framealpha=0.94, fontsize=7.5)
+    ax_c.set_title("C. GPU-Hours (and 128-H100 Wall Time)")
+    ax_c.legend(loc="upper left", frameon=True, framealpha=0.94, fontsize=7.2)
 
     _save_fig(fig, out_svg, preview_dir)
 
