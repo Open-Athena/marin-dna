@@ -1091,7 +1091,6 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
     from marin_dna.training.checkpoint_config import CheckpointConfig
     from marin_dna.training.lr_schedule import (
         LrScheduleConfig,
-        MergeCurve,
         MergeWindowConfig,
     )
     from marin_dna.training.optimizer_config import (
@@ -1118,11 +1117,9 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
     lr_cfg = LrScheduleConfig(warmup_steps=10)
     merge_cfgs = (
         MergeWindowConfig(
-            name="final_1sqrt",
+            name="final_wsm",
             window_steps=40,
             snapshot_every=10,
-            curve=MergeCurve.ONE_MINUS_SQRT,
-            reproject_hyperball=True,
         ),
     )
     opt_cfg = HyperballOptimizerConfig(
@@ -1194,17 +1191,13 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
         "kind": "wsm",
         "warmup_steps": 10,
         "decay_steps": None,
-        "decay_curve": None,
-        "min_lr_ratio": None,
     }
     assert metadata["train"]["merge_windows"] == [
         {
-            "name": "final_1sqrt",
-            "curve": "1-sqrt",
+            "name": "final_wsm",
             "window_steps": 40,
             "snapshot_every": 10,
             "target_step": 200,
-            "reproject_hyperball": True,
         }
     ]
     assert metadata["validation"]["enabled"] is True
@@ -2192,18 +2185,18 @@ def test_triton_cuda_optimizer_matches_reference_adamh_and_muonh(
 
 
 def test_wsm_and_wsd_lr_schedules_and_theorem31_weights_match_exact_math() -> None:
-    import math
-
+    import marin_dna.training.lr_schedule as lr_schedule_mod
     from marin_dna.training.lr_schedule import (
-        DecayCurve,
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
         compute_wsm_merge_weights,
         lr_schedule_multiplier,
         validate_schedule_and_merges,
     )
+
+    for removed_symbol in ("DecayCurve", "MergeCurve", "DEFAULT_MIN_LR_RATIO"):
+        assert not hasattr(lr_schedule_mod, removed_symbol), removed_symbol
 
     # 1. WSM: linear warmup independent of total_steps, then constant 1.0 indefinitely.
     wsm = LrScheduleConfig(kind=LrScheduleKind.WSM, warmup_steps=4)
@@ -2218,75 +2211,70 @@ def test_wsm_and_wsd_lr_schedules_and_theorem31_weights_match_exact_math() -> No
     # Extending a run still in warmup does not shift earlier steps either.
     assert lr_schedule_multiplier(1, total_steps=2, config=wsm) == 0.5
 
-    # 2. WSD: linear and 1-sqrt tail decay, plus branched cooldown parity.
+    # 2. WSD: linear tail decay (1 - progress) down to exact 0.0, plus boundary cases and branch parity.
     wsd_lin = LrScheduleConfig(
         kind=LrScheduleKind.WSD,
         warmup_steps=2,
         decay_steps=4,
-        decay_curve=DecayCurve.LINEAR,
     )
-    assert wsd_lin.min_lr_ratio == pytest.approx(0.05)
     vals_lin = [
         lr_schedule_multiplier(s, total_steps=10, config=wsd_lin) for s in range(10)
     ]
     assert vals_lin[:6] == [0.5, 1.0, 1.0, 1.0, 1.0, 1.0]
-    assert vals_lin[6:] == pytest.approx([0.7625, 0.525, 0.2875, 0.05])
-
-    wsd_sqrt = LrScheduleConfig(
-        kind=LrScheduleKind.WSD,
-        warmup_steps=2,
-        decay_steps=4,
-        decay_curve=DecayCurve.ONE_MINUS_SQRT,
-        min_lr_ratio=0.1,
-    )
-    vals_sqrt = [
-        lr_schedule_multiplier(s, total_steps=10, config=wsd_sqrt) for s in range(10)
-    ]
-    expected_tail = [0.1 + 0.9 * (1.0 - math.sqrt(k / 4.0)) for k in (1, 2, 3, 4)]
-    assert vals_sqrt[:6] == [0.5, 1.0, 1.0, 1.0, 1.0, 1.0]
-    assert vals_sqrt[6:] == pytest.approx(expected_tail)
+    assert vals_lin[6:] == pytest.approx([0.75, 0.5, 0.25, 0.0])
+    assert vals_lin[-1] == 0.0
+    assert lr_schedule_multiplier(10, total_steps=10, config=wsd_lin) == 0.0
 
     # Branched WSD cooldown from step 6 with warmup_steps=0 matches single-run tail identically.
     branch_wsd = LrScheduleConfig(
         kind=LrScheduleKind.WSD,
         warmup_steps=0,
         decay_steps=4,
-        decay_curve=DecayCurve.ONE_MINUS_SQRT,
-        min_lr_ratio=0.1,
     )
     assert [
         lr_schedule_multiplier(s, total_steps=10, config=branch_wsd)
         for s in range(6, 10)
-    ] == pytest.approx(expected_tail)
+    ] == pytest.approx([0.75, 0.5, 0.25, 0.0])
 
-    # 3. Theorem 3.1 weights: exact N=1, mean, 1-sqrt, and telescoping SGD oracle.
-    assert compute_wsm_merge_weights(1, MergeCurve.MEAN) == (1.0,)
-    assert compute_wsm_merge_weights(1, MergeCurve.ONE_MINUS_SQRT) == (1.0,)
-    assert compute_wsm_merge_weights(5, MergeCurve.MEAN) == pytest.approx([0.2] * 5)
+    # Boundary schedules: single decay step and all-decay schedule.
+    wsd_one = LrScheduleConfig(kind=LrScheduleKind.WSD, warmup_steps=0, decay_steps=1)
+    assert [
+        lr_schedule_multiplier(s, total_steps=3, config=wsd_one) for s in range(3)
+    ] == [1.0, 1.0, 0.0]
+    wsd_all = LrScheduleConfig(kind=LrScheduleKind.WSD, warmup_steps=0, decay_steps=4)
+    assert [
+        lr_schedule_multiplier(s, total_steps=4, config=wsd_all) for s in range(4)
+    ] == pytest.approx([0.75, 0.5, 0.25, 0.0])
+
+    # 3. Theorem 3.1 uniform weights: exact c_j = 1 / N and telescoping SGD oracle for w_j = 1 - j / N.
+    assert compute_wsm_merge_weights(1) == (1.0,)
+    assert compute_wsm_merge_weights(5) == pytest.approx([0.2] * 5)
 
     rng = np.random.default_rng(7)
-    for curve in (MergeCurve.MEAN, MergeCurve.ONE_MINUS_SQRT):
-        for n in (2, 4, 7):
-            coeffs = compute_wsm_merge_weights(n, curve)
-            assert sum(coeffs) == pytest.approx(1.0, abs=1e-12)
-            assert all(c > 0.0 for c in coeffs)
-            # Independent telescoping oracle: sum_j c_j * theta_j == theta_0 + sum_{k=1}^{N-1} w(k/N) * delta_k.
-            theta_0 = rng.normal(size=8)
-            deltas = rng.normal(size=(n - 1, 8))
-            snapshots = [theta_0]
-            for d in deltas:
-                snapshots.append(snapshots[-1] + d)
-            merged = sum(c * s for c, s in zip(coeffs, snapshots, strict=True))
-            w_vals = [
-                1.0 - (k / n) if curve is MergeCurve.MEAN else 1.0 - math.sqrt(k / n)
-                for k in range(1, n)
-            ]
-            oracle = theta_0 + sum(w * d for w, d in zip(w_vals, deltas, strict=True))
-            np.testing.assert_allclose(merged, oracle, atol=1e-12, rtol=1e-12)
+    for n in (2, 4, 7):
+        coeffs = compute_wsm_merge_weights(n)
+        assert coeffs == (1.0 / float(n),) * n
+        assert sum(coeffs) == pytest.approx(1.0, abs=1e-12)
+        assert all(c > 0.0 for c in coeffs)
+        # Independent telescoping oracle: sum_j c_j * theta_j == theta_0 + sum_{k=1}^{N-1} (1 - k/N) * delta_k.
+        theta_0 = rng.normal(size=8)
+        deltas = rng.normal(size=(n - 1, 8))
+        snapshots = [theta_0]
+        for d in deltas:
+            snapshots.append(snapshots[-1] + d)
+        merged = sum(c * s for c, s in zip(coeffs, snapshots, strict=True))
+        w_vals = [1.0 - (k / n) for k in range(1, n)]
+        oracle = theta_0 + sum(w * d for w, d in zip(w_vals, deltas, strict=True))
+        np.testing.assert_allclose(merged, oracle, atol=1e-12, rtol=1e-12)
+
+    for bad_n in (0, -1, True):
+        with pytest.raises(ValueError, match="num_snapshots"):
+            compute_wsm_merge_weights(bad_n)  # type: ignore[arg-type]
 
     # 4. Snapshot scheduling semantics and contradiction rejection.
     w_end = MergeWindowConfig(name="end", window_steps=6, snapshot_every=2)
     assert w_end.snapshot_steps(10) == (6, 8, 10)
+    assert w_end.merge_weights(10) == pytest.approx([1.0 / 3.0] * 3)
     w_single = MergeWindowConfig(name="one", window_steps=3, snapshot_every=3)
     assert w_single.snapshot_steps(10) == (10,)
     assert w_single.merge_weights(10) == (1.0,)
@@ -2296,8 +2284,14 @@ def test_wsm_and_wsd_lr_schedules_and_theorem31_weights_match_exact_math() -> No
 
     with pytest.raises(ValueError, match="WSM schedule does not accept"):
         LrScheduleConfig(kind=LrScheduleKind.WSM, decay_steps=5)
-    with pytest.raises(ValueError, match="WSM schedule does not accept"):
-        LrScheduleConfig(kind=LrScheduleKind.WSM, min_lr_ratio=0.05)
+    for bad_lr_kwarg in ({"decay_curve": "linear"}, {"min_lr_ratio": 0.05}):
+        with pytest.raises(TypeError):
+            LrScheduleConfig(kind=LrScheduleKind.WSD, decay_steps=4, **bad_lr_kwarg)  # type: ignore[call-arg]
+    for bad_merge_kwarg in ({"curve": "mean"}, {"reproject_hyperball": True}):
+        with pytest.raises(TypeError):
+            MergeWindowConfig(
+                name="bad", window_steps=4, snapshot_every=2, **bad_merge_kwarg
+            )  # type: ignore[call-arg]
     with pytest.raises(ValueError, match="MergeWindowConfig.name"):
         MergeWindowConfig(name="eval.10k", window_steps=4, snapshot_every=2)
     with pytest.raises(ValueError, match="exceeds total_steps"):
@@ -2352,10 +2346,8 @@ def test_wsd_single_run_and_branched_cooldown_end_to_end(tmp_path: Path) -> None
 
     from marin_dna.training.checkpoint_config import CheckpointConfig
     from marin_dna.training.lr_schedule import (
-        DecayCurve,
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
         lr_schedule_multiplier,
     )
@@ -2366,13 +2358,11 @@ def test_wsd_single_run_and_branched_cooldown_end_to_end(tmp_path: Path) -> None
     spec = _tiny_test_spec()
     peak_lr = 1e-2
 
-    # Single-run WSD (1-sqrt) checks exact per-step optim/lr in metrics.jsonl.
+    # Single-run WSD (linear to 0.0) checks exact per-step optim/lr in metrics.jsonl.
     wsd_cfg = LrScheduleConfig(
         kind=LrScheduleKind.WSD,
         warmup_steps=2,
         decay_steps=4,
-        decay_curve=DecayCurve.ONE_MINUS_SQRT,
-        min_lr_ratio=0.05,
     )
     wsd_metrics = tmp_path / "wsd_single.jsonl"
     res_single = run_training(
@@ -2402,6 +2392,7 @@ def test_wsd_single_run_and_branched_cooldown_end_to_end(tmp_path: Path) -> None
             for s in range(8)
         ]
     )
+    assert rows[-1]["optim/lr"] == 0.0
 
     # WSM run saving permanent checkpoint at step 4 (while a merge window is active at step 4!)
     wsm_perm = tmp_path / "wsm_perm"
@@ -2424,7 +2415,6 @@ def test_wsd_single_run_and_branched_cooldown_end_to_end(tmp_path: Path) -> None
                     name="tail",
                     window_steps=6,
                     snapshot_every=2,
-                    curve=MergeCurve.MEAN,
                     target_step=6,
                 ),
             ),
@@ -2444,8 +2434,6 @@ def test_wsd_single_run_and_branched_cooldown_end_to_end(tmp_path: Path) -> None
         kind=LrScheduleKind.WSD,
         warmup_steps=0,
         decay_steps=4,
-        decay_curve=DecayCurve.LINEAR,
-        min_lr_ratio=0.05,
     )
     res_branch = run_training(
         TrainRunConfig(
@@ -2481,6 +2469,7 @@ def test_wsd_single_run_and_branched_cooldown_end_to_end(tmp_path: Path) -> None
             for s in range(4, 8)
         ]
     )
+    assert b_rows[-1]["optim/lr"] == 0.0
     # Parent checkpoint root stays completely unmodified (still at step 4).
     parent_latest = json.loads((wsm_perm / "latest.json").read_text(encoding="utf-8"))
     assert parent_latest["step"] == 4
@@ -2539,7 +2528,58 @@ def test_wsd_single_run_and_branched_cooldown_end_to_end(tmp_path: Path) -> None
         )
 
 
-def test_wsm_multi_accumulator_exact_average_reprojection_and_zero_inactive_state(
+def test_read_legacy_merge_metadata_ignores_pruned_keys(tmp_path: Path) -> None:
+    pytest.importorskip("torch")
+
+    from marin_dna.training.merging import (
+        _MERGE_METADATA_FILENAME,
+        read_merged_checkpoint_metadata,
+    )
+
+    for idx, extra in enumerate(
+        (
+            {"curve": "1-sqrt", "reproject_hyperball": True},
+            {"curve": "mean", "reproject_hyperball": False},
+            {},
+        )
+    ):
+        ckpt_dir = tmp_path / f"legacy_{idx}"
+        ckpt_dir.mkdir()
+        payload = {
+            "name": "end_mean",
+            "window_steps": 6,
+            "snapshot_every": 2,
+            "target_step": 8,
+            "snapshot_steps": [4, 6, 8],
+            "weights": [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0],
+            "checkpoint_uri": str(ckpt_dir),
+            "total_tokens": 512,
+            "total_flops": 1.25e9,
+            "git_sha": "abc123",
+            "timestamp_unix": 1700000000.0,
+            **extra,
+        }
+        (ckpt_dir / _MERGE_METADATA_FILENAME).write_text(
+            json.dumps(payload), encoding="utf-8"
+        )
+        commit = read_merged_checkpoint_metadata(str(ckpt_dir))
+        assert commit is not None
+        assert commit.name == "end_mean"
+        assert commit.window_steps == 6
+        assert commit.snapshot_every == 2
+        assert commit.target_step == 8
+        assert commit.snapshot_steps == (4, 6, 8)
+        assert commit.weights == pytest.approx([1.0 / 3.0] * 3)
+        assert commit.checkpoint_uri == str(ckpt_dir)
+        assert commit.total_tokens == 512
+        assert commit.total_flops == pytest.approx(1.25e9)
+        assert commit.git_sha == "abc123"
+        assert commit.timestamp_unix == pytest.approx(1700000000.0)
+        assert not hasattr(commit, "curve")
+        assert not hasattr(commit, "reproject_hyperball")
+
+
+def test_wsm_multi_accumulator_exact_uniform_average_and_zero_inactive_state(
     tmp_path: Path,
 ) -> None:
     torch = pytest.importorskip("torch")
@@ -2552,7 +2592,6 @@ def test_wsm_multi_accumulator_exact_average_reprojection_and_zero_inactive_stat
     from marin_dna.training.lr_schedule import (
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
         compute_wsm_merge_weights,
     )
@@ -2609,8 +2648,6 @@ def test_wsm_multi_accumulator_exact_average_reprojection_and_zero_inactive_stat
     # 2. Multi-accumulator WSM run:
     #    - mid_mean: steps (2, 4), flushes at step 4 (mid-run milestone)
     #    - end_mean: steps (4, 6, 8), flushes at step 8
-    #    - end_1sqrt: steps (4, 6, 8), flushes at step 8
-    #    - end_1sqrt_reproj: steps (4, 6, 8), reproject_hyperball=True, flushes at step 8
     perm_root = tmp_path / "wsm_perm"
     temp_root = tmp_path / "wsm_tmp"
     wsm_metrics = tmp_path / "wsm_metrics.jsonl"
@@ -2619,27 +2656,12 @@ def test_wsm_multi_accumulator_exact_average_reprojection_and_zero_inactive_stat
             name="mid_mean",
             window_steps=4,
             snapshot_every=2,
-            curve=MergeCurve.MEAN,
             target_step=4,
         ),
         MergeWindowConfig(
             name="end_mean",
             window_steps=6,
             snapshot_every=2,
-            curve=MergeCurve.MEAN,
-        ),
-        MergeWindowConfig(
-            name="end_1sqrt",
-            window_steps=6,
-            snapshot_every=2,
-            curve=MergeCurve.ONE_MINUS_SQRT,
-        ),
-        MergeWindowConfig(
-            name="end_1sqrt_reproj",
-            window_steps=6,
-            snapshot_every=2,
-            curve=MergeCurve.ONE_MINUS_SQRT,
-            reproject_hyperball=True,
         ),
     )
     res_wsm = run_training(
@@ -2692,73 +2714,60 @@ def test_wsm_multi_accumulator_exact_average_reprojection_and_zero_inactive_stat
 
     assert _wsm_windows_in_ckpt(temp_root / "step_00000001") == set()
     assert _wsm_windows_in_ckpt(temp_root / "step_00000002") == {"mid_mean"}
-    assert _wsm_windows_in_ckpt(temp_root / "step_00000004") == {
-        "end_mean",
-        "end_1sqrt",
-        "end_1sqrt_reproj",
-    }
+    assert _wsm_windows_in_ckpt(temp_root / "step_00000004") == {"end_mean"}
     assert _wsm_windows_in_ckpt(perm_root / "step_00000008") == set()
 
-    # Verify all 4 weights-only merged artifacts exist under permanent_root/merged/,
-    # contain zero optimizer keys, and match independent weighted-average oracles.
+    # Verify both weights-only merged artifacts exist under permanent_root/merged/,
+    # contain zero optimizer keys, omit pruned metadata keys, and equal exact uniform
+    # unweighted averages without Hyperball sphere reprojection.
     by_name = {c["name"]: c for c in res_wsm["merged_checkpoints"]}
-    assert set(by_name.keys()) == {
-        "mid_mean",
-        "end_mean",
-        "end_1sqrt",
-        "end_1sqrt_reproj",
-    }
+    assert set(by_name.keys()) == {"mid_mean", "end_mean"}
 
-    for name, snap_steps, curve, reproj in (
-        ("mid_mean", (2, 4), MergeCurve.MEAN, False),
-        ("end_mean", (4, 6, 8), MergeCurve.MEAN, False),
-        ("end_1sqrt", (4, 6, 8), MergeCurve.ONE_MINUS_SQRT, False),
-        ("end_1sqrt_reproj", (4, 6, 8), MergeCurve.ONE_MINUS_SQRT, True),
+    for name, snap_steps in (
+        ("mid_mean", (2, 4)),
+        ("end_mean", (4, 6, 8)),
     ):
         uri = by_name[name]["checkpoint_uri"]
         merged_meta = dcp.FileSystemReader(uri).read_metadata()
         assert all(k.startswith("model.") for k in merged_meta.state_dict_metadata)
         assert not any("optimizer" in k for k in merged_meta.state_dict_metadata)
 
+        raw_meta = json.loads(
+            (Path(uri) / "merge_metadata.json").read_text(encoding="utf-8")
+        )
+        assert "curve" not in raw_meta
+        assert "reproject_hyperball" not in raw_meta
+
         loaded_model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
         commit = load_merged_checkpoint(loaded_model, uri)
         assert commit is not None
         assert commit.name == name
         assert commit.snapshot_steps == snap_steps
-        assert commit.reproject_hyperball is reproj
+        assert not hasattr(commit, "curve")
+        assert not hasattr(commit, "reproject_hyperball")
 
-        coeffs = compute_wsm_merge_weights(len(snap_steps), curve)
+        coeffs = compute_wsm_merge_weights(len(snap_steps))
+        assert coeffs == pytest.approx([1.0 / len(snap_steps)] * len(snap_steps))
         loaded_sd = loaded_model.state_dict()
         param_names = {n for n, _ in loaded_model.named_parameters()}
         final_live_sd = ref_snaps[snap_steps[-1]]
 
-        # Router bias persistent buffer must be weighted-averaged too.
+        # Router bias persistent buffer must be uniformly averaged too.
         assert "model.layers.0.moe.router_bias" in loaded_sd
+        saw_norm_shrinkage = False
         for k, actual in loaded_sd.items():
             expected = sum(
                 c * ref_snaps[s][k] for c, s in zip(coeffs, snap_steps, strict=True)
             )
-            if reproj and k in param_names and is_hyperball_constrained(k, actual):
-                if actual.ndim == 2:
-                    t_norm = final_live_sd[k].norm()
-                    expected = expected * (t_norm / expected.norm())
-                    assert float(actual.float().norm()) == pytest.approx(
-                        float(t_norm), rel=1e-5
-                    )
-                else:
-                    rdims = tuple(range(1, actual.ndim))
-                    t_norm = (
-                        final_live_sd[k].square().sum(dim=rdims, keepdim=True).sqrt()
-                    )
-                    e_norm = expected.square().sum(dim=rdims, keepdim=True).sqrt()
-                    expected = expected * (t_norm / e_norm)
-                    torch.testing.assert_close(
-                        actual.float().square().sum(dim=rdims, keepdim=True).sqrt(),
-                        t_norm,
-                        atol=1e-5,
-                        rtol=1e-5,
-                    )
             torch.testing.assert_close(actual.float(), expected, atol=1e-5, rtol=1e-5)
+            if (
+                k in param_names
+                and actual.ndim == 2
+                and is_hyperball_constrained(k, actual)
+                and float(actual.float().norm()) < float(final_live_sd[k].norm()) - 1e-6
+            ):
+                saw_norm_shrinkage = True
+        assert saw_norm_shrinkage
 
 
 def test_wsm_hard_kill_and_sigterm_resume_fidelity_across_active_merge_window(
@@ -2775,7 +2784,6 @@ def test_wsm_hard_kill_and_sigterm_resume_fidelity_across_active_merge_window(
     from marin_dna.training.lr_schedule import (
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
     )
     from marin_dna.training.merging import load_merged_checkpoint
@@ -2786,17 +2794,14 @@ def test_wsm_hard_kill_and_sigterm_resume_fidelity_across_active_merge_window(
     spec = _tiny_test_spec()
     windows = (
         MergeWindowConfig(
-            name="w_1sqrt",
+            name="w_every2",
             window_steps=6,
             snapshot_every=2,
-            curve=MergeCurve.ONE_MINUS_SQRT,
         ),
         MergeWindowConfig(
-            name="w_mean_reproj",
+            name="w_every1",
             window_steps=6,
-            snapshot_every=2,
-            curve=MergeCurve.MEAN,
-            reproject_hyperball=True,
+            snapshot_every=1,
         ),
     )
 
@@ -2836,7 +2841,7 @@ from pathlib import Path
 from marin_dna.models.bimamba_moe.spec import BiMamba2MoeSpec
 from marin_dna.training.checkpoint_config import CheckpointConfig
 from marin_dna.training.lr_schedule import (
-    LrScheduleConfig, LrScheduleKind, MergeCurve, MergeWindowConfig,
+    LrScheduleConfig, LrScheduleKind, MergeWindowConfig,
 )
 from marin_dna.training.optimizers import HyperballOptimizerConfig, OptimizerKind
 from marin_dna.training.trainer import TrainRunConfig, run_training
@@ -2861,8 +2866,8 @@ run_training(TrainRunConfig(
     optimizer=HyperballOptimizerConfig(kind=OptimizerKind.ADAMH, learning_rate=1e-2),
     lr_schedule=LrScheduleConfig(kind=LrScheduleKind.WSM, warmup_steps=1),
     merge_windows=(
-        MergeWindowConfig(name="w_1sqrt", window_steps=6, snapshot_every=2, curve=MergeCurve.ONE_MINUS_SQRT),
-        MergeWindowConfig(name="w_mean_reproj", window_steps=6, snapshot_every=2, curve=MergeCurve.MEAN, reproject_hyperball=True),
+        MergeWindowConfig(name="w_every2", window_steps=6, snapshot_every=2),
+        MergeWindowConfig(name="w_every1", window_steps=6, snapshot_every=1),
     ),
     seq_len=32,
     global_batch_size=2,
@@ -2940,7 +2945,7 @@ from pathlib import Path
 from marin_dna.models.bimamba_moe.spec import BiMamba2MoeSpec
 from marin_dna.training.checkpoint_config import CheckpointConfig
 from marin_dna.training.lr_schedule import (
-    LrScheduleConfig, LrScheduleKind, MergeCurve, MergeWindowConfig,
+    LrScheduleConfig, LrScheduleKind, MergeWindowConfig,
 )
 from marin_dna.training.optimizers import HyperballOptimizerConfig, OptimizerKind
 from marin_dna.training.telemetry import MetricsTracker
@@ -2971,8 +2976,8 @@ res = run_training(TrainRunConfig(
     optimizer=HyperballOptimizerConfig(kind=OptimizerKind.ADAMH, learning_rate=1e-2),
     lr_schedule=LrScheduleConfig(kind=LrScheduleKind.WSM, warmup_steps=1),
     merge_windows=(
-        MergeWindowConfig(name="w_1sqrt", window_steps=6, snapshot_every=2, curve=MergeCurve.ONE_MINUS_SQRT),
-        MergeWindowConfig(name="w_mean_reproj", window_steps=6, snapshot_every=2, curve=MergeCurve.MEAN, reproject_hyperball=True),
+        MergeWindowConfig(name="w_every2", window_steps=6, snapshot_every=2),
+        MergeWindowConfig(name="w_every1", window_steps=6, snapshot_every=1),
     ),
     seq_len=32,
     global_batch_size=2,
@@ -3022,7 +3027,7 @@ assert res["final_step"] == 5
     sig_uris = {c["name"]: c["checkpoint_uri"] for c in res_sig["merged_checkpoints"]}
 
     # Bitwise-identical merged weights across uninterrupted, hard-kill resume, and SIGTERM resume.
-    for name in ("w_1sqrt", "w_mean_reproj"):
+    for name in ("w_every2", "w_every1"):
         m_ref = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
         m_hk = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
         m_sig = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
@@ -3058,7 +3063,6 @@ assert res["final_step"] == 5
                         name="brand_new_window",
                         window_steps=6,
                         snapshot_every=2,
-                        curve=MergeCurve.MEAN,
                     ),
                 ),
                 seq_len=32,
@@ -3070,20 +3074,13 @@ assert res["final_step"] == 5
             )
         )
 
-    # Changing curve or (window_steps, snapshot_every) mid-window (even when count/last at
-    # step 5 match!) must fail fast instead of mixing incompatible Theorem 3.1 weights.
+    # Changing (window_steps, snapshot_every) mid-window (even when count/last at
+    # step 5 match!) must fail fast instead of mixing incompatible merge windows.
     for mutated_w1 in (
         MergeWindowConfig(
-            name="w_1sqrt",
-            window_steps=6,
-            snapshot_every=2,
-            curve=MergeCurve.MEAN,
-        ),
-        MergeWindowConfig(
-            name="w_1sqrt",
+            name="w_every2",
             window_steps=5,
             snapshot_every=4,
-            curve=MergeCurve.ONE_MINUS_SQRT,
         ),
     ):
         with pytest.raises(ValueError, match="Checkpoint merge config mismatch"):
@@ -3138,7 +3135,6 @@ def _fsdp_ep_wsm_worker(
     from marin_dna.training.lr_schedule import (
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
     )
     from marin_dna.training.merging import load_merged_checkpoint
@@ -3155,15 +3151,12 @@ def _fsdp_ep_wsm_worker(
                 name="mid_mean",
                 window_steps=4,
                 snapshot_every=2,
-                curve=MergeCurve.MEAN,
                 target_step=4,
             ),
             MergeWindowConfig(
-                name="end_1sqrt_reproj",
+                name="end_mean",
                 window_steps=6,
                 snapshot_every=2,
-                curve=MergeCurve.ONE_MINUS_SQRT,
-                reproject_hyperball=True,
             ),
         )
         ref_res = run_training(
@@ -3223,12 +3216,12 @@ def _fsdp_ep_wsm_worker(
         ref_uri = next(
             c["checkpoint_uri"]
             for c in ref_res["merged_checkpoints"]
-            if c["name"] == "end_1sqrt_reproj"
+            if c["name"] == "end_mean"
         )
         res_uri = next(
             c["checkpoint_uri"]
             for c in p2["merged_checkpoints"]
-            if c["name"] == "end_1sqrt_reproj"
+            if c["name"] == "end_mean"
         )
         m_ref_sharded = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
         apply_fsdp2(
@@ -3315,22 +3308,20 @@ def test_fsdp2_ep_wsm_multi_accumulator_resume_and_cross_topology_merged_load(
     unsharded = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
     commit = load_merged_checkpoint(unsharded, payload["ref_uri"])
     assert commit is not None
-    assert commit.reproject_hyperball is True
+    assert not hasattr(commit, "curve")
+    assert not hasattr(commit, "reproject_hyperball")
     for k, v in sd_ref.items():
         assert torch.equal(v, unsharded.state_dict()[k]), (
             f"cross-topology load mismatch on {k}"
         )
 
 
-def test_router_weights_excluded_from_hyperball_optimizer_and_wsm_reprojection() -> (
-    None
-):
+def test_router_weights_excluded_from_hyperball_optimizer() -> None:
     torch = pytest.importorskip("torch")
     pytest.importorskip("transformers")
 
     from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
     from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
-    from marin_dna.training.merging import _reproject_hyperball_buffers_inplace
     from marin_dna.training.optimizers import (
         HyperballOptimizerConfig,
         MarinHyperballOptimizer,
@@ -3371,19 +3362,6 @@ def test_router_weights_excluded_from_hyperball_optimizer_and_wsm_reprojection()
             model.model.layers[0].mamba_fwd.in_proj.weight.detach().norm()
         ) == pytest.approx(init_in_proj_norm, rel=1e-5)
         assert float(opt.compute_hyperball_max_drift()) < 1e-4
-
-        # WSM Hyperball reprojection must leave router weights untouched while reprojecting constrained matrices.
-        buffers = {
-            k: v.detach().float().clone() * 0.5 for k, v in model.state_dict().items()
-        }
-        router_before = buffers[router_name].clone()
-        _reproject_hyperball_buffers_inplace(buffers, model)
-        torch.testing.assert_close(
-            buffers[router_name], router_before, atol=0.0, rtol=0.0
-        )
-        assert float(
-            buffers["model.layers.0.mamba_fwd.in_proj.weight"].norm()
-        ) == pytest.approx(init_in_proj_norm, rel=1e-5)
 
 
 def test_softmask_repeat_weighting_loss_and_gradients_match_oracle() -> None:
@@ -3843,7 +3821,6 @@ def test_decontaminated_validation_determinism_batch_invariance_and_checkpoint_f
     from marin_dna.training.lr_schedule import (
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
     )
     from marin_dna.training.optimizers import HyperballOptimizerConfig, OptimizerKind
@@ -3979,15 +3956,12 @@ def test_decontaminated_validation_determinism_batch_invariance_and_checkpoint_f
                     name="mid_wsm",
                     window_steps=3,
                     snapshot_every=1,
-                    curve=MergeCurve.MEAN,
                     target_step=3,
                 ),
                 MergeWindowConfig(
                     name="final_wsm",
                     window_steps=3,
                     snapshot_every=1,
-                    curve=MergeCurve.ONE_MINUS_SQRT,
-                    reproject_hyperball=True,
                 ),
             ),
             seq_len=32,
@@ -4351,7 +4325,6 @@ def _fsdp_cp_ep_eval_worker(
     from marin_dna.training.lr_schedule import (
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
     )
     from marin_dna.training.optimizers import HyperballOptimizerConfig, OptimizerKind
@@ -4389,9 +4362,7 @@ def _fsdp_cp_ep_eval_worker(
                         name="mid",
                         window_steps=2,
                         snapshot_every=1,
-                        curve=MergeCurve.MEAN,
                         target_step=2,
-                        reproject_hyperball=True,
                     ),
                 ),
                 seq_len=32,
@@ -4449,7 +4420,6 @@ def test_fsdp2_cp_ep_softmask_tripwires_and_in_memory_wsm_eval(
     from marin_dna.training.lr_schedule import (
         LrScheduleConfig,
         LrScheduleKind,
-        MergeCurve,
         MergeWindowConfig,
     )
     from marin_dna.training.optimizers import HyperballOptimizerConfig, OptimizerKind
@@ -4481,9 +4451,7 @@ def test_fsdp2_cp_ep_softmask_tripwires_and_in_memory_wsm_eval(
                     name="mid",
                     window_steps=2,
                     snapshot_every=1,
-                    curve=MergeCurve.MEAN,
                     target_step=2,
-                    reproject_hyperball=True,
                 ),
             ),
             seq_len=32,

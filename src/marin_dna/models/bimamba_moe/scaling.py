@@ -16,13 +16,8 @@ from marin_dna.models.bimamba_moe.tokenization import VOCAB_SIZE
 DEFAULT_SEQ_LEN = 8192
 DEFAULT_MIN_BATCH_SIZE = 32
 DEFAULT_TARGET_STEPS = 2**14
-DEFAULT_WSD_MIN_LR_RATIO = 0.05
 DEFAULT_WSM_WINDOW_FRACTION = 0.20
-DEFAULT_WSM_MERGE_MODE = "mean"
-DEFAULT_WSM_REPROJECT_HYPERBALL = False
 _SUPPORTED_LR_SCHEDULES = ("wsm", "wsd")
-_SUPPORTED_WSD_DECAY_CURVES = ("linear", "1-sqrt")
-_SUPPORTED_WSM_MERGE_MODES = ("mean", "1-sqrt")
 
 
 def _is_positive_int(value: object) -> bool:
@@ -55,11 +50,7 @@ class ScaledTrainConfig:
     lr_schedule: str
     wsm_window_steps: int | None = None
     wsm_window_fraction: float | None = None
-    wsm_merge_mode: str | None = None
-    wsm_reproject_hyperball: bool | None = None
     decay_steps: int | None = None
-    decay_curve: str | None = None
-    min_lr_ratio: float | None = None
 
 
 @dataclass(frozen=True)
@@ -117,11 +108,7 @@ class ScalingHeuristic:
     warmup_fraction: float = 0.01
     lr_schedule: str = "wsm"
     wsm_window_fraction: float | None = None
-    wsm_merge_mode: str | None = None
-    wsm_reproject_hyperball: bool | None = None
     decay_fraction: float | None = None
-    decay_curve: str | None = None
-    min_lr_ratio: float | None = None
 
     target_steps: int = DEFAULT_TARGET_STEPS
     min_batch_size: int = DEFAULT_MIN_BATCH_SIZE
@@ -177,14 +164,8 @@ class ScalingHeuristic:
             )
 
         if self.lr_schedule == "wsm":
-            if (
-                self.decay_fraction is not None
-                or self.decay_curve is not None
-                or self.min_lr_ratio is not None
-            ):
-                raise ValueError(
-                    "WSM schedule does not accept decay_fraction, decay_curve, or min_lr_ratio"
-                )
+            if self.decay_fraction is not None:
+                raise ValueError("WSM schedule does not accept decay_fraction")
             if self.wsm_window_fraction is None:
                 object.__setattr__(
                     self, "wsm_window_fraction", DEFAULT_WSM_WINDOW_FRACTION
@@ -197,33 +178,10 @@ class ScalingHeuristic:
                     "wsm_window_fraction must be in (0.0, 1.0], got "
                     f"{self.wsm_window_fraction!r}"
                 )
-            if self.wsm_merge_mode is None:
-                object.__setattr__(self, "wsm_merge_mode", DEFAULT_WSM_MERGE_MODE)
-            elif self.wsm_merge_mode not in _SUPPORTED_WSM_MERGE_MODES:
-                raise ValueError(
-                    f"wsm_merge_mode must be one of {_SUPPORTED_WSM_MERGE_MODES}, "
-                    f"got {self.wsm_merge_mode!r}"
-                )
-            if self.wsm_reproject_hyperball is None:
-                object.__setattr__(
-                    self, "wsm_reproject_hyperball", DEFAULT_WSM_REPROJECT_HYPERBALL
-                )
-            elif not isinstance(self.wsm_reproject_hyperball, bool):
-                raise ValueError(
-                    "wsm_reproject_hyperball must be a bool, got "
-                    f"{self.wsm_reproject_hyperball!r}"
-                )
             return
 
-        if (
-            self.wsm_window_fraction is not None
-            or self.wsm_merge_mode is not None
-            or self.wsm_reproject_hyperball is not None
-        ):
-            raise ValueError(
-                "WSD schedule does not accept wsm_window_fraction, wsm_merge_mode, "
-                "or wsm_reproject_hyperball"
-            )
+        if self.wsm_window_fraction is not None:
+            raise ValueError("WSD schedule does not accept wsm_window_fraction")
         if self.decay_fraction is None or not (0.0 < self.decay_fraction <= 1.0):
             raise ValueError(
                 f"WSD schedule requires decay_fraction in (0.0, 1.0], got {self.decay_fraction!r}"
@@ -232,18 +190,6 @@ class ScalingHeuristic:
             raise ValueError(
                 f"WSD warmup_fraction ({self.warmup_fraction}) + decay_fraction "
                 f"({self.decay_fraction}) cannot exceed 1.0"
-            )
-        if self.decay_curve is None:
-            object.__setattr__(self, "decay_curve", "linear")
-        elif self.decay_curve not in _SUPPORTED_WSD_DECAY_CURVES:
-            raise ValueError(
-                f"decay_curve must be one of {_SUPPORTED_WSD_DECAY_CURVES}, got {self.decay_curve!r}"
-            )
-        if self.min_lr_ratio is None:
-            object.__setattr__(self, "min_lr_ratio", DEFAULT_WSD_MIN_LR_RATIO)
-        elif not (0.0 <= self.min_lr_ratio <= 1.0):
-            raise ValueError(
-                f"min_lr_ratio must be in [0.0, 1.0], got {self.min_lr_ratio!r}"
             )
 
     def build_model_spec(self, hidden_size: int) -> BiMamba2MoeSpec:
@@ -388,11 +334,7 @@ class ScalingHeuristic:
             lr_schedule=self.lr_schedule,
             wsm_window_steps=wsm_window_steps,
             wsm_window_fraction=self.wsm_window_fraction,
-            wsm_merge_mode=self.wsm_merge_mode,
-            wsm_reproject_hyperball=self.wsm_reproject_hyperball,
             decay_steps=decay_steps,
-            decay_curve=self.decay_curve,
-            min_lr_ratio=self.min_lr_ratio,
         )
         return ScalingRecommendation(
             model_spec=model_spec,

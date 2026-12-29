@@ -6,6 +6,15 @@ Inspect any entry: `git fetch origin <ref> && git show <ref>:<path>`
 
 ---
 
+## issue-646 · Standardize WSM and WSD onto one mathematically equivalent pair
+
+- **Ref:** `refs/archive/issue-646` · **Commit:** [`6a959291`](https://github.com/Open-Athena/marin-dna/tree/6a959291ce16a4981818c2dda6602402b4127954/pipelines/issue-646) · **PR:** `#647` · **Path:** `pipelines/issue-646/`
+- **Scope:** Mixed PR pruning `src/marin_dna/` WSM merging and WSD cooldown down to uniform `mean` WSM (`c_j = 1 / N`, no Hyperball reprojection) paired with zero-floor `linear` WSD cooldown (`1 - progress`), removing `DecayCurve`, `MergeCurve`, `min_lr_ratio`, `1-sqrt` curves, and `reproject_hyperball` across `lr_schedule.py`, `merging.py`, `scaling.py`, `telemetry.py`, and tests while preserving legacy `merge_metadata.json` compatibility (`curve`, `reproject_hyperball` ignored) and unchanged `ScalingHeuristic` calibration constants; pre-prune limit-equivalence simulation archived here.
+- **Outputs:** Zero GPU compute or object storage used; structured simulation receipt `pipelines/issue-646/evidence/equivalence_results.json` and SVG figure `pipelines/issue-646/assets/wsm_wsd_equivalence.svg`.
+- **Implementation:** CPU-only NumPy/Matplotlib quadratic limit-equivalence simulator (`simulate_wsm_wsd_equivalence.py`, `plot_wsm_wsd_equivalence.py`) evaluating pre-prune `lr_schedule_multiplier` and `compute_wsm_merge_weights` on a `D = 256` power-law quadratic (`lambda_k = k^-1`, `sigma = 0.08`) under both unconstrained Euclidean and norm-preserving Hyperball-sphere updates.
+- **Quirks & gotchas:** `simulate_wsm_wsd_equivalence.py` calls pre-prune `1-sqrt` and `min_lr_ratio` parameters from `621a7754` (before `4b624f17` removed those toggles from `src/marin_dna/`); check out `621a7754` to re-run the pre-prune comparison directly. Panel B's transient dip (`0.60%`) at `N = 20` for `mean` WSM vs. `linear` WSD to `0.05` comes from the discrete `1/N` midpoint offset briefly canceling the `5%` floor before the floor re-emerges as `N` grows.
+- **Verification:** `uvx ruff@0.16.2 check` and `format --check` (6 files), `uvx uv@0.11.31 run --locked mypy` (45 files), `uvx uv@0.11.31 run --locked pytest -m "not slow"` (`136 passed, 75 skipped`), `uvx uv@0.11.31 run --locked --with torch --with transformers pytest -v -m "not slow" tests/models/test_bimamba_moe.py tests/training/test_training_runtime.py` (`63 passed, 2 skipped` CUDA-only), and pure-Python `scaling.py` importability check; simulation receipt in `pipelines/issue-646/evidence/equivalence_results.json`.
+
 ## issue-644 · Probe in-flight diagnostics for WSM learning-rate overshoot
 
 - **Ref:** `refs/archive/issue-644` · **Commit:** [`4b3b73ec`](https://github.com/Open-Athena/marin-dna/tree/4b3b73ec2bc3d39001617fcabe7841cbf792e440/pipelines/issue-644) · **PR:** `#645` · **Path:** `pipelines/issue-644/`
