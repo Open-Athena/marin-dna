@@ -6,7 +6,9 @@ import os
 import socket
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pyarrow as pa
@@ -5673,3 +5675,717 @@ def test_validation_report_evaluate_and_trainer_repeat_weight_guards(
     assert "train/10to1/bpb" not in row
     assert row["train/loss"] == pytest.approx(row["train/1to1/loss"], abs=1e-12)
     assert row["train/bpb"] == pytest.approx(row["train/1to1/bpb"], abs=1e-12)
+
+
+def test_wsd_diagnostic_window_planning_pure_python() -> None:
+    from marin_dna.training.lr_schedule import (
+        LrDiagnosticConfig,
+        LrScheduleConfig,
+        LrScheduleKind,
+        MergeWindowConfig,
+        lr_schedule_multiplier,
+        plan_wsd_diagnostic_window,
+        validate_schedule_and_merges,
+    )
+
+    # Standard 20% WSD run: window defaults to decay_steps, ends at decay_start, 20 snapshots.
+    sched = LrScheduleConfig(
+        kind=LrScheduleKind.WSD, warmup_steps=164, decay_steps=3277
+    )
+    diag_cfg = LrDiagnosticConfig()
+    win = plan_wsd_diagnostic_window(sched, total_steps=16384, config=diag_cfg)
+    assert win.target_step == 16384 - 3277
+    assert win.window_steps == 3277
+    snaps = win.snapshot_steps(16384)
+    assert len(snaps) == 20
+    assert snaps[-1] == 16384 - 3277
+    assert snaps[0] >= sched.warmup_steps + 1
+    for s in snaps:
+        assert lr_schedule_multiplier(s - 1, total_steps=16384, config=sched) == 1.0
+
+    # Window length clamps strictly inside the post-warmup flat plateau when decay_steps > plateau.
+    short_plateau = LrScheduleConfig(
+        kind=LrScheduleKind.WSD, warmup_steps=30, decay_steps=60
+    )
+    win_clamped = plan_wsd_diagnostic_window(
+        short_plateau, total_steps=100, config=diag_cfg
+    )
+    assert win_clamped.target_step == 40
+    assert win_clamped.window_steps == 10
+    snaps_clamped = win_clamped.snapshot_steps(100)
+    assert snaps_clamped[0] >= 31
+    assert snaps_clamped[-1] == 40
+    assert len(snaps_clamped) == 10
+    for s in snaps_clamped:
+        assert (
+            lr_schedule_multiplier(s - 1, total_steps=100, config=short_plateau) == 1.0
+        )
+
+    # Zero-plateau WSD fails fast.
+    no_plateau = LrScheduleConfig(
+        kind=LrScheduleKind.WSD, warmup_steps=20, decay_steps=80
+    )
+    with pytest.raises(ValueError, match="post-warmup plateau"):
+        plan_wsd_diagnostic_window(no_plateau, total_steps=100, config=diag_cfg)
+
+    # User-configured WSM merge_windows remain strictly rejected under WSD.
+    user_win = MergeWindowConfig(name="w_bad", window_steps=10, snapshot_every=2)
+    with pytest.raises(ValueError, match="only supported with the WSM schedule"):
+        validate_schedule_and_merges(
+            sched,
+            (user_win,),
+            total_steps=16384,
+            permanent_root=None,
+            allow_in_memory_eval=True,
+        )
+
+
+def test_stratified_validation_subset_matches_pr645_parity_and_small_dataset_fallback() -> (
+    None
+):
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    from collections import Counter
+
+    from marin_dna.training.validation import (
+        DecontamValidationDataset,
+        MaskedValidationWindow,
+        select_stratified_validation_subset,
+    )
+    from marin_dna.training.validation_config import PHASE1_STRATA_TOKEN_SHARES
+
+    strata = tuple(sorted(PHASE1_STRATA_TOKEN_SHARES.keys()))
+    ids = np.array([5, 6, 7, 8], dtype=np.int64)
+    lbl = np.array([5, -100, -100, -100], dtype=np.int64)
+    low = np.array([False, False, True, False], dtype=bool)
+    windows: list[MaskedValidationWindow] = []
+    wid = 0
+    for stratum in strata:
+        # 800 windows per stratum keeps every Phase-1 stratum uncapped for target=2048.
+        for j in range(800):
+            windows.append(
+                MaskedValidationWindow(
+                    window_id=wid,
+                    stratum=stratum,
+                    homology_tier="novel" if j % 2 == 0 else "homologous",
+                    bp=4,
+                    input_ids=ids,
+                    labels=lbl,
+                    is_lowercase=low,
+                )
+            )
+            wid += 1
+    full_ds = DecontamValidationDataset(
+        windows=tuple(windows),
+        strata=strata,
+        eval_seed=2026,
+        mask_prob=0.15,
+    )
+    reversed_ds = DecontamValidationDataset(
+        windows=tuple(reversed(windows)),
+        strata=strata,
+        eval_seed=2026,
+        mask_prob=0.15,
+    )
+
+    sub_a = select_stratified_validation_subset(
+        full_ds, target_windows=2048, min_per_stratum=16
+    )
+    sub_b = select_stratified_validation_subset(
+        full_ds, target_windows=2048, min_per_stratum=16
+    )
+    sub_rev = select_stratified_validation_subset(
+        reversed_ds, target_windows=2048, min_per_stratum=16
+    )
+    selected_ids = [w.window_id for w in sub_a.windows]
+    assert len(selected_ids) == 2048
+    assert len(set(selected_ids)) == 2048
+    assert selected_ids == [w.window_id for w in sub_b.windows]
+    assert selected_ids == [w.window_id for w in sub_rev.windows]
+    assert sub_a.strata == strata
+
+    # 16-window per-stratum floor and Phase-1 proportional shares on remaining budget.
+    counts = Counter(w.stratum for w in sub_a.windows)
+    share_sum = sum(PHASE1_STRATA_TOKEN_SHARES[s] for s in strata)
+    remaining_budget = 2048 - 16 * len(strata)
+    for s in strata:
+        assert counts[s] >= 16, f"stratum {s} fell below 16-window floor: {counts[s]}"
+        expected = 16 + remaining_budget * (PHASE1_STRATA_TOKEN_SHARES[s] / share_sum)
+        assert abs(counts[s] - expected) <= 1.0, (
+            f"stratum {s} quota {counts[s]} drifted from Phase-1 target {expected:.2f}"
+        )
+    # Promoters has ~0.02% Phase-1 share (<1 window) so the 16-window floor binds.
+    assert counts["promoters"] == 16
+
+    # Compact golden ID prefix/suffix pinning exact PR #645 deterministic ordering.
+    assert selected_ids[:8] == [348, 90, 518, 599, 743, 239, 748, 673]
+    assert selected_ids[-8:] == [6772, 6958, 6546, 6982, 6820, 6420, 6976, 6906]
+
+    # Small dataset (fewer windows than target) returns all available windows unchanged.
+    tiny_ds = DecontamValidationDataset(
+        windows=full_ds.windows[:25],
+        strata=strata,
+        eval_seed=2026,
+        mask_prob=0.15,
+    )
+    sub_tiny = select_stratified_validation_subset(
+        tiny_ds, target_windows=2048, min_per_stratum=16
+    )
+    assert sub_tiny is tiny_ds
+    assert len(sub_tiny.windows) == 25
+
+
+def test_reproject_and_norm_shrinkage_exact_oracle_and_non_mutation() -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+    from marin_dna.training.lr_diagnostics import (
+        reproject_hyperball_buffers_and_shrinkage,
+    )
+    from marin_dna.training.optimizers import is_hyperball_constrained
+
+    spec = _tiny_test_spec()
+    torch.manual_seed(17)
+    model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+
+    # Build a synthetic averaged buffer with known per-tensor/per-expert shrinkage factors.
+    buffers: dict[str, torch.Tensor] = {}
+    oracle_terms: list[tuple[float, float]] = []
+
+    for name, param in model.named_parameters():
+        w = param.detach().to(device="cpu", dtype=torch.float32)
+        if not is_hyperball_constrained(name, param):
+            buffers[name] = w * 0.73
+            continue
+        if param.ndim == 2:
+            scale_factor = 0.92 if "lm_head" in name else 0.85
+            buffers[name] = w * scale_factor
+            r_live = float(w.double().square().sum().sqrt().item())
+            m_norm = float((w * scale_factor).double().square().sum().sqrt().item())
+            oracle_terms.append((1.0 - m_norm / r_live, r_live * r_live))
+        else:
+            # Distinct per-expert shrinkages across E routed experts.
+            num_e = w.shape[0]
+            factors = torch.linspace(0.75, 0.95, steps=num_e, dtype=torch.float32)
+            buffers[name] = w * factors.view(-1, 1, 1)
+            r_e = w.double().square().sum(dim=(1, 2)).sqrt()
+            m_e = buffers[name].double().square().sum(dim=(1, 2)).sqrt()
+            r_shrink_e = 1.0 - m_e / r_e
+            # Single-expert RMS-equivalent norm squared: (1 / E) * sum_e R_{l,e}^2.
+            oracle_terms.append(
+                (float(r_shrink_e.mean().item()), float(r_e.square().mean().item()))
+            )
+    for name, buf in model.named_buffers():
+        buffers[name] = buf.detach().cpu().clone()
+
+    buffers_before = {k: v.clone() for k, v in buffers.items()}
+    reproj_buffers, norm_shrinkage = reproject_hyperball_buffers_and_shrinkage(
+        buffers, model, global_num_experts=spec.num_experts
+    )
+
+    # 1. Input buffers must never be mutated.
+    for key, orig in buffers_before.items():
+        assert torch.equal(buffers[key], orig), f"buffers[{key!r}] was mutated"
+
+    # 2. Exact analytic oracle parity for global RMS-weighted norm_shrinkage.
+    oracle_shrinkage = sum(r * w for r, w in oracle_terms) / sum(
+        w for _r, w in oracle_terms
+    )
+    assert norm_shrinkage == pytest.approx(oracle_shrinkage, abs=1e-12)
+
+    # 3. Hyperball params reprojected to exact live norms; non-Hyperball params untouched.
+    for name, param in model.named_parameters():
+        live_w = param.detach().cpu().double()
+        reproj_w = reproj_buffers[name].double()
+        if not is_hyperball_constrained(name, param):
+            assert torch.equal(reproj_buffers[name], buffers_before[name]), name
+            continue
+        if param.ndim == 2:
+            assert float(reproj_w.square().sum().sqrt().item()) == pytest.approx(
+                float(live_w.square().sum().sqrt().item()), rel=1e-6, abs=1e-6
+            )
+        else:
+            assert torch.allclose(
+                reproj_w.square().sum(dim=(1, 2)).sqrt(),
+                live_w.square().sum(dim=(1, 2)).sqrt(),
+                rtol=1e-6,
+                atol=1e-6,
+            )
+
+
+def _fsdp_ep_lr_diag_worker(
+    rank: int,
+    world_size: int,
+    ep: int,
+    port: int,
+    val_prefix: str,
+    live_sd_path: str,
+    avg_sd_path: str,
+    out_path: str,
+) -> None:
+    import os
+
+    import torch
+    import torch.distributed as dist
+
+    from marin_dna.backends.distributed import ParallelConfig, build_parallel_mesh
+    from marin_dna.backends.engine import BiMamba2MoeRuntime, apply_fsdp2
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+    from marin_dna.training.lr_diagnostics import evaluate_passive_lr_diagnostic
+    from marin_dna.training.validation import (
+        load_decontaminated_validation_dataset,
+        select_stratified_validation_subset,
+    )
+    from marin_dna.training.validation_config import ValidationConfig
+
+    os.environ["MASTER_ADDR"] = "127.0.0.1"
+    os.environ["MASTER_PORT"] = str(port)
+    dist.init_process_group(backend="gloo", rank=rank, world_size=world_size)
+    try:
+        mesh = build_parallel_mesh(
+            ParallelConfig(dp=world_size, ep=ep), device_type="cpu"
+        )
+        spec = _tiny_test_spec()
+        live_sd = torch.load(live_sd_path, map_location="cpu", weights_only=True)
+        avg_sd = torch.load(avg_sd_path, map_location="cpu", weights_only=True)
+
+        model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+        model.load_state_dict(live_sd)
+        apply_fsdp2(model, mesh, param_dtype=torch.float32, reduce_dtype=torch.float32)
+
+        # Build matching rank-local CPU fp32 averaged buffers by temporarily loading avg_sd
+        # on a fresh sharded model of identical topology.
+        avg_model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+        avg_model.load_state_dict(avg_sd)
+        apply_fsdp2(
+            avg_model, mesh, param_dtype=torch.float32, reduce_dtype=torch.float32
+        )
+        local_avg_buffers: dict[str, torch.Tensor] = {}
+        for name, param in avg_model.named_parameters():
+            loc = param.to_local() if hasattr(param, "to_local") else param
+            local_avg_buffers[name] = loc.detach().cpu().float().clone()
+        for name, buf in avg_model.named_buffers():
+            loc = buf.to_local() if hasattr(buf, "to_local") else buf
+            local_avg_buffers[name] = loc.detach().cpu().clone()
+        del avg_model
+
+        val_ds = load_decontaminated_validation_dataset(
+            ValidationConfig(data_prefix=val_prefix, eval_seed=2026, batch_size=2)
+        )
+        probe_ds = select_stratified_validation_subset(
+            val_ds, target_windows=18, min_per_stratum=2
+        )
+        runtime = BiMamba2MoeRuntime(model, parallel_mesh=mesh)
+
+        model.train()
+        torch.manual_seed(999 + rank)
+        rng_before = torch.random.get_rng_state()
+        live_before = {
+            k: (p.to_local() if hasattr(p, "to_local") else p).detach().cpu().clone()
+            for k, p in model.named_parameters()
+        }
+        buf_before = {k: v.clone() for k, v in local_avg_buffers.items()}
+
+        res = evaluate_passive_lr_diagnostic(
+            runtime,
+            local_avg_buffers,
+            probe_ds,
+            window_name="test_w",
+            step=10,
+            batch_size=2,
+            bf16=False,
+            parallel_mesh=mesh,
+            global_num_experts=spec.num_experts,
+            device=torch.device("cpu"),
+        )
+
+        # Verify bit-for-bit restoration of live weights, training mode, RNG, and buffers.
+        assert model.training is True
+        assert torch.equal(torch.random.get_rng_state(), rng_before)
+        for k, orig in live_before.items():
+            cur = dict(model.named_parameters())[k]
+            cur_loc = cur.to_local() if hasattr(cur, "to_local") else cur
+            assert torch.equal(cur_loc.detach().cpu(), orig), f"live param {k} drifted"
+        for k, orig in buf_before.items():
+            assert torch.equal(local_avg_buffers[k], orig), f"buffer {k} mutated"
+
+        if rank == 0:
+            Path(out_path).write_text(
+                json.dumps(
+                    {
+                        "norm_shrinkage": res.norm_shrinkage,
+                        "reproj_loss_penalty": res.reproj_loss_penalty,
+                        "loss_noreproj": res.loss_noreproj,
+                        "loss_reproj": res.loss_reproj,
+                        "num_probe_windows": res.num_probe_windows,
+                    }
+                ),
+                encoding="utf-8",
+            )
+    finally:
+        dist.destroy_process_group()
+
+
+def test_fsdp2_ep_passive_lr_diagnostic_matches_unsharded_ep1_exact_parity(
+    tmp_path: Path,
+) -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    import torch.multiprocessing as mp
+
+    from marin_dna.backends.engine import BiMamba2MoeRuntime
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+    from marin_dna.training.lr_diagnostics import evaluate_passive_lr_diagnostic
+    from marin_dna.training.optimizers import is_hyperball_constrained
+    from marin_dna.training.validation import (
+        load_decontaminated_validation_dataset,
+        select_stratified_validation_subset,
+    )
+    from marin_dna.training.validation_config import ValidationConfig
+
+    val_prefix = _write_synthetic_decontam_val_dataset(tmp_path / "val_ep_parity")
+    spec = _tiny_test_spec()
+
+    torch.manual_seed(42)
+    ref_model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+    live_sd = {k: v.detach().cpu().clone() for k, v in ref_model.state_dict().items()}
+
+    # Construct an averaged state_dict with varied per-tensor and per-expert shrinkages.
+    avg_sd: dict[str, torch.Tensor] = {}
+    for k, v in live_sd.items():
+        if not v.is_floating_point():
+            avg_sd[k] = v.clone()
+        elif is_hyperball_constrained(k, v) and v.ndim == 3:
+            factors = torch.linspace(0.70, 0.94, steps=v.shape[0], dtype=v.dtype)
+            avg_sd[k] = (v * factors.view(-1, 1, 1)).clone()
+        elif is_hyperball_constrained(k, v):
+            avg_sd[k] = (v * 0.86).clone()
+        else:
+            avg_sd[k] = (v * 0.91).clone()
+
+    live_sd_path = tmp_path / "live_sd.pt"
+    avg_sd_path = tmp_path / "avg_sd.pt"
+    torch.save(live_sd, live_sd_path)
+    torch.save(avg_sd, avg_sd_path)
+
+    val_ds = load_decontaminated_validation_dataset(
+        ValidationConfig(data_prefix=str(val_prefix), eval_seed=2026, batch_size=2)
+    )
+    probe_ds = select_stratified_validation_subset(
+        val_ds, target_windows=18, min_per_stratum=2
+    )
+    ref_rt = BiMamba2MoeRuntime(ref_model)
+    ref_res = evaluate_passive_lr_diagnostic(
+        ref_rt,
+        avg_sd,
+        probe_ds,
+        window_name="test_w",
+        step=10,
+        batch_size=2,
+        bf16=False,
+        parallel_mesh=None,
+        global_num_experts=spec.num_experts,
+        device=torch.device("cpu"),
+    )
+    assert ref_res.norm_shrinkage > 0.05
+    assert ref_res.num_probe_windows == 18
+
+    for ep in (1, 2):
+        out_path = tmp_path / f"dist_dp2_ep{ep}.json"
+        mp.spawn(
+            _fsdp_ep_lr_diag_worker,
+            args=(
+                2,
+                ep,
+                _free_tcp_port(),
+                str(val_prefix),
+                str(live_sd_path),
+                str(avg_sd_path),
+                str(out_path),
+            ),
+            nprocs=2,
+            join=True,
+        )
+        dist_res = json.loads(out_path.read_text(encoding="utf-8"))
+        assert dist_res["num_probe_windows"] == ref_res.num_probe_windows
+        assert dist_res["norm_shrinkage"] == pytest.approx(
+            ref_res.norm_shrinkage, abs=1e-12
+        )
+        assert dist_res["loss_noreproj"] == pytest.approx(
+            ref_res.loss_noreproj, abs=1e-5
+        )
+        assert dist_res["loss_reproj"] == pytest.approx(ref_res.loss_reproj, abs=1e-5)
+        assert dist_res["reproj_loss_penalty"] == pytest.approx(
+            ref_res.reproj_loss_penalty, abs=1e-5
+        )
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_passive_lr_diagnostic_wsm_isolation_and_merged_checkpoint_parity(
+    tmp_path: Path,
+) -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+    from marin_dna.training.checkpoint_config import CheckpointConfig
+    from marin_dna.training.lr_diagnostics import (
+        METRIC_NORM_SHRINKAGE,
+        METRIC_REPROJ_LOSS_PENALTY,
+    )
+    from marin_dna.training.lr_schedule import (
+        LrDiagnosticConfig,
+        LrScheduleConfig,
+        LrScheduleKind,
+        MergeWindowConfig,
+    )
+    from marin_dna.training.merging import load_merged_checkpoint
+    from marin_dna.training.optimizer_config import (
+        HyperballOptimizerConfig,
+        OptimizerKind,
+    )
+    from marin_dna.training.trainer import TrainRunConfig, run_training
+    from marin_dna.training.validation_config import ValidationConfig
+
+    train_prefix = _write_synthetic_parquet_dataset(tmp_path / "train_wsm")
+    val_prefix = _write_synthetic_decontam_val_dataset(tmp_path / "val_wsm")
+    spec = _tiny_test_spec()
+    wsm_window = MergeWindowConfig(
+        name="mid_wsm", window_steps=4, snapshot_every=1, target_step=4
+    )
+    base_cfg = TrainRunConfig(
+        model_spec=spec,
+        data_prefix=str(train_prefix),
+        metrics_path=tmp_path / "wsm_base.jsonl",
+        checkpoint=CheckpointConfig(permanent_root=str(tmp_path / "wsm_base_perm")),
+        validation=ValidationConfig(
+            data_prefix=str(val_prefix),
+            eval_seed=2026,
+            eval_every=0,
+            eval_final=False,
+            eval_merged_windows=True,
+            batch_size=2,
+        ),
+        lr_diagnostic=None,
+        optimizer=HyperballOptimizerConfig(
+            kind=OptimizerKind.MUONH, learning_rate=2e-2, adam_lr=1e-2
+        ),
+        lr_schedule=LrScheduleConfig(kind=LrScheduleKind.WSM, warmup_steps=1),
+        merge_windows=(wsm_window,),
+        seq_len=32,
+        global_batch_size=2,
+        total_steps=6,
+        bf16=False,
+        deterministic_debug=True,
+        validate_dataset_schema=False,
+    )
+    diag_cfg = replace(
+        base_cfg,
+        metrics_path=tmp_path / "wsm_diag.jsonl",
+        checkpoint=CheckpointConfig(permanent_root=str(tmp_path / "wsm_diag_perm")),
+        lr_diagnostic=LrDiagnosticConfig(probe_windows=18, min_per_stratum=2),
+    )
+
+    res_base = run_training(base_cfg)
+    res_diag = run_training(diag_cfg)
+    assert base_cfg.metrics_path is not None and diag_cfg.metrics_path is not None
+    rows_base = _read_jsonl(base_cfg.metrics_path)
+    rows_diag = _read_jsonl(diag_cfg.metrics_path)
+    assert len(rows_base) == 6 and len(rows_diag) == 6
+
+    # Disabled by default emits neither metric.
+    assert res_base["lr_diagnostics"] == []
+    for row in rows_base:
+        assert METRIC_NORM_SHRINKAGE not in row
+        assert METRIC_REPROJ_LOSS_PENALTY not in row
+
+    # Enabled logs both scalars strictly at merge completion (step=3 -> completed_step=4)
+    # without perturbing live loss trajectory or val_wsm/<window>/* metrics.
+    assert len(res_diag["lr_diagnostics"]) == 1
+    assert res_diag["lr_diagnostics"][0]["step"] == 4
+    assert res_diag["lr_diagnostics"][0]["num_probe_windows"] == 18
+    for idx, (rb, rd) in enumerate(zip(rows_base, rows_diag, strict=True)):
+        assert rd["train/loss"] == pytest.approx(rb["train/loss"], abs=0.0)
+        if idx == 3:
+            assert rd["val_wsm/mid_wsm/loss"] == pytest.approx(
+                rb["val_wsm/mid_wsm/loss"], abs=0.0
+            )
+            assert rd[METRIC_NORM_SHRINKAGE] > 0.0
+            assert math.isfinite(rd[METRIC_REPROJ_LOSS_PENALTY])
+        else:
+            assert METRIC_NORM_SHRINKAGE not in rd
+            assert METRIC_REPROJ_LOSS_PENALTY not in rd
+
+    # Saved merged checkpoint weights are bit-for-bit identical (no buffer mutation).
+    m_base = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+    m_diag = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+    load_merged_checkpoint(m_base, res_base["merged_checkpoints"][0]["checkpoint_uri"])
+    load_merged_checkpoint(m_diag, res_diag["merged_checkpoints"][0]["checkpoint_uri"])
+    for (k1, v1), (k2, v2) in zip(
+        m_base.state_dict().items(), m_diag.state_dict().items(), strict=True
+    ):
+        assert k1 == k2 and torch.equal(v1, v2), f"merged checkpoint diverged at {k1}"
+
+
+def test_passive_lr_diagnostic_wsd_zero_disk_isolation_and_resume(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    from torch.distributed.checkpoint import FileSystemReader
+
+    from marin_dna.training.checkpoint_config import CheckpointConfig
+    from marin_dna.training.checkpointing import read_latest_checkpoint
+    from marin_dna.training.lr_diagnostics import (
+        METRIC_NORM_SHRINKAGE,
+        METRIC_REPROJ_LOSS_PENALTY,
+    )
+    from marin_dna.training.lr_schedule import (
+        LrDiagnosticConfig,
+        LrScheduleConfig,
+        LrScheduleKind,
+    )
+    from marin_dna.training.optimizer_config import (
+        HyperballOptimizerConfig,
+        OptimizerKind,
+    )
+    from marin_dna.training.trainer import TrainRunConfig, run_training
+    from marin_dna.training.validation_config import ValidationConfig
+
+    train_prefix = _write_synthetic_parquet_dataset(tmp_path / "train_wsd")
+    val_prefix = _write_synthetic_decontam_val_dataset(tmp_path / "val_wsd")
+    wsd_base_dir = tmp_path / "wsd_base_run"
+    wsd_diag_dir = tmp_path / "wsd_diag_run"
+
+    # warmup=1, decay=4, total=10 -> decay_start=6, window=[3, 6], snapshots=(3, 4, 5, 6).
+    wsd_base_cfg = TrainRunConfig(
+        model_spec=_tiny_test_spec(),
+        data_prefix=str(train_prefix),
+        metrics_path=wsd_base_dir / "metrics.jsonl",
+        checkpoint=CheckpointConfig(),
+        validation=ValidationConfig(
+            data_prefix=str(val_prefix),
+            eval_seed=2026,
+            eval_every=0,
+            eval_final=False,
+            eval_merged_windows=False,
+            batch_size=2,
+        ),
+        lr_diagnostic=None,
+        optimizer=HyperballOptimizerConfig(
+            kind=OptimizerKind.MUONH, learning_rate=2e-2, adam_lr=1e-2
+        ),
+        lr_schedule=LrScheduleConfig(
+            kind=LrScheduleKind.WSD, warmup_steps=1, decay_steps=4
+        ),
+        seq_len=32,
+        global_batch_size=2,
+        total_steps=10,
+        bf16=False,
+        deterministic_debug=True,
+        validate_dataset_schema=False,
+    )
+    wsd_diag_cfg = replace(
+        wsd_base_cfg,
+        metrics_path=wsd_diag_dir / "metrics.jsonl",
+        lr_diagnostic=LrDiagnosticConfig(
+            probe_windows=18, min_per_stratum=2, wsd_num_snapshots=4
+        ),
+    )
+
+    # 1. Zero disk writes, evaluates at decay_start (completed_step=6), cooldown invariant.
+    run_training(wsd_base_cfg)
+    res_wsd_diag = run_training(wsd_diag_cfg)
+    assert sorted(p.name for p in wsd_diag_dir.rglob("*") if p.is_file()) == [
+        "metrics.jsonl"
+    ]
+    assert (
+        wsd_base_cfg.metrics_path is not None and wsd_diag_cfg.metrics_path is not None
+    )
+    rows_base = _read_jsonl(wsd_base_cfg.metrics_path)
+    rows_diag = _read_jsonl(wsd_diag_cfg.metrics_path)
+    assert len(res_wsd_diag["lr_diagnostics"]) == 1
+    assert res_wsd_diag["lr_diagnostics"][0]["step"] == 6
+    for idx, (rb, rd) in enumerate(zip(rows_base, rows_diag, strict=True)):
+        assert rd["train/loss"] == pytest.approx(rb["train/loss"], abs=0.0)
+        if idx == 5:
+            assert rd[METRIC_NORM_SHRINKAGE] > 0.0
+            assert math.isfinite(rd[METRIC_REPROJ_LOSS_PENALTY])
+        else:
+            assert METRIC_NORM_SHRINKAGE not in rd
+            assert METRIC_REPROJ_LOSS_PENALTY not in rd
+
+    def _run_checkpoint_and_resume(
+        label: str, stop_step: int
+    ) -> tuple[Path, dict[str, Any], Path]:
+        ckpt_root = tmp_path / f"wsd_ckpt_{label}"
+        run_training(
+            replace(
+                wsd_diag_cfg,
+                metrics_path=tmp_path / f"wsd_{label}_1.jsonl",
+                checkpoint=CheckpointConfig(
+                    temporary_root=str(ckpt_root), temporary_every=stop_step
+                ),
+                max_steps_this_invocation=stop_step,
+            )
+        )
+        resume_metrics = tmp_path / f"wsd_{label}_2.jsonl"
+        res_resume = run_training(
+            replace(
+                wsd_diag_cfg,
+                metrics_path=resume_metrics,
+                checkpoint=CheckpointConfig(
+                    temporary_root=str(ckpt_root), temporary_every=20
+                ),
+            )
+        )
+        return ckpt_root, res_resume, resume_metrics
+
+    # 2. Pre-window resume (step 2 < first snapshot 3) runs diagnostic normally.
+    _, res_pre, pre_metrics = _run_checkpoint_and_resume("pre", stop_step=2)
+    assert res_pre["final_step"] == 10
+    assert len(res_pre["lr_diagnostics"]) == 1
+    assert res_pre["lr_diagnostics"][0]["norm_shrinkage"] == pytest.approx(
+        res_wsd_diag["lr_diagnostics"][0]["norm_shrinkage"], abs=1e-12
+    )
+    assert res_pre["lr_diagnostics"][0]["reproj_loss_penalty"] == pytest.approx(
+        res_wsd_diag["lr_diagnostics"][0]["reproj_loss_penalty"], abs=1e-12
+    )
+    rows_pre = _read_jsonl(pre_metrics)
+    assert len(rows_pre) == 8
+    for idx, row in enumerate(rows_pre):
+        assert row["train/loss"] == pytest.approx(
+            rows_base[2 + idx]["train/loss"], abs=0.0
+        )
+
+    # 3. Mid-window (step 4) and post-window (step 7) resume skip missed diagnostic cleanly
+    # with bit-for-bit loss parity and zero passive buffers stored in checkpoints.
+    for label, stop_step in (("mid", 4), ("post", 7)):
+        ckpt_root, res_resume, resume_metrics = _run_checkpoint_and_resume(
+            label, stop_step=stop_step
+        )
+        if label == "mid":
+            commit = read_latest_checkpoint(str(ckpt_root))
+            assert commit is not None and commit.step == 4
+            meta = FileSystemReader(commit.checkpoint_uri).read_metadata()
+            assert not any(
+                "wsm_merges" in k or "lr_diag" in k for k in meta.state_dict_metadata
+            )
+        assert res_resume["final_step"] == 10
+        assert res_resume["lr_diagnostics"] == []
+        rows_resume = _read_jsonl(resume_metrics)
+        assert len(rows_resume) == 10 - stop_step
+        for idx, row in enumerate(rows_resume):
+            assert METRIC_NORM_SHRINKAGE not in row
+            assert METRIC_REPROJ_LOSS_PENALTY not in row
+            assert row["train/loss"] == pytest.approx(
+                rows_base[stop_step + idx]["train/loss"], abs=0.0
+            )

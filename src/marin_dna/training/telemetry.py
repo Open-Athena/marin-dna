@@ -11,7 +11,11 @@ from typing import Any
 from marin_dna.models.bimamba_moe.flops import FlopBreakdown
 from marin_dna.models.bimamba_moe.spec import BiMamba2MoeSpec
 from marin_dna.training.checkpoint_config import CheckpointConfig
-from marin_dna.training.lr_schedule import LrScheduleConfig, MergeWindowConfig
+from marin_dna.training.lr_schedule import (
+    LrDiagnosticConfig,
+    LrScheduleConfig,
+    MergeWindowConfig,
+)
 from marin_dna.training.optimizer_config import HyperballOptimizerConfig
 from marin_dna.training.validation_config import (
     DEFAULT_SOFTMASK_REPEAT_WEIGHT,
@@ -143,6 +147,7 @@ def build_run_metadata(
     world_size: int,
     repeat_weight: float = DEFAULT_SOFTMASK_REPEAT_WEIGHT,
     validation: ValidationConfig | None = None,
+    lr_diagnostic: LrDiagnosticConfig | None = None,
     seed: int = 42,
     grad_accum_steps: int = 1,
     data_prefix: str | None = None,
@@ -207,6 +212,14 @@ def build_run_metadata(
                 }
                 for w in merge_windows
             ],
+            "lr_diagnostic": (
+                {
+                    "enabled": True,
+                    **asdict(lr_diagnostic),
+                }
+                if lr_diagnostic is not None
+                else {"enabled": False}
+            ),
         },
         "validation": (
             {

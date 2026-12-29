@@ -1,5 +1,6 @@
 """Pure-Python WSM/WSD learning rate schedules and WSM merge window planning."""
 
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -210,3 +211,79 @@ def validate_schedule_and_merges(
             raise ValueError(f"Duplicate merge window name {window.name!r}")
         seen_names.add(window.name)
         window.resolve_target_step(total_steps)
+
+
+DEFAULT_LR_DIAGNOSTIC_PROBE_WINDOWS = 2048
+DEFAULT_LR_DIAGNOSTIC_MIN_PER_STRATUM = 16
+DEFAULT_LR_DIAGNOSTIC_WSD_NUM_SNAPSHOTS = 20
+WSD_DIAGNOSTIC_WINDOW_NAME = "lr_diag_wsd"
+
+
+@dataclass(frozen=True)
+class LrDiagnosticConfig:
+    """Opt-in, in-memory passive excessive-LR diagnostic configuration."""
+
+    probe_windows: int = DEFAULT_LR_DIAGNOSTIC_PROBE_WINDOWS
+    min_per_stratum: int = DEFAULT_LR_DIAGNOSTIC_MIN_PER_STRATUM
+    wsd_window_steps: int | None = None
+    wsd_num_snapshots: int = DEFAULT_LR_DIAGNOSTIC_WSD_NUM_SNAPSHOTS
+
+    def __post_init__(self) -> None:
+        if not _is_non_bool_int(self.probe_windows) or self.probe_windows < 1:
+            raise ValueError(
+                f"probe_windows must be a positive integer, got {self.probe_windows!r}"
+            )
+        if not _is_non_bool_int(self.min_per_stratum) or self.min_per_stratum < 1:
+            raise ValueError(
+                "min_per_stratum must be a positive integer, got "
+                f"{self.min_per_stratum!r}"
+            )
+        if self.wsd_window_steps is not None and (
+            not _is_non_bool_int(self.wsd_window_steps) or self.wsd_window_steps < 1
+        ):
+            raise ValueError(
+                "wsd_window_steps must be a positive integer when set, got "
+                f"{self.wsd_window_steps!r}"
+            )
+        if not _is_non_bool_int(self.wsd_num_snapshots) or self.wsd_num_snapshots < 1:
+            raise ValueError(
+                "wsd_num_snapshots must be a positive integer, got "
+                f"{self.wsd_num_snapshots!r}"
+            )
+
+
+def plan_wsd_diagnostic_window(
+    lr_schedule: LrScheduleConfig,
+    *,
+    total_steps: int,
+    config: LrDiagnosticConfig,
+) -> MergeWindowConfig:
+    """Plan the internal in-memory constant-LR merge window ending at WSD ``decay_start``."""
+    lr_schedule.validate_for_total_steps(total_steps)
+    if lr_schedule.kind is not LrScheduleKind.WSD:
+        raise ValueError(
+            "plan_wsd_diagnostic_window requires a WSD LrScheduleConfig, got "
+            f"{lr_schedule.kind.value!r}"
+        )
+    assert lr_schedule.decay_steps is not None
+    decay_start = total_steps - lr_schedule.decay_steps
+    plateau_steps = decay_start - lr_schedule.warmup_steps
+    if plateau_steps < 1:
+        raise ValueError(
+            "WSD passive LR diagnostic requires a non-empty post-warmup plateau "
+            f"(warmup_steps={lr_schedule.warmup_steps} + decay_steps="
+            f"{lr_schedule.decay_steps} must be < total_steps={total_steps})"
+        )
+    requested_window = (
+        lr_schedule.decay_steps
+        if config.wsd_window_steps is None
+        else config.wsd_window_steps
+    )
+    window_steps = min(requested_window, plateau_steps)
+    snapshot_every = max(1, math.ceil(window_steps / config.wsd_num_snapshots))
+    return MergeWindowConfig(
+        name=WSD_DIAGNOSTIC_WINDOW_NAME,
+        window_steps=window_steps,
+        snapshot_every=snapshot_every,
+        target_step=decay_start,
+    )

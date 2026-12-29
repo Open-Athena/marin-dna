@@ -1,6 +1,7 @@
 """Pure-PyTorch Hugging Face reference model for Bi-Mamba-2 MoE (MLM)."""
 
 import math
+from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, ClassVar, Protocol, runtime_checkable
@@ -1023,7 +1024,23 @@ class BiMamba2MoeForMaskedLM(BiMamba2MoePreTrainedModel):
         hidden_states, moe_stats = self.model(
             input_ids, attention_mask=attention_mask, exec_hooks=exec_hooks
         )
-        logits = self.lm_head(hidden_states)
+        # Cast at the linear op with autocast disabled so logits stay fp32 under both
+        # bf16 autocast and FSDP2 param_dtype=bfloat16 without altering parameter storage.
+        device_type = hidden_states.device.type
+        autocast_ctx = (
+            torch.amp.autocast(device_type=device_type, enabled=False)
+            if device_type in ("cuda", "cpu")
+            else nullcontext()
+        )
+        with autocast_ctx:
+            lm_bias = (
+                self.lm_head.bias.float() if self.lm_head.bias is not None else None
+            )
+            logits = F.linear(
+                hidden_states.float(),
+                self.lm_head.weight.float(),
+                lm_bias,
+            )
 
         loss: torch.Tensor | None = None
         if labels is not None:

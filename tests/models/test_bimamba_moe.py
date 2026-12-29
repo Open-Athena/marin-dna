@@ -175,6 +175,9 @@ from marin_dna.models.bimamba_moe.scaling import ScalingHeuristic
 
 rec = ScalingHeuristic().recommend(hidden_size=512, tokens=1e8, batch_size=32, seq_len=8192)
 assert rec.train_config.lr_schedule == "wsm"
+wsd_rec = ScalingHeuristic(lr_schedule="wsd").recommend(hidden_size=320, tokens=1e8, batch_size=32, seq_len=8192)
+assert wsd_rec.train_config.lr_schedule == "wsd"
+assert wsd_rec.model_spec.moe_intermediate_size == 160
 assert "torch" not in sys.modules
 assert "transformers" not in sys.modules
 """
@@ -308,7 +311,21 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     rec_bs512 = heuristic.recommend(hidden_size=768, tokens=8.0e9, batch_size=512)
     assert rec_bs512.train_config.beta2 == pytest.approx(0.80, rel=1e-12)
 
-    # WSD schedule clears WSM fields and validates decay_fraction.
+    # WSD defaults decay_fraction symmetrically to 0.20 when omitted, matching WSM.
+    wsd_default = ScalingHeuristic(lr_schedule="wsd")
+    assert wsd_default.decay_fraction == pytest.approx(0.20)
+    assert wsd_default.wsm_window_fraction is None
+    wsd_default_rec = wsd_default.recommend(
+        hidden_size=1024, target_flops=3.49e19, seq_len=8192
+    )
+    assert wsd_default_rec.train_config.lr_schedule == "wsd"
+    assert wsd_default_rec.train_config.decay_steps == tc.wsm_window_steps
+    assert wsd_default_rec.train_config.wsm_window_steps is None
+    assert wsd_default_rec.train_config.wsm_window_fraction is None
+    with pytest.raises(ValueError, match="cannot exceed 1.0"):
+        ScalingHeuristic(lr_schedule="wsd", warmup_fraction=0.85)
+
+    # Explicit WSD decay_fraction overrides the 0.20 default and clears WSM fields.
     wsd_rec = ScalingHeuristic(lr_schedule="wsd", decay_fraction=0.1).recommend(
         hidden_size=1024, target_flops=3.49e19, seq_len=8192
     )
@@ -671,23 +688,24 @@ def test_bf16_cross_entropy_casts_logits_to_fp32_without_sum_quantization() -> N
 
     out_hf = model(ids, labels=lbl)
     assert out_hf.loss is not None
-    assert out_hf.logits.dtype == torch.bfloat16
+    assert out_hf.logits.dtype == torch.float32
     assert out_hf.loss.dtype == torch.float32
 
     runtime = BiMamba2MoeRuntime(model)
     out_rt = runtime(ids, labels=lbl)
     assert out_rt.loss is not None
+    assert out_rt.logits.dtype == torch.float32
     assert out_rt.loss.dtype == torch.float32
 
     expected_fp32 = F.cross_entropy(
-        out_rt.logits.float().reshape(-1, spec.vocab_size),
+        out_rt.logits.reshape(-1, spec.vocab_size),
         lbl.reshape(-1),
         ignore_index=-100,
     )
     assert out_rt.loss.item() == pytest.approx(expected_fp32.item(), abs=1e-6)
 
     bf16_sum = F.cross_entropy(
-        out_rt.logits.reshape(-1, spec.vocab_size),
+        out_rt.logits.to(torch.bfloat16).reshape(-1, spec.vocab_size),
         lbl.reshape(-1),
         ignore_index=-100,
         reduction="sum",
@@ -746,11 +764,12 @@ def test_scaling_recipe_invariants_width_scaled_init_conv_fixed_and_dff64(
         default_moe_intermediate_size,
     )
 
-    # Routed expert width rounds to multiples of 64: d_ff == d // 2 without sawtooth jump.
+    # Routed expert width rounds up to multiples of 32: all 128-multiples remain unchanged
+    # while odd-64 widths (320, 448, 576, 704) achieve an exact 0.5x expert ratio.
     # BiMamba2MoeSpec defaults remain 0.5 / sqrt(d); ScalingHeuristic applies init_scale_mult
     # while holding conv_initializer_range fixed at 0.02.
     heuristic = ScalingHeuristic()
-    for d in (256, 384, 512, 640, 768, 896, 1024):
+    for d in (256, 320, 384, 448, 512, 576, 640, 704, 768, 896, 1024):
         assert default_moe_intermediate_size(d) == d // 2
         assert default_initializer_range(d) == pytest.approx(
             0.5 / math.sqrt(d), rel=1e-12
@@ -776,6 +795,10 @@ def test_scaling_recipe_invariants_width_scaled_init_conv_fixed_and_dff64(
         assert spec.conv_initializer_range == pytest.approx(
             DEFAULT_CONV_INITIALIZER_RANGE, rel=1e-12
         )
+
+    # Non-64 widths round up to the nearest multiple of 32.
+    assert default_moe_intermediate_size(300) == 160
+    assert default_moe_intermediate_size(65) == 64
 
     # Explicit initializer overrides are honored.
     override_spec = BiMamba2MoeSpec(
@@ -1172,3 +1195,153 @@ def test_bimamba_moe_varying_padded_length_invariance_fp32() -> None:
                 p_out.logits[:, :600], out_600.logits, atol=1e-5, rtol=1e-5
             )
             torch.testing.assert_close(p_out.loss, out_600.loss, atol=1e-5, rtol=1e-5)
+
+
+def _fsdp2_fp32_head_worker(
+    rank: int, world_size: int, port: int, out_path: str
+) -> None:
+    import json
+    import os
+
+    import torch
+    import torch.distributed as dist
+    from torch.distributed.tensor import DTensor
+
+    from marin_dna.backends.distributed import ParallelConfig, build_parallel_mesh
+    from marin_dna.backends.engine import BiMamba2MoeRuntime, apply_fsdp2
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+
+    os.environ["MASTER_ADDR"] = "127.0.0.1"
+    os.environ["MASTER_PORT"] = str(port)
+    dist.init_process_group(backend="gloo", rank=rank, world_size=world_size)
+    try:
+        mesh = build_parallel_mesh(ParallelConfig(dp=world_size), device_type="cpu")
+        spec = BiMamba2MoeSpec(
+            vocab_size=64,
+            hidden_size=64,
+            num_hidden_layers=2,
+            num_heads=2,
+            head_dim=64,
+            expand=2,
+            d_state=16,
+            ngroups=1,
+            d_conv=4,
+            chunk_size=16,
+            num_experts=4,
+            num_experts_per_token=2,
+            moe_intermediate_size=32,
+            shared_expert_intermediate_size=64,
+        )
+        torch.manual_seed(7)
+        model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+        apply_fsdp2(
+            model,
+            mesh,
+            param_dtype=torch.bfloat16,
+            reduce_dtype=torch.float32,
+        )
+        assert isinstance(model.lm_head.weight, DTensor)
+        assert model.lm_head.weight.to_local().dtype == torch.float32
+
+        runtime = BiMamba2MoeRuntime(model, parallel_mesh=mesh)
+        torch.manual_seed(100 + rank)
+        ids = torch.randint(5, 10, (2, 32))
+        lbl = torch.randint(5, 10, (2, 32))
+
+        with torch.amp.autocast(device_type="cpu", dtype=torch.bfloat16, enabled=True):
+            out = runtime(ids, labels=lbl)
+
+        assert out.logits.dtype == torch.float32
+        assert out.loss is not None
+        assert out.loss.dtype == torch.float32
+        out.loss.backward()
+
+        assert model.lm_head.weight.grad is not None
+        assert torch.isfinite(model.lm_head.weight.grad.to_local()).all()
+        assert model.lm_head.weight.to_local().dtype == torch.float32
+
+        lse_sq = float(
+            torch.logsumexp(out.logits.detach(), dim=-1).square().mean().item()
+        )
+        if rank == 0:
+            Path(out_path).write_text(
+                json.dumps(
+                    {
+                        "logits_dtype": str(out.logits.dtype),
+                        "loss_dtype": str(out.loss.dtype),
+                        "lse_sq": lse_sq,
+                    }
+                ),
+                encoding="utf-8",
+            )
+    finally:
+        dist.destroy_process_group()
+
+
+def test_fp32_output_head_under_bf16_autocast_and_fsdp2_mixed_precision(
+    tmp_path: Path,
+) -> None:
+    import json
+    import socket
+
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    import torch.multiprocessing as mp
+    import torch.nn.functional as F
+
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+
+    spec = BiMamba2MoeSpec(
+        vocab_size=64,
+        hidden_size=64,
+        num_hidden_layers=2,
+        num_heads=2,
+        head_dim=64,
+        expand=2,
+        d_state=16,
+        ngroups=1,
+        d_conv=4,
+        chunk_size=16,
+        num_experts=4,
+        num_experts_per_token=2,
+        moe_intermediate_size=32,
+        shared_expert_intermediate_size=64,
+    )
+    torch.manual_seed(11)
+    model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+    ids = torch.randint(5, 10, (2, 32))
+    lbl = torch.randint(5, 10, (2, 32))
+
+    # Under bf16 autocast, returned logits must stay fp32 and match explicit fp32 F.linear.
+    with torch.amp.autocast(device_type="cpu", dtype=torch.bfloat16, enabled=True):
+        hidden_states, _ = model.model(ids)
+        out = model(ids, labels=lbl)
+    assert out.logits.dtype == torch.float32
+    assert out.loss is not None
+    assert out.loss.dtype == torch.float32
+    expected_logits = F.linear(
+        hidden_states.detach().float(), model.lm_head.weight.detach().float()
+    )
+    assert torch.allclose(out.logits.detach(), expected_logits, atol=1e-6, rtol=1e-6)
+    out.loss.backward()
+    assert model.lm_head.weight.grad is not None
+    assert model.lm_head.weight.dtype == torch.float32
+
+    # Under FSDP2 MixedPrecisionPolicy(param_dtype=bfloat16) + bf16 autocast, logits stay fp32
+    # while lm_head.weight stays sharded DTensor float32 storage.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = int(s.getsockname()[1])
+    out_file = tmp_path / "fsdp2_fp32_head.json"
+    mp.spawn(
+        _fsdp2_fp32_head_worker,
+        args=(2, port, str(out_file)),
+        nprocs=2,
+        join=True,
+    )
+    payload = json.loads(out_file.read_text(encoding="utf-8"))
+    assert payload["logits_dtype"] == "torch.float32"
+    assert payload["loss_dtype"] == "torch.float32"
+    assert math.isfinite(payload["lse_sq"]) and payload["lse_sq"] > 0.0

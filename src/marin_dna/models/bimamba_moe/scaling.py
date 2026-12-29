@@ -17,6 +17,7 @@ DEFAULT_SEQ_LEN = 8192
 DEFAULT_MIN_BATCH_SIZE = 32
 DEFAULT_TARGET_STEPS = 2**14
 DEFAULT_WSM_WINDOW_FRACTION = 0.20
+DEFAULT_WSD_DECAY_FRACTION = 0.20
 _SUPPORTED_LR_SCHEDULES = ("wsm", "wsd")
 
 
@@ -68,7 +69,7 @@ class ScalingHeuristic:
 
     Calibrated empirically in Issue #628 across Stage 1 (512-trial 7D BO at d=384),
     Stage 2 (27-run (GBS, D) grid at d=384), and Stage 3 (held-out d=512, 768, 1024):
-    - Architecture: E=256, k=4, d_ff=ceil((d/2)/64)*64, d_shared=d,
+    - Architecture: E=256, k=4, d_ff=ceil((d/2)/32)*32, d_shared=d,
       L=round(d / (64 + 4*log2(d) - 9)), head_dim=64, expand=2, d_state=128,
       ngroups=1, d_conv=4, chunk_size=128, vocab_size=64,
       initializer_range = init_scale_mult * (0.5 / sqrt(d)), conv_initializer_range = 0.02.
@@ -182,7 +183,11 @@ class ScalingHeuristic:
 
         if self.wsm_window_fraction is not None:
             raise ValueError("WSD schedule does not accept wsm_window_fraction")
-        if self.decay_fraction is None or not (0.0 < self.decay_fraction <= 1.0):
+        if self.decay_fraction is None:
+            object.__setattr__(self, "decay_fraction", DEFAULT_WSD_DECAY_FRACTION)
+        elif not (
+            math.isfinite(self.decay_fraction) and 0.0 < self.decay_fraction <= 1.0
+        ):
             raise ValueError(
                 f"WSD schedule requires decay_fraction in (0.0, 1.0], got {self.decay_fraction!r}"
             )

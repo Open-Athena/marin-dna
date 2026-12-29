@@ -122,8 +122,10 @@ def medium_bimamba_moe_spec() -> BiMamba2MoeSpec:
 
 
 def default_moe_intermediate_size(hidden_size: int) -> int:
-    """Marin expert FFN width: ceil((d / 2) / 64) * 64."""
-    return math.ceil((hidden_size / 2) / 64) * 64
+    """Marin expert FFN width: ceil((d / 2) / 32) * 32."""
+    if hidden_size <= 0:
+        raise ValueError(f"hidden_size must be positive, got {hidden_size}")
+    return math.ceil((hidden_size / 2) / 32) * 32
 
 
 def default_num_layers(hidden_size: int) -> int:
