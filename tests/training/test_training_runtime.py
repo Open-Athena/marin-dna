@@ -1105,7 +1105,10 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
         build_run_metadata,
         compute_step_metrics,
     )
-    from marin_dna.training.validation_config import ValidationConfig
+    from marin_dna.training.validation_config import (
+        PINNED_VALIDATION_EVAL_SEED,
+        ValidationConfig,
+    )
 
     spec = BiMamba2MoeSpec()
     flops = compute_flops(spec)
@@ -1140,7 +1143,6 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
     )
     val_cfg = ValidationConfig(
         data_prefix="s3://bucket/val",
-        eval_seed=777,
         eval_every=50,
         max_windows_per_stratum=200,
     )
@@ -1204,7 +1206,7 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
         }
     ]
     assert metadata["validation"]["enabled"] is True
-    assert metadata["validation"]["eval_seed"] == 777
+    assert metadata["validation"]["eval_seed"] == PINNED_VALIDATION_EVAL_SEED
     assert metadata["validation"]["max_windows_per_stratum"] == 200
     assert metadata["checkpoint"] == {
         "enabled": True,
@@ -4395,7 +4397,6 @@ def _fsdp_cp_ep_eval_worker(
                 checkpoint=CheckpointConfig(),
                 validation=ValidationConfig(
                     data_prefix=val_ds,
-                    eval_seed=2026,
                     eval_every=0,
                     eval_final=True,
                     eval_merged_windows=True,
@@ -4707,7 +4708,6 @@ def _cp_chunk128_val_worker(
         ds = load_decontaminated_validation_dataset(
             ValidationConfig(
                 data_prefix=val_root,
-                eval_seed=2026,
                 require_all_phase1_strata=False,
                 batch_size=1,
             )
@@ -5973,7 +5973,7 @@ def _fsdp_ep_lr_diag_worker(
         del avg_model
 
         val_ds = load_decontaminated_validation_dataset(
-            ValidationConfig(data_prefix=val_prefix, eval_seed=2026, batch_size=2)
+            ValidationConfig(data_prefix=val_prefix, batch_size=2)
         )
         probe_ds = select_stratified_validation_subset(
             val_ds, target_windows=18, min_per_stratum=2
@@ -6073,7 +6073,7 @@ def test_fsdp2_ep_passive_lr_diagnostic_matches_unsharded_ep1_exact_parity(
     torch.save(avg_sd, avg_sd_path)
 
     val_ds = load_decontaminated_validation_dataset(
-        ValidationConfig(data_prefix=str(val_prefix), eval_seed=2026, batch_size=2)
+        ValidationConfig(data_prefix=str(val_prefix), batch_size=2)
     )
     probe_ds = select_stratified_validation_subset(
         val_ds, target_windows=18, min_per_stratum=2
@@ -6389,3 +6389,15 @@ def test_passive_lr_diagnostic_wsd_zero_disk_isolation_and_resume(
             assert row["train/loss"] == pytest.approx(
                 rows_base[stop_step + idx]["train/loss"], abs=0.0
             )
+
+
+def test_validation_config_pins_eval_seed() -> None:
+    from marin_dna.training.validation_config import (
+        PINNED_VALIDATION_EVAL_SEED,
+        ValidationConfig,
+    )
+
+    cfg = ValidationConfig()
+    assert cfg.eval_seed == PINNED_VALIDATION_EVAL_SEED == 2026
+    with pytest.raises(TypeError):
+        ValidationConfig(eval_seed=42)  # type: ignore[call-arg]

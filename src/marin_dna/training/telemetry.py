@@ -19,6 +19,7 @@ from marin_dna.training.lr_schedule import (
 from marin_dna.training.optimizer_config import HyperballOptimizerConfig
 from marin_dna.training.validation_config import (
     DEFAULT_SOFTMASK_REPEAT_WEIGHT,
+    PINNED_VALIDATION_EVAL_SEED,
     REPEAT_RATIO_1TO1,
     REPEAT_RATIO_10TO1,
     ValidationConfig,
@@ -224,6 +225,7 @@ def build_run_metadata(
         "validation": (
             {
                 "enabled": True,
+                "eval_seed": PINNED_VALIDATION_EVAL_SEED,
                 **asdict(validation),
             }
             if validation is not None

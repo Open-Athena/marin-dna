@@ -9,6 +9,26 @@ PINNED_DECONTAM_VAL_PREFIX = (
     "s3://marin-us-east-02a/MarinDNA/data/validation/opengenome2-phase1-decontam-v1"
 )
 
+# ==============================================================================
+# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+# WARNING: NEVER CHANGE THIS SEED WITHOUT EXPLICIT HUMAN APPROVAL!
+# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+# `PINNED_VALIDATION_EVAL_SEED` is the SINGLE shared fixed-mask seed for ALL
+# MLM validation datasets (current and future). Every validation loader and
+# training run must route through this constant.
+#
+# Changing this value draws a different 15% MLM mask (and subsampling order)
+# across validation windows, introducing a silent vertical loss offset
+# (~0.3–1.0 mnat on `val/loss`, ~1.5–3.0 mnat on `val/novel_loss`) that breaks
+# cross-experiment comparability (as happened when PR #643 overrode eval_seed
+# to 42).
+#
+# - NEVER re-expose `eval_seed` as a configurable field on `ValidationConfig`.
+# - NEVER introduce a separate per-dataset or per-harness validation seed.
+# - NEVER change `PINNED_VALIDATION_EVAL_SEED` without explicit sign-off.
+# ==============================================================================
+PINNED_VALIDATION_EVAL_SEED: int = 2026
+
 # Pinned PR #610 Phase 1 300B realized training token counts per stratum.
 PHASE1_STRATA_TOKENS: dict[str, int] = {
     "gtdb_v220_imgpr": 53_720_689_585,
@@ -101,7 +121,6 @@ class ValidationConfig:
     """Configuration for deterministic fixed-mask MLM validation on decontaminated Phase 1."""
 
     data_prefix: str = PINNED_DECONTAM_VAL_PREFIX
-    eval_seed: int = 2026
     mask_prob: float = 0.15
     repeat_weight: float = DEFAULT_SOFTMASK_REPEAT_WEIGHT
     eval_every: int = 0
@@ -110,6 +129,11 @@ class ValidationConfig:
     max_windows_per_stratum: int | None = None
     batch_size: int = 8
     require_all_phase1_strata: bool = True
+
+    @property
+    def eval_seed(self) -> int:
+        """Read-only pinned validation mask seed shared across all validation datasets."""
+        return PINNED_VALIDATION_EVAL_SEED
 
     def __post_init__(self) -> None:
         if not isinstance(self.data_prefix, str) or not self.data_prefix.strip():

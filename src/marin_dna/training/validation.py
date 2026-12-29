@@ -34,6 +34,7 @@ from marin_dna.training.validation_config import (
     HOMOLOGY_TIERS,
     PHASE1_STRATA_TOKEN_SHARES,
     PHASE1_STRATUM_TO_DOMAIN,
+    PINNED_VALIDATION_EVAL_SEED,
     REPEAT_RATIO_1TO1,
     REPEAT_RATIO_10TO1,
     VALIDATION_TIERS,
@@ -199,7 +200,7 @@ def mask_validation_window(
     stratum: str,
     homology_tier: str,
     text: str,
-    eval_seed: int,
+    eval_seed: int = PINNED_VALIDATION_EVAL_SEED,
     mask_prob: float = 0.15,
 ) -> MaskedValidationWindow:
     """Encode and apply deterministic fixed-mask BERT MLM masking to one window."""
@@ -393,6 +394,8 @@ def load_decontaminated_validation_dataset(
                 f"Validation dataset missing Phase 1 strata: {sorted(missing)}"
             )
 
+    # Always use the shared pinned seed (never configurable via ValidationConfig).
+    eval_seed = PINNED_VALIDATION_EVAL_SEED
     masked_windows: list[MaskedValidationWindow] = []
     for stratum in found_strata:
         entries = raw_by_stratum[stratum]
@@ -402,7 +405,7 @@ def load_decontaminated_validation_dataset(
         ):
             entries = sorted(
                 entries,
-                key=lambda row: (splitmix64(cfg.eval_seed ^ row[0]), row[0]),
+                key=lambda row: (splitmix64(eval_seed ^ row[0]), row[0]),
             )[: cfg.max_windows_per_stratum]
         else:
             entries = sorted(entries, key=lambda row: row[0])
@@ -414,7 +417,7 @@ def load_decontaminated_validation_dataset(
                     stratum=st_s,
                     homology_tier=tier_s,
                     text=text_s,
-                    eval_seed=cfg.eval_seed,
+                    eval_seed=eval_seed,
                     mask_prob=cfg.mask_prob,
                 )
             )
@@ -422,7 +425,7 @@ def load_decontaminated_validation_dataset(
     return DecontamValidationDataset(
         windows=tuple(masked_windows),
         strata=found_strata,
-        eval_seed=cfg.eval_seed,
+        eval_seed=eval_seed,
         mask_prob=cfg.mask_prob,
     )
 
