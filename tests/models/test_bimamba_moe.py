@@ -154,21 +154,82 @@ def test_bert_mlm_mask_excludes_eos_stitch_and_pad_and_is_deterministic() -> Non
     assert np.any(batch_a.input_ids[masked_positions] == MASK_TOKEN_ID)
 
 
+def test_scaling_module_importable_without_torch_or_transformers() -> None:
+    import os
+    import subprocess
+    import sys
+
+    repo_src = str(Path(__file__).resolve().parents[2] / "src")
+    script = """
+import sys
+
+class _BlockHeavyDeps:
+    def find_spec(self, fullname, path=None, target=None):
+        top = fullname.split(".", 1)[0]
+        if top in {"torch", "transformers", "wandb"}:
+            raise ModuleNotFoundError(f"Blocked optional dependency {fullname}")
+        return None
+
+sys.meta_path.insert(0, _BlockHeavyDeps())
+from marin_dna.models.bimamba_moe.scaling import ScalingHeuristic
+
+rec = ScalingHeuristic().recommend(hidden_size=512, tokens=1e8, batch_size=32, seq_len=8192)
+assert rec.train_config.lr_schedule == "wsm"
+assert "torch" not in sys.modules
+assert "transformers" not in sys.modules
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        env={**os.environ, "PYTHONPATH": repo_src},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
 def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     import marin_dna.models.bimamba_moe.scaling as scaling_mod
 
-    # Removed Chinchilla auto-width shims must not exist.
+    # Removed Chinchilla auto-width shims and pruned schedule/merge fields must not exist.
     assert not hasattr(scaling_mod, "DEFAULT_CHINCHILLA_TOKENS_PER_DENSE_PARAM")
     assert not hasattr(ScalingHeuristic, "select_hidden_size")
+    for name in (
+        "DEFAULT_WSD_MIN_LR_RATIO",
+        "DEFAULT_WSM_MERGE_MODE",
+        "DEFAULT_WSM_REPROJECT_HYPERBALL",
+        "_SUPPORTED_WSD_DECAY_CURVES",
+        "_SUPPORTED_WSM_MERGE_MODES",
+    ):
+        assert not hasattr(scaling_mod, name), name
 
     heuristic = ScalingHeuristic()
-    assert heuristic.min_beta2 == pytest.approx(0.80)
-    assert heuristic.muon_momentum == pytest.approx(0.8887)
-    assert heuristic.adam_to_muon_ratio == pytest.approx(1.2474)
+    # Calibration constants remain unchanged.
     assert heuristic.init_scale_mult == pytest.approx(3.2170)
+    assert heuristic.lr_coeff == pytest.approx(0.532888)
+    assert heuristic.lr_tokens_exp == pytest.approx(-0.5)
+    assert heuristic.lr_tpb_exp == pytest.approx(0.5)
+    assert heuristic.lr_dim_exp == pytest.approx(0.0)
+    assert heuristic.adam_to_muon_ratio == pytest.approx(1.2474)
+    assert heuristic.epsilon_coeff == pytest.approx(8.6545e-9)
+    assert heuristic.beta1 == pytest.approx(0.9426)
+    assert heuristic.beta2_base == pytest.approx(0.9738)
+    assert heuristic.beta2_reference_tpb == 262_144
+    assert heuristic.min_beta2 == pytest.approx(0.80)
+    assert heuristic.max_beta2 == pytest.approx(0.9999)
+    assert heuristic.muon_momentum == pytest.approx(0.8887)
+    assert heuristic.max_learning_rate == pytest.approx(0.05)
+    assert heuristic.warmup_fraction == pytest.approx(0.01)
+    assert heuristic.target_steps == 2**14
+    assert heuristic.min_batch_size == 32
     assert heuristic.wsm_window_fraction == pytest.approx(0.20)
-    assert heuristic.wsm_merge_mode == "mean"
-    assert heuristic.wsm_reproject_hyperball is False
+    for removed_field in (
+        "wsm_merge_mode",
+        "wsm_reproject_hyperball",
+        "decay_curve",
+        "min_lr_ratio",
+    ):
+        assert not hasattr(heuristic, removed_field), removed_field
 
     # Determinism, architecture parity (except calibrated init_scale_mult), and WSM fields.
     rec_a = heuristic.recommend(hidden_size=1024, target_flops=3.49e19, seq_len=8192)
@@ -197,12 +258,15 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     assert tc.lr_schedule == "wsm"
     assert tc.warmup_steps > 0
     assert tc.wsm_window_fraction == pytest.approx(0.20)
-    assert tc.wsm_merge_mode == "mean"
-    assert tc.wsm_reproject_hyperball is False
     assert tc.wsm_window_steps == round(tc.num_steps * 0.20)
     assert tc.decay_steps is None
-    assert tc.decay_curve is None
-    assert tc.min_lr_ratio is None
+    for removed_field in (
+        "wsm_merge_mode",
+        "wsm_reproject_hyperball",
+        "decay_curve",
+        "min_lr_ratio",
+    ):
+        assert not hasattr(tc, removed_field), removed_field
 
     # tokens=... and target_flops=... are mutually exclusive and numerically equivalent.
     rec_tok = heuristic.recommend(
@@ -244,18 +308,14 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     rec_bs512 = heuristic.recommend(hidden_size=768, tokens=8.0e9, batch_size=512)
     assert rec_bs512.train_config.beta2 == pytest.approx(0.80, rel=1e-12)
 
-    # WSD schedule clears WSM fields and validates decay fields.
-    wsd_rec = ScalingHeuristic(
-        lr_schedule="wsd", decay_fraction=0.1, decay_curve="1-sqrt"
-    ).recommend(hidden_size=1024, target_flops=3.49e19, seq_len=8192)
+    # WSD schedule clears WSM fields and validates decay_fraction.
+    wsd_rec = ScalingHeuristic(lr_schedule="wsd", decay_fraction=0.1).recommend(
+        hidden_size=1024, target_flops=3.49e19, seq_len=8192
+    )
     assert wsd_rec.train_config.lr_schedule == "wsd"
-    assert wsd_rec.train_config.decay_curve == "1-sqrt"
-    assert wsd_rec.train_config.min_lr_ratio == pytest.approx(0.05)
     assert wsd_rec.train_config.decay_steps is not None
     assert wsd_rec.train_config.wsm_window_steps is None
     assert wsd_rec.train_config.wsm_window_fraction is None
-    assert wsd_rec.train_config.wsm_merge_mode is None
-    assert wsd_rec.train_config.wsm_reproject_hyperball is None
     assert (
         wsd_rec.train_config.warmup_steps + wsd_rec.train_config.decay_steps
         <= wsd_rec.train_config.num_steps
@@ -263,13 +323,19 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     with pytest.raises(ValueError, match="lr_schedule"):
         ScalingHeuristic(lr_schedule="cosine")
     with pytest.raises(ValueError, match="WSM schedule"):
-        ScalingHeuristic(lr_schedule="wsm", min_lr_ratio=0.05)
+        ScalingHeuristic(lr_schedule="wsm", decay_fraction=0.1)
     with pytest.raises(ValueError, match="WSD schedule"):
         ScalingHeuristic(lr_schedule="wsd", decay_fraction=0.1, wsm_window_fraction=0.2)
-    with pytest.raises(ValueError, match="wsm_merge_mode"):
-        ScalingHeuristic(lr_schedule="wsm", wsm_merge_mode="cosine")
     with pytest.raises(ValueError, match="warmup_fraction"):
         ScalingHeuristic(warmup_fraction=float("nan"))
+    for bad_kwargs in (
+        {"wsm_merge_mode": "mean"},
+        {"wsm_reproject_hyperball": False},
+        {"decay_curve": "linear"},
+        {"min_lr_ratio": 0.05},
+    ):
+        with pytest.raises(TypeError):
+            ScalingHeuristic(**bad_kwargs)  # type: ignore[call-arg]
 
     # Tiny-budget 1-step WSD recommendation keeps warmup_steps + decay_steps <= num_steps.
     one_step_wsd = ScalingHeuristic(
