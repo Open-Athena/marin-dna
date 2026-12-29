@@ -1227,7 +1227,7 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
             denom_res = max(float(t_vals[8]), 1.0)
 
             g_loss = float(t_vals[0]) / denom_weight
-            g_loss_unweighted = float(t_vals[2]) / denom_masked
+            g_loss_1to1 = float(t_vals[2]) / denom_masked
             g_acc = float(t_vals[3]) / denom_masked
             g_frac = float(t_vals[4]) / float(global_batch_tokens)
             logits_lse_sq = float(t_vals[5]) / denom_valid
@@ -1277,7 +1277,8 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
 
             metrics = compute_step_metrics(
                 loss=g_loss,
-                loss_unweighted=g_loss_unweighted,
+                loss_1to1=g_loss_1to1,
+                repeat_weight=cfg.repeat_weight,
                 masked_acc=g_acc,
                 masked_fraction=g_frac,
                 duration=duration,

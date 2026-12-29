@@ -29,15 +29,28 @@ from marin_dna.models.bimamba_moe.tokenization import (
 )
 from marin_dna.training.data import PHASE1_STRATA_IDS, splitmix64
 from marin_dna.training.validation_config import (
+    BIOLOGICAL_DOMAINS,
+    DEFAULT_SOFTMASK_REPEAT_WEIGHT,
     HOMOLOGY_TIERS,
     PHASE1_STRATA_TOKEN_SHARES,
+    PHASE1_STRATUM_TO_DOMAIN,
+    REPEAT_RATIO_1TO1,
+    REPEAT_RATIO_10TO1,
+    VALIDATION_TIERS,
     ValidationConfig,
+    is_10to1_repeat_weight,
 )
 
 _REQUIRED_COLUMNS = ("window_id", "stratum", "text", "bp", "homology_tier")
 _EVAL_LENGTH_BUCKETS: tuple[int, ...] = (64, 128, 256, 512, 1024, 2048, 4096, 8192)
 _WINDOW_MASK_SALT = 0x9E3779B97F4A7C15
 _TIER_TO_IDX = {tier: idx for idx, tier in enumerate(HOMOLOGY_TIERS)}
+_DOMAIN_TO_IDX = {domain: idx for idx, domain in enumerate(BIOLOGICAL_DOMAINS)}
+_TIER_FLAT_ALIAS_SUFFIX: dict[str, str] = {
+    "combined": "domain_loss",
+    "novel": "novel_loss",
+    "homologous": "homologous_loss",
+}
 
 
 @dataclass(frozen=True)
@@ -64,50 +77,85 @@ class DecontamValidationDataset:
 
 
 @dataclass(frozen=True)
-class ValidationReport:
-    """Structured paired (softmask-weighted and unweighted) MLM validation results."""
+class ValidationLossBreakdown:
+    """Validation loss metrics for a single repeat-weighting ratio (10:1 or 1:1)."""
 
     phase1_loss: float
-    phase1_loss_unweighted: float
-    macro_loss: float
-    macro_loss_unweighted: float
+    tier_domain_loss: dict[str, float]
+    tier_pooled_loss: dict[str, float]
+    domain_tier_loss: dict[str, dict[str, float]]
     per_stratum_loss: dict[str, float]
-    per_stratum_loss_unweighted: dict[str, float]
-    tier_loss: dict[str, float]
-    tier_loss_unweighted: dict[str, float]
+
+
+@dataclass(frozen=True)
+class ValidationReport:
+    """Structured paired (10:1 softmasked and 1:1 equal repeat ratio) MLM validation results."""
+
+    metrics_10to1: ValidationLossBreakdown
+    metrics_1to1: ValidationLossBreakdown
     num_windows: int
     num_masked_tokens: int
     duration: float
     repeat_weight: float
 
+    def __post_init__(self) -> None:
+        if not is_10to1_repeat_weight(self.repeat_weight):
+            raise ValueError(
+                "ValidationReport.repeat_weight must equal "
+                f"{DEFAULT_SOFTMASK_REPEAT_WEIGHT} (10:1 softmask repeat ratio), "
+                f"got {self.repeat_weight}"
+            )
+
     def to_metrics(self, *, prefix: str = "val") -> dict[str, float | int]:
         """Flatten into prefixed JSONL / W&B scalar metrics."""
+        loss_10to1 = float(self.metrics_10to1.phase1_loss)
+        bpb_10to1 = loss_10to1 / math.log(2.0)
         out: dict[str, float | int] = {
-            f"{prefix}/loss": float(self.phase1_loss),
-            f"{prefix}/bpb": float(self.phase1_loss) / math.log(2.0),
-            f"{prefix}/loss_unweighted": float(self.phase1_loss_unweighted),
-            f"{prefix}/bpb_unweighted": float(self.phase1_loss_unweighted)
-            / math.log(2.0),
-            f"{prefix}/loss_macro": float(self.macro_loss),
-            f"{prefix}/loss_macro_unweighted": float(self.macro_loss_unweighted),
+            f"{prefix}/loss": loss_10to1,
+            f"{prefix}/bpb": bpb_10to1,
             f"{prefix}/num_windows": int(self.num_windows),
             f"{prefix}/num_masked_tokens": int(self.num_masked_tokens),
             f"{prefix}/duration": float(self.duration),
         }
-        for tier in HOMOLOGY_TIERS:
-            if tier in self.tier_loss:
-                out[f"{prefix}/tier/{tier}/loss"] = float(self.tier_loss[tier])
-            if tier in self.tier_loss_unweighted:
-                out[f"{prefix}/tier/{tier}/loss_unweighted"] = float(
-                    self.tier_loss_unweighted[tier]
+        for ratio_key, breakdown in (
+            (REPEAT_RATIO_10TO1, self.metrics_10to1),
+            (REPEAT_RATIO_1TO1, self.metrics_1to1),
+        ):
+            is_10to1 = ratio_key == REPEAT_RATIO_10TO1
+            ratio_loss = loss_10to1 if is_10to1 else float(breakdown.phase1_loss)
+            ratio_bpb = bpb_10to1 if is_10to1 else ratio_loss / math.log(2.0)
+            out[f"{prefix}/{ratio_key}/loss"] = ratio_loss
+            out[f"{prefix}/{ratio_key}/bpb"] = ratio_bpb
+
+            for tier in VALIDATION_TIERS:
+                if tier in breakdown.tier_domain_loss:
+                    tier_domain_val = float(breakdown.tier_domain_loss[tier])
+                    out[f"{prefix}/{ratio_key}/tier/{tier}/domain_loss"] = (
+                        tier_domain_val
+                    )
+                    if is_10to1:
+                        out[f"{prefix}/{_TIER_FLAT_ALIAS_SUFFIX[tier]}"] = (
+                            tier_domain_val
+                        )
+                if tier in breakdown.tier_pooled_loss:
+                    out[f"{prefix}/{ratio_key}/tier/{tier}/pooled_loss"] = float(
+                        breakdown.tier_pooled_loss[tier]
+                    )
+
+            for domain in BIOLOGICAL_DOMAINS:
+                domain_tiers = breakdown.domain_tier_loss.get(domain)
+                if not domain_tiers:
+                    continue
+                for tier in VALIDATION_TIERS:
+                    if tier in domain_tiers:
+                        out[f"{prefix}/{ratio_key}/domain/{domain}/{tier}_loss"] = (
+                            float(domain_tiers[tier])
+                        )
+
+            for stratum in sorted(breakdown.per_stratum_loss):
+                out[f"{prefix}/{ratio_key}/stratum/{stratum}/loss"] = float(
+                    breakdown.per_stratum_loss[stratum]
                 )
-        for stratum in sorted(self.per_stratum_loss):
-            out[f"{prefix}/stratum/{stratum}/loss"] = float(
-                self.per_stratum_loss[stratum]
-            )
-            out[f"{prefix}/stratum/{stratum}/loss_unweighted"] = float(
-                self.per_stratum_loss_unweighted[stratum]
-            )
         return out
 
 
@@ -405,7 +453,7 @@ def evaluate_decontaminated_mlm(
     runtime: BiMamba2MoeRuntime,
     dataset: DecontamValidationDataset,
     *,
-    repeat_weight: float = 0.1,
+    repeat_weight: float = DEFAULT_SOFTMASK_REPEAT_WEIGHT,
     batch_size: int = 8,
     bf16: bool = True,
     parallel_mesh: ParallelMesh | None = None,
@@ -413,11 +461,17 @@ def evaluate_decontaminated_mlm(
     stratum_token_shares: dict[str, float] | None = None,
     on_progress: Callable[[], None] | None = None,
 ) -> ValidationReport:
-    """Evaluate fixed-mask MLM losses (10:1 softmask-weighted and 1:1 unweighted).
+    """Evaluate fixed-mask MLM losses under 10:1 softmasked and 1:1 equal repeat ratios.
 
     Preserves model training mode and PyTorch RNG state. Safe under FSDP2, CP, and EP
     by padding per-bucket batch counts evenly across DP ranks with zero-weighted dummies.
     """
+    if not is_10to1_repeat_weight(repeat_weight):
+        raise ValueError(
+            "evaluate_decontaminated_mlm repeat_weight must equal "
+            f"{DEFAULT_SOFTMASK_REPEAT_WEIGHT} (10:1 softmask repeat ratio), "
+            f"got {repeat_weight}"
+        )
     t0 = time.perf_counter()
     model = runtime.model
     if device is None:
@@ -444,9 +498,15 @@ def evaluate_decontaminated_mlm(
     strata = dataset.strata
     stratum_to_idx = {s: idx for idx, s in enumerate(strata)}
     num_strata = len(strata)
-    # Columns: [weighted_loss_sum, weight_sum, unweighted_loss_sum, masked_count]
+    num_homology_tiers = len(HOMOLOGY_TIERS)
+    num_domain_tier_cells = len(BIOLOGICAL_DOMAINS) * num_homology_tiers
+    # Columns: [loss_sum_10to1, weight_sum_10to1, loss_sum_1to1, masked_count_1to1]
     stratum_acc = torch.zeros((num_strata, 4), dtype=torch.float64, device=device)
-    tier_acc = torch.zeros((len(HOMOLOGY_TIERS), 4), dtype=torch.float64, device=device)
+    tier_acc = torch.zeros((num_homology_tiers, 4), dtype=torch.float64, device=device)
+    # Last slot absorbs windows whose stratum lies outside Phase 1 domains (dropped before reduction).
+    domain_tier_acc = torch.zeros(
+        (num_domain_tier_cells + 1, 4), dtype=torch.float64, device=device
+    )
 
     buckets: dict[int, list[MaskedValidationWindow]] = defaultdict(list)
     for win in dataset.windows:
@@ -541,12 +601,29 @@ def evaluate_decontaminated_mlm(
                     dtype=torch.long,
                     device=device,
                 )
+                dt_indices = torch.tensor(
+                    [
+                        (
+                            _DOMAIN_TO_IDX[dom] * num_homology_tiers
+                            + _TIER_TO_IDX[w.homology_tier]
+                            if (dom := PHASE1_STRATUM_TO_DOMAIN.get(w.stratum))
+                            is not None
+                            else num_domain_tier_cells
+                        )
+                        for w, _ in rank_items
+                    ],
+                    dtype=torch.long,
+                    device=device,
+                )
                 stratum_acc.index_add_(0, s_indices, ex_stats)
                 tier_acc.index_add_(0, t_indices, ex_stats)
+                domain_tier_acc.index_add_(0, dt_indices, ex_stats)
                 if on_progress is not None:
                     on_progress()
 
-        packed = torch.cat([stratum_acc, tier_acc], dim=0)
+        packed = torch.cat(
+            [stratum_acc, tier_acc, domain_tier_acc[:num_domain_tier_cells]], dim=0
+        )
         if parallel_mesh is not None and parallel_mesh.config.world_size > 1:
             dist.all_reduce(
                 packed, op=dist.ReduceOp.SUM, group=parallel_mesh.dp_cp_group
@@ -562,19 +639,12 @@ def evaluate_decontaminated_mlm(
         if cuda_rng_state is not None:
             torch.cuda.set_rng_state(cuda_rng_state, device)
 
+    tier_end = num_strata + num_homology_tiers
     stratum_rows = packed_cpu[:num_strata]
-    tier_rows = packed_cpu[num_strata:]
+    tier_rows = packed_cpu[num_strata:tier_end]
+    domain_tier_rows = packed_cpu[tier_end:]
 
-    per_stratum_loss: dict[str, float] = {}
-    per_stratum_loss_unweighted: dict[str, float] = {}
-    total_masked_tokens = 0
-    for idx, stratum in enumerate(strata):
-        w_loss, w_sum, u_loss, m_sum = stratum_rows[idx]
-        total_masked_tokens += round(m_sum)
-        per_stratum_loss[stratum] = w_loss / w_sum if w_sum > 0.0 else float("nan")
-        per_stratum_loss_unweighted[stratum] = (
-            u_loss / m_sum if m_sum > 0.0 else float("nan")
-        )
+    total_masked_tokens = sum(round(row[3]) for row in stratum_rows)
 
     shares_source = (
         stratum_token_shares
@@ -591,35 +661,89 @@ def evaluate_decontaminated_mlm(
     weight_norm = sum(raw_weights.values())
     norm_shares = {s: w / weight_norm for s, w in raw_weights.items()}
 
-    phase1_loss = sum(norm_shares[s] * per_stratum_loss[s] for s in strata)
-    phase1_loss_unweighted = sum(
-        norm_shares[s] * per_stratum_loss_unweighted[s] for s in strata
+    metrics_10to1 = _build_loss_breakdown(
+        strata=strata,
+        norm_shares=norm_shares,
+        stratum_pairs=[(row[0], row[1]) for row in stratum_rows],
+        tier_pairs=[(row[0], row[1]) for row in tier_rows],
+        domain_tier_pairs=[(row[0], row[1]) for row in domain_tier_rows],
     )
-    macro_loss = sum(per_stratum_loss[s] for s in strata) / float(len(strata))
-    macro_loss_unweighted = sum(per_stratum_loss_unweighted[s] for s in strata) / float(
-        len(strata)
+    metrics_1to1 = _build_loss_breakdown(
+        strata=strata,
+        norm_shares=norm_shares,
+        stratum_pairs=[(row[2], row[3]) for row in stratum_rows],
+        tier_pairs=[(row[2], row[3]) for row in tier_rows],
+        domain_tier_pairs=[(row[2], row[3]) for row in domain_tier_rows],
     )
-
-    tier_loss: dict[str, float] = {}
-    tier_loss_unweighted: dict[str, float] = {}
-    for idx, tier in enumerate(HOMOLOGY_TIERS):
-        w_loss, w_sum, u_loss, m_sum = tier_rows[idx]
-        if w_sum > 0.0:
-            tier_loss[tier] = w_loss / w_sum
-        if m_sum > 0.0:
-            tier_loss_unweighted[tier] = u_loss / m_sum
 
     return ValidationReport(
-        phase1_loss=phase1_loss,
-        phase1_loss_unweighted=phase1_loss_unweighted,
-        macro_loss=macro_loss,
-        macro_loss_unweighted=macro_loss_unweighted,
-        per_stratum_loss=per_stratum_loss,
-        per_stratum_loss_unweighted=per_stratum_loss_unweighted,
-        tier_loss=tier_loss,
-        tier_loss_unweighted=tier_loss_unweighted,
+        metrics_10to1=metrics_10to1,
+        metrics_1to1=metrics_1to1,
         num_windows=len(dataset.windows),
         num_masked_tokens=total_masked_tokens,
         duration=time.perf_counter() - t0,
         repeat_weight=float(repeat_weight),
+    )
+
+
+def _build_loss_breakdown(
+    *,
+    strata: tuple[str, ...],
+    norm_shares: dict[str, float],
+    stratum_pairs: list[tuple[float, float]],
+    tier_pairs: list[tuple[float, float]],
+    domain_tier_pairs: list[tuple[float, float]],
+) -> ValidationLossBreakdown:
+    per_stratum_loss: dict[str, float] = {}
+    for idx, stratum in enumerate(strata):
+        loss_sum, denom = stratum_pairs[idx]
+        per_stratum_loss[stratum] = loss_sum / denom if denom > 0.0 else float("nan")
+
+    phase1_loss = sum(norm_shares[s] * per_stratum_loss[s] for s in strata)
+
+    tier_pooled_loss: dict[str, float] = {}
+    comb_loss_sum = 0.0
+    comb_denom = 0.0
+    for idx, tier in enumerate(HOMOLOGY_TIERS):
+        loss_sum, denom = tier_pairs[idx]
+        comb_loss_sum += loss_sum
+        comb_denom += denom
+        if denom > 0.0:
+            tier_pooled_loss[tier] = loss_sum / denom
+    if comb_denom > 0.0:
+        tier_pooled_loss["combined"] = comb_loss_sum / comb_denom
+
+    domain_tier_loss: dict[str, dict[str, float]] = {}
+    num_homology_tiers = len(HOMOLOGY_TIERS)
+    for d_idx, domain in enumerate(BIOLOGICAL_DOMAINS):
+        cell_losses: dict[str, float] = {}
+        d_comb_loss_sum = 0.0
+        d_comb_denom = 0.0
+        for t_idx, tier in enumerate(HOMOLOGY_TIERS):
+            loss_sum, denom = domain_tier_pairs[d_idx * num_homology_tiers + t_idx]
+            d_comb_loss_sum += loss_sum
+            d_comb_denom += denom
+            if denom > 0.0:
+                cell_losses[tier] = loss_sum / denom
+        if d_comb_denom > 0.0:
+            cell_losses["combined"] = d_comb_loss_sum / d_comb_denom
+        if cell_losses:
+            domain_tier_loss[domain] = cell_losses
+
+    tier_domain_loss: dict[str, float] = {}
+    for tier in VALIDATION_TIERS:
+        populated = [
+            domain_tier_loss[domain][tier]
+            for domain in BIOLOGICAL_DOMAINS
+            if domain in domain_tier_loss and tier in domain_tier_loss[domain]
+        ]
+        if populated:
+            tier_domain_loss[tier] = sum(populated) / float(len(populated))
+
+    return ValidationLossBreakdown(
+        phase1_loss=phase1_loss,
+        tier_domain_loss=tier_domain_loss,
+        tier_pooled_loss=tier_pooled_loss,
+        domain_tier_loss=domain_tier_loss,
+        per_stratum_loss=per_stratum_loss,
     )

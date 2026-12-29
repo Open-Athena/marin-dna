@@ -1,7 +1,9 @@
-"""Pure-Python configuration and Phase 1 stratum weights for decontaminated validation."""
+"""Pure-Python configuration, domain grouping, and metric monikers for decontaminated validation."""
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 PINNED_DECONTAM_VAL_PREFIX = (
     "s3://marin-us-east-02a/MarinDNA/data/validation/opengenome2-phase1-decontam-v1"
@@ -26,8 +28,72 @@ PHASE1_STRATA_TOKEN_SHARES: dict[str, float] = {
     for stratum, tokens in PHASE1_STRATA_TOKENS.items()
 }
 
+BIOLOGICAL_DOMAINS: tuple[str, ...] = ("prokaryotes", "eukaryotes", "viruses")
+
+PHASE1_DOMAIN_STRATA: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "prokaryotes": ("gtdb_v220_imgpr", "metagenomes"),
+        "eukaryotes": (
+            "eukaryotic_genic_windows",
+            "mrna",
+            "mrna_splice_promoter",
+            "ncrna",
+            "promoters",
+            "organelle",
+        ),
+        "viruses": ("imgvr_untagged",),
+    }
+)
+
+PHASE1_STRATUM_TO_DOMAIN: Mapping[str, str] = MappingProxyType(
+    {
+        stratum: domain
+        for domain, strata in PHASE1_DOMAIN_STRATA.items()
+        for stratum in strata
+    }
+)
+
+assert set(PHASE1_STRATUM_TO_DOMAIN.keys()) == set(PHASE1_STRATA_TOKENS.keys())
+
 DEFAULT_SOFTMASK_REPEAT_WEIGHT = 0.1
+REPEAT_RATIO_10TO1 = "10to1"
+REPEAT_RATIO_1TO1 = "1to1"
+REPEAT_RATIOS: tuple[str, ...] = (REPEAT_RATIO_10TO1, REPEAT_RATIO_1TO1)
+
+
+def is_10to1_repeat_weight(repeat_weight: float) -> bool:
+    """Return whether ``repeat_weight`` matches the canonical 10:1 softmask ratio (0.1)."""
+    return math.isfinite(repeat_weight) and math.isclose(
+        repeat_weight,
+        DEFAULT_SOFTMASK_REPEAT_WEIGHT,
+        rel_tol=0.0,
+        abs_tol=1e-9,
+    )
+
+
 HOMOLOGY_TIERS: tuple[str, ...] = ("novel", "homologous")
+VALIDATION_TIERS: tuple[str, ...] = ("combined", *HOMOLOGY_TIERS)
+
+# Single 1:1 short moniker registry strictly scoped to val/ headline metrics.
+VAL_METRIC_MONIKERS: Mapping[str, str] = MappingProxyType(
+    {
+        "phase1": "val/loss",
+        "domain": "val/domain_loss",
+        "novel": "val/novel_loss",
+        "homologous": "val/homologous_loss",
+    }
+)
+
+
+def resolve_val_metric_moniker(moniker: str) -> str:
+    """Resolve a headline validation moniker strictly 1:1 to its ``val/`` metric key."""
+    try:
+        return VAL_METRIC_MONIKERS[moniker]
+    except KeyError as exc:
+        valid = ", ".join(VAL_METRIC_MONIKERS)
+        raise ValueError(
+            f"Unknown validation metric moniker {moniker!r}; expected one of: {valid}"
+        ) from exc
 
 
 @dataclass(frozen=True)
@@ -52,9 +118,11 @@ class ValidationConfig:
             )
         if not (0.0 < self.mask_prob <= 1.0):
             raise ValueError(f"mask_prob must be in (0, 1], got {self.mask_prob}")
-        if not math.isfinite(self.repeat_weight) or self.repeat_weight < 0.0:
+        if not is_10to1_repeat_weight(self.repeat_weight):
             raise ValueError(
-                f"repeat_weight must be finite and >= 0.0, got {self.repeat_weight}"
+                "ValidationConfig.repeat_weight must equal "
+                f"{DEFAULT_SOFTMASK_REPEAT_WEIGHT} (10:1 softmask repeat ratio), "
+                f"got {self.repeat_weight}"
             )
         if self.eval_every < 0:
             raise ValueError(f"eval_every must be >= 0, got {self.eval_every}")
