@@ -66,7 +66,7 @@ def _canonical_state_tensor_map(model: torch.nn.Module) -> dict[str, torch.Tenso
     return out
 
 
-def _reshard_fsdp2_modules(model: torch.nn.Module) -> None:
+def reshard_fsdp2_modules(model: torch.nn.Module) -> None:
     """Reshard any FSDP2-wrapped modules so sharded DTensor params are active."""
     for mod in model.modules():
         reshard_fn = getattr(mod, "reshard", None)
@@ -85,7 +85,7 @@ def temporary_model_weights(
     optimizer parameter references, training mode, and PyTorch RNG state so mid-run
     in-memory WSM evaluations leave the live training trajectory invariant.
     """
-    _reshard_fsdp2_modules(model)
+    reshard_fsdp2_modules(model)
     state_map = _canonical_state_tensor_map(model)
     missing = sorted(set(state_map.keys()) - set(merged_buffers.keys()))
     if missing:
@@ -121,7 +121,7 @@ def temporary_model_weights(
         yield
     finally:
         # Discard any unsharded root FSDP2 parameter buffers retained after no_grad forward.
-        _reshard_fsdp2_modules(model)
+        reshard_fsdp2_modules(model)
         state_map_after = _canonical_state_tensor_map(model)
         with torch.no_grad():
             for key, saved_cpu in saved_live.items():

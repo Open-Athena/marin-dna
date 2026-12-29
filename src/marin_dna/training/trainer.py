@@ -1,10 +1,12 @@
 """End-to-end distributed training loop for Bi-Mamba-2 MoE."""
 
 import hashlib
+import logging
 import math
 import tempfile
 import time
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -63,10 +65,14 @@ from marin_dna.training.data import (
     load_dataset_manifest,
     resolve_stratum_weights,
 )
+from marin_dna.training.lr_diagnostics import evaluate_passive_lr_diagnostic
 from marin_dna.training.lr_schedule import (
+    LrDiagnosticConfig,
     LrScheduleConfig,
+    LrScheduleKind,
     MergeWindowConfig,
     lr_schedule_multiplier,
+    plan_wsd_diagnostic_window,
     validate_schedule_and_merges,
 )
 from marin_dna.training.merging import WsmMergeManager, temporary_model_weights
@@ -84,11 +90,14 @@ from marin_dna.training.validation import (
     DecontamValidationDataset,
     evaluate_decontaminated_mlm,
     load_decontaminated_validation_dataset,
+    select_stratified_validation_subset,
 )
 from marin_dna.training.validation_config import (
     DEFAULT_SOFTMASK_REPEAT_WEIGHT,
     ValidationConfig,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -106,6 +115,7 @@ class TrainRunConfig:
     )
     checkpoint: CheckpointConfig = field(default_factory=CheckpointConfig)
     validation: ValidationConfig | None = None
+    lr_diagnostic: LrDiagnosticConfig | None = None
 
     seq_len: int = 8192
     global_batch_size: int = 8
@@ -165,7 +175,7 @@ class TrainRunConfig:
             )
         allow_in_memory_eval = (
             self.validation is not None and self.validation.eval_merged_windows
-        )
+        ) or self.lr_diagnostic is not None
         validate_schedule_and_merges(
             self.lr_schedule,
             self.merge_windows,
@@ -173,6 +183,23 @@ class TrainRunConfig:
             permanent_root=self.checkpoint.permanent_root,
             allow_in_memory_eval=allow_in_memory_eval,
         )
+        if self.lr_diagnostic is not None:
+            if self.validation is None:
+                raise ValueError(
+                    "lr_diagnostic requires validation to be configured so the "
+                    "stratified probe can reuse the loaded validation dataset"
+                )
+            if self.lr_schedule.kind is LrScheduleKind.WSM:
+                if not self.merge_windows:
+                    raise ValueError(
+                        "WSM lr_diagnostic requires at least one entry in merge_windows"
+                    )
+            else:
+                plan_wsd_diagnostic_window(
+                    self.lr_schedule,
+                    total_steps=self.total_steps,
+                    config=self.lr_diagnostic,
+                )
 
 
 def _build_block_ops(cfg: BackendConfig) -> BlockOps:
@@ -694,6 +721,7 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
         else None
     )
     val_dataset: DecontamValidationDataset | None = None
+    probe_dataset: DecontamValidationDataset | None = None
 
     try:
         torch.manual_seed(cfg.seed)
@@ -786,6 +814,12 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
 
         if cfg.validation is not None:
             val_dataset = load_decontaminated_validation_dataset(cfg.validation)
+            if cfg.lr_diagnostic is not None:
+                probe_dataset = select_stratified_validation_subset(
+                    val_dataset,
+                    target_windows=cfg.lr_diagnostic.probe_windows,
+                    min_per_stratum=cfg.lr_diagnostic.min_per_stratum,
+                )
             startup_watchdog.heartbeat()
 
         if (
@@ -826,6 +860,7 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
             world_size=world_size,
             repeat_weight=cfg.repeat_weight,
             validation=cfg.validation,
+            lr_diagnostic=cfg.lr_diagnostic,
             seed=cfg.seed,
             grad_accum_steps=cfg.grad_accum_steps,
             data_prefix=cfg.data_prefix,
@@ -849,6 +884,30 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
 
     start_step = stateful.step
     end_step = cfg.total_steps
+
+    wsd_diag_manager: WsmMergeManager | None = None
+    if cfg.lr_diagnostic is not None and cfg.lr_schedule.kind is LrScheduleKind.WSD:
+        wsd_diag_window = plan_wsd_diagnostic_window(
+            cfg.lr_schedule,
+            total_steps=cfg.total_steps,
+            config=cfg.lr_diagnostic,
+        )
+        first_diag_snap = wsd_diag_window.snapshot_steps(cfg.total_steps)[0]
+        diag_target_step = wsd_diag_window.resolve_target_step(cfg.total_steps)
+        if start_step >= first_diag_snap:
+            if rank == 0:
+                logger.warning(
+                    "Skipping passive LR diagnostic window %r ([%d, %d]): run resumed "
+                    "at step %d and passive diagnostic buffers are not checkpointed.",
+                    wsd_diag_window.name,
+                    first_diag_snap,
+                    diag_target_step,
+                    start_step,
+                )
+        else:
+            wsd_diag_manager = WsmMergeManager(
+                (wsd_diag_window,), total_steps=cfg.total_steps
+            )
     if cfg.max_steps_this_invocation is not None:
         end_step = min(end_step, start_step + cfg.max_steps_this_invocation)
 
@@ -886,8 +945,37 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
     merged_checkpoints: list[dict[str, Any]] = []
     live_eval_results: list[dict[str, Any]] = []
     merged_eval_results: list[dict[str, Any]] = []
+    lr_diagnostic_results: list[dict[str, Any]] = []
     preempted = False
     prof = cfg.collect_step_profile
+
+    def _record_passive_lr_diagnostic(
+        window: MergeWindowConfig,
+        target_step: int,
+        buffers: dict[str, torch.Tensor],
+        *,
+        out_metrics: dict[str, float | int],
+        emit_metrics: bool = True,
+    ) -> None:
+        assert probe_dataset is not None and cfg.validation is not None
+        diag_res = evaluate_passive_lr_diagnostic(
+            runtime,
+            buffers,
+            probe_dataset,
+            window_name=window.name,
+            step=target_step,
+            repeat_weight=cfg.validation.repeat_weight,
+            batch_size=cfg.validation.batch_size,
+            bf16=cfg.bf16,
+            parallel_mesh=parallel_mesh,
+            global_num_experts=cfg.model_spec.num_experts,
+            device=device,
+            on_progress=step_watchdog.heartbeat,
+        )
+        lr_diagnostic_results.append(asdict(diag_res))
+        if emit_metrics:
+            out_metrics.update(diag_res.to_metrics())
+        step_watchdog.heartbeat()
 
     try:
         for step in range(start_step, end_step):
@@ -1318,13 +1406,21 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
 
             if merge_manager is not None:
                 eval_merged_cb = None
-                if (
+                run_merged_eval = (
                     val_dataset is not None
                     and cfg.validation is not None
                     and cfg.validation.eval_merged_windows
-                ):
+                )
+                run_wsm_lr_diag = (
+                    cfg.lr_diagnostic is not None
+                    and probe_dataset is not None
+                    and cfg.validation is not None
+                )
+                if run_merged_eval or run_wsm_lr_diag:
+                    assert cfg.validation is not None
                     val_cfg = cfg.validation
                     ds_ref = val_dataset
+                    best_diag_window_steps = -1
 
                     def _eval_merged_window(
                         window: MergeWindowConfig,
@@ -1332,31 +1428,48 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
                         buffers: dict[str, torch.Tensor],
                         *,
                         _val_cfg: ValidationConfig = val_cfg,
-                        _ds_ref: DecontamValidationDataset = ds_ref,
+                        _ds_ref: DecontamValidationDataset | None = ds_ref,
                         _out_metrics: dict[str, float | int] = step_eval_metrics,
+                        _run_merged_eval: bool = run_merged_eval,
+                        _run_wsm_lr_diag: bool = run_wsm_lr_diag,
                     ) -> None:
-                        with temporary_model_weights(model, buffers):
-                            report = evaluate_decontaminated_mlm(
-                                runtime,
-                                _ds_ref,
-                                repeat_weight=_val_cfg.repeat_weight,
-                                batch_size=_val_cfg.batch_size,
-                                bf16=cfg.bf16,
-                                parallel_mesh=parallel_mesh,
-                                device=device,
-                                on_progress=step_watchdog.heartbeat,
+                        nonlocal best_diag_window_steps
+                        if _run_merged_eval:
+                            assert _ds_ref is not None
+                            with temporary_model_weights(model, buffers):
+                                report = evaluate_decontaminated_mlm(
+                                    runtime,
+                                    _ds_ref,
+                                    repeat_weight=_val_cfg.repeat_weight,
+                                    batch_size=_val_cfg.batch_size,
+                                    bf16=cfg.bf16,
+                                    parallel_mesh=parallel_mesh,
+                                    device=device,
+                                    on_progress=step_watchdog.heartbeat,
+                                )
+                            _out_metrics.update(
+                                report.to_metrics(prefix=f"val_wsm/{window.name}")
                             )
-                        _out_metrics.update(
-                            report.to_metrics(prefix=f"val_wsm/{window.name}")
-                        )
-                        merged_eval_results.append(
-                            {
-                                "window": window.name,
-                                "step": target_step,
-                                "report": asdict(report),
-                            }
-                        )
-                        step_watchdog.heartbeat()
+                            merged_eval_results.append(
+                                {
+                                    "window": window.name,
+                                    "step": target_step,
+                                    "report": asdict(report),
+                                }
+                            )
+                            step_watchdog.heartbeat()
+
+                        if _run_wsm_lr_diag:
+                            emit_metrics = window.window_steps >= best_diag_window_steps
+                            _record_passive_lr_diagnostic(
+                                window,
+                                target_step,
+                                buffers,
+                                out_metrics=_out_metrics,
+                                emit_metrics=emit_metrics,
+                            )
+                            if emit_metrics:
+                                best_diag_window_steps = window.window_steps
 
                     eval_merged_cb = _eval_merged_window
 
@@ -1373,6 +1486,23 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
                     on_merged_ready=eval_merged_cb,
                 )
                 merged_checkpoints.extend(asdict(c) for c in flushed_merges)
+
+            if wsd_diag_manager is not None:
+                wsd_diag_manager.on_step_end(
+                    completed_step,
+                    model=model,
+                    total_tokens=stateful.total_tokens,
+                    total_flops=stateful.total_flops,
+                    permanent_root=None,
+                    git_sha=cfg.git_sha,
+                    rank=rank,
+                    parallel_mesh=parallel_mesh,
+                    global_num_experts=cfg.model_spec.num_experts,
+                    on_merged_ready=partial(
+                        _record_passive_lr_diagnostic,
+                        out_metrics=step_eval_metrics,
+                    ),
+                )
 
             if val_dataset is not None and cfg.validation is not None:
                 live_eval_due = (
@@ -1462,6 +1592,7 @@ def run_training(cfg: TrainRunConfig) -> dict[str, Any]:
         "merged_checkpoints": merged_checkpoints,
         "live_evals": live_eval_results,
         "merged_evals": merged_eval_results,
+        "lr_diagnostics": lr_diagnostic_results,
         "total_tokens": stateful.total_tokens,
         "total_flops": stateful.total_flops,
         "preempted": preempted,

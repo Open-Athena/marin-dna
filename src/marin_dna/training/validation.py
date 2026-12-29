@@ -44,6 +44,7 @@ from marin_dna.training.validation_config import (
 _REQUIRED_COLUMNS = ("window_id", "stratum", "text", "bp", "homology_tier")
 _EVAL_LENGTH_BUCKETS: tuple[int, ...] = (64, 128, 256, 512, 1024, 2048, 4096, 8192)
 _WINDOW_MASK_SALT = 0x9E3779B97F4A7C15
+_SUBSET_SALT = 0x517CC1B727220A95
 _TIER_TO_IDX = {tier: idx for idx, tier in enumerate(HOMOLOGY_TIERS)}
 _DOMAIN_TO_IDX = {domain: idx for idx, domain in enumerate(BIOLOGICAL_DOMAINS)}
 _TIER_FLAT_ALIAS_SUFFIX: dict[str, str] = {
@@ -746,4 +747,91 @@ def _build_loss_breakdown(
         tier_pooled_loss=tier_pooled_loss,
         domain_tier_loss=domain_tier_loss,
         per_stratum_loss=per_stratum_loss,
+    )
+
+
+def select_stratified_validation_subset(
+    dataset: DecontamValidationDataset,
+    *,
+    target_windows: int,
+    min_per_stratum: int = 16,
+    seed: int | None = None,
+    stratum_token_shares: dict[str, float] | None = None,
+) -> DecontamValidationDataset:
+    """Deterministically select a stratified probe subset reusing pre-masked windows."""
+    if target_windows < 1:
+        raise ValueError(f"target_windows must be >= 1, got {target_windows}")
+    if min_per_stratum < 1:
+        raise ValueError(f"min_per_stratum must be >= 1, got {min_per_stratum}")
+    if len(dataset.windows) <= target_windows:
+        return dataset
+
+    by_stratum: dict[str, list[MaskedValidationWindow]] = defaultdict(list)
+    for win in dataset.windows:
+        by_stratum[win.stratum].append(win)
+    strata = tuple(sorted(by_stratum.keys()))
+    eff_seed = int(dataset.eval_seed if seed is None else seed)
+
+    shares_src = (
+        stratum_token_shares
+        if stratum_token_shares is not None
+        else PHASE1_STRATA_TOKEN_SHARES
+    )
+    if all(s in shares_src and shares_src[s] > 0.0 for s in strata):
+        raw_shares = {s: float(shares_src[s]) for s in strata}
+    else:
+        raw_shares = {s: float(len(by_stratum[s])) for s in strata}
+    share_sum = sum(raw_shares.values())
+    norm_shares = {s: raw_shares[s] / share_sum for s in strata}
+
+    eff_floor = min(min_per_stratum, max(1, target_windows // len(strata)))
+    quotas: dict[str, int] = {s: min(len(by_stratum[s]), eff_floor) for s in strata}
+    remaining = target_windows - sum(quotas.values())
+    if remaining > 0:
+        cap = {s: len(by_stratum[s]) - quotas[s] for s in strata}
+        while remaining > 0:
+            active = [s for s in strata if cap[s] > 0]
+            if not active:
+                break
+            active_share_sum = sum(norm_shares[s] for s in active)
+            exact = {s: remaining * (norm_shares[s] / active_share_sum) for s in active}
+            added_any = 0
+            remainders: list[tuple[float, str]] = []
+            for s in active:
+                add_i = min(cap[s], math.floor(exact[s]))
+                quotas[s] += add_i
+                cap[s] -= add_i
+                remaining -= add_i
+                added_any += add_i
+                if cap[s] > 0:
+                    remainders.append((exact[s] - math.floor(exact[s]), s))
+            if remaining > 0:
+                remainders.sort(key=lambda item: (-item[0], item[1]))
+                for _rem, s in remainders:
+                    if remaining == 0:
+                        break
+                    if cap[s] > 0:
+                        quotas[s] += 1
+                        cap[s] -= 1
+                        remaining -= 1
+                        added_any += 1
+            if added_any == 0:
+                break
+
+    selected: list[MaskedValidationWindow] = []
+    for s in strata:
+        ordered = sorted(
+            by_stratum[s],
+            key=lambda w: (
+                splitmix64((eff_seed ^ w.window_id) ^ _SUBSET_SALT),
+                w.window_id,
+            ),
+        )
+        selected.extend(ordered[: quotas[s]])
+
+    return DecontamValidationDataset(
+        windows=tuple(selected),
+        strata=strata,
+        eval_seed=dataset.eval_seed,
+        mask_prob=dataset.mask_prob,
     )
