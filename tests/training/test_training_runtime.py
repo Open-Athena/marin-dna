@@ -1,6 +1,7 @@
 """Tests for AdamH/MuonH, Parquet schema/replay, FSDP2+DCP round-trip, and watchdog."""
 
 import json
+import math
 import os
 import socket
 import subprocess
@@ -1256,6 +1257,7 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
 
     metrics = compute_step_metrics(
         loss=1.5,
+        loss_1to1=1.7,
         masked_acc=0.4,
         masked_fraction=0.15,
         duration=1.0,
@@ -1277,6 +1279,12 @@ def test_wandb_metadata_stays_in_config_only_and_metrics_are_prefixed(
         peak_mem_gb=12.5,
     )
     assert all("/" in k for k in metrics)
+    assert metrics["train/loss"] == metrics["train/10to1/loss"] == 1.5
+    assert metrics["train/bpb"] == metrics["train/10to1/bpb"] == 1.5 / math.log(2.0)
+    assert metrics["train/1to1/loss"] == 1.7
+    assert metrics["train/1to1/bpb"] == 1.7 / math.log(2.0)
+    assert "train/loss_unweighted" not in metrics
+    assert "train/bpb_unweighted" not in metrics
     assert metrics["optim/weight_norm"] == pytest.approx(10.0)
     assert metrics["optim/update_norm"] == pytest.approx(0.01)
     assert metrics["optim/update_weight_ratio"] == pytest.approx(0.001)
@@ -3627,10 +3635,22 @@ def test_stability_tripwire_metrics_match_independent_oracles(tmp_path: Path) ->
     wt_norms = torch.cat(post_norms, dim=0)
     oracle_hyperball_drift = float(((wt_norms / w0_norms) - 1.0).abs().max().item())
 
-    assert row["train/loss"] == pytest.approx(oracle_loss_weighted, abs=1e-5, rel=1e-5)
-    assert row["train/loss_unweighted"] == pytest.approx(
+    assert row["train/loss"] == row["train/10to1/loss"]
+    assert row["train/bpb"] == row["train/10to1/bpb"]
+    assert row["train/10to1/loss"] == pytest.approx(
+        oracle_loss_weighted, abs=1e-5, rel=1e-5
+    )
+    assert row["train/10to1/bpb"] == pytest.approx(
+        oracle_loss_weighted / math.log(2.0), abs=1e-5, rel=1e-5
+    )
+    assert row["train/1to1/loss"] == pytest.approx(
         oracle_loss_unweighted, abs=1e-5, rel=1e-5
     )
+    assert row["train/1to1/bpb"] == pytest.approx(
+        oracle_loss_unweighted / math.log(2.0), abs=1e-5, rel=1e-5
+    )
+    assert "train/loss_unweighted" not in row
+    assert "train/bpb_unweighted" not in row
     assert row["logits/logsumexp_sq"] == pytest.approx(
         oracle_lse_sq, abs=1e-5, rel=1e-5
     )
@@ -3713,13 +3733,13 @@ def test_softmask_repeat_weighting_grad_accum_parity(tmp_path: Path) -> None:
 
     rows1 = [json.loads(ln) for ln in m_ga1.read_text(encoding="utf-8").splitlines()]
     rows2 = [json.loads(ln) for ln in m_ga2.read_text(encoding="utf-8").splitlines()]
-    # Confirm lowercase repeats are present so weighted and unweighted genuinely differ.
-    assert any(abs(r["train/loss"] - r["train/loss_unweighted"]) > 1e-4 for r in rows1)
+    # Confirm lowercase repeats are present so 10:1 and 1:1 genuinely differ.
+    assert any(abs(r["train/10to1/loss"] - r["train/1to1/loss"]) > 1e-4 for r in rows1)
     for r1, r2 in zip(rows1, rows2, strict=True):
+        assert r1["train/loss"] == r1["train/10to1/loss"]
+        assert r2["train/loss"] == r2["train/10to1/loss"]
         assert r1["train/loss"] == pytest.approx(r2["train/loss"], abs=1e-5)
-        assert r1["train/loss_unweighted"] == pytest.approx(
-            r2["train/loss_unweighted"], abs=1e-5
-        )
+        assert r1["train/1to1/loss"] == pytest.approx(r2["train/1to1/loss"], abs=1e-5)
         assert r1["optim/grad_norm"] == pytest.approx(r2["optim/grad_norm"], abs=1e-4)
         assert r1["optim/grad_norm_unconstrained"] == pytest.approx(
             r2["optim/grad_norm_unconstrained"], abs=1e-4
@@ -3874,39 +3894,42 @@ def test_decontaminated_validation_determinism_batch_invariance_and_checkpoint_f
     rep_b5 = evaluate_decontaminated_mlm(
         rt, ds_full, repeat_weight=0.1, batch_size=5, bf16=False
     )
-    assert rep_b2.phase1_loss == pytest.approx(rep_b5.phase1_loss, abs=1e-6)
-    assert rep_b2.phase1_loss_unweighted == pytest.approx(
-        rep_b5.phase1_loss_unweighted, abs=1e-6
-    )
-    assert rep_b2.macro_loss == pytest.approx(rep_b5.macro_loss, abs=1e-6)
-    assert rep_b2.tier_loss["novel"] == pytest.approx(
-        rep_b5.tier_loss["novel"], abs=1e-6
-    )
-    assert rep_b2.tier_loss["homologous"] == pytest.approx(
-        rep_b5.tier_loss["homologous"], abs=1e-6
-    )
+    for b2, b5 in (
+        (rep_b2.metrics_10to1, rep_b5.metrics_10to1),
+        (rep_b2.metrics_1to1, rep_b5.metrics_1to1),
+    ):
+        assert b2.phase1_loss == pytest.approx(b5.phase1_loss, abs=1e-6)
+        for tier in ("combined", "novel", "homologous"):
+            assert b2.tier_domain_loss[tier] == pytest.approx(
+                b5.tier_domain_loss[tier], abs=1e-6
+            )
+            assert b2.tier_pooled_loss[tier] == pytest.approx(
+                b5.tier_pooled_loss[tier], abs=1e-6
+            )
+        for domain in ("prokaryotes", "eukaryotes", "viruses"):
+            for tier in ("combined", "novel", "homologous"):
+                assert b2.domain_tier_loss[domain][tier] == pytest.approx(
+                    b5.domain_tier_loss[domain][tier], abs=1e-6
+                )
 
-    # Verify exact Phase-1-weighted and macro formulas from per-stratum losses.
+    # Verify exact Phase-1-weighted formula from per-stratum losses.
     expected_p1 = sum(
-        PHASE1_STRATA_TOKEN_SHARES[s] * rep_b2.per_stratum_loss[s]
+        PHASE1_STRATA_TOKEN_SHARES[s] * rep_b2.metrics_10to1.per_stratum_loss[s]
         for s in ds_full.strata
     )
-    assert rep_b2.phase1_loss == pytest.approx(expected_p1, abs=1e-12)
-    assert rep_b2.macro_loss == pytest.approx(
-        sum(rep_b2.per_stratum_loss.values()) / 9.0, abs=1e-12
-    )
-    # Eukaryotic genic windows have lowercase bases -> weighted != unweighted; others 0% lowercase -> exact equality.
+    assert rep_b2.metrics_10to1.phase1_loss == pytest.approx(expected_p1, abs=1e-12)
+    # Eukaryotic genic windows have lowercase bases -> 10:1 != 1:1; others 0% lowercase -> exact equality.
     assert (
         abs(
-            rep_b2.per_stratum_loss["eukaryotic_genic_windows"]
-            - rep_b2.per_stratum_loss_unweighted["eukaryotic_genic_windows"]
+            rep_b2.metrics_10to1.per_stratum_loss["eukaryotic_genic_windows"]
+            - rep_b2.metrics_1to1.per_stratum_loss["eukaryotic_genic_windows"]
         )
         > 1e-4
     )
     for s in ds_full.strata:
         if s != "eukaryotic_genic_windows":
-            assert rep_b2.per_stratum_loss[s] == pytest.approx(
-                rep_b2.per_stratum_loss_unweighted[s], abs=1e-12
+            assert rep_b2.metrics_10to1.per_stratum_loss[s] == pytest.approx(
+                rep_b2.metrics_1to1.per_stratum_loss[s], abs=1e-12
             )
 
     # Checkpoint-free WSM mid-run + final evaluation leaves live training trajectory bitwise invariant.
@@ -3983,12 +4006,36 @@ def test_decontaminated_validation_determinism_batch_invariance_and_checkpoint_f
         json.loads(ln) for ln in m_eval.read_text(encoding="utf-8").splitlines()
     ]
     assert [r["train/loss"] for r in base_rows] == [r["train/loss"] for r in eval_rows]
-    assert "val/loss" in eval_rows[2]
-    assert "val_wsm/mid_wsm/loss" in eval_rows[2]
-    assert "val_wsm/mid_wsm/loss_unweighted" in eval_rows[2]
-    assert "val_wsm/final_wsm/loss" in eval_rows[5]
-    assert "val_wsm/final_wsm/stratum/eukaryotic_genic_windows/loss" in eval_rows[5]
-    assert "val_wsm/final_wsm/tier/novel/loss" in eval_rows[5]
+    for row, prefixes in (
+        (eval_rows[2], ("val", "val_wsm/mid_wsm")),
+        (eval_rows[5], ("val", "val_wsm/final_wsm")),
+    ):
+        for pfx in prefixes:
+            assert row[f"{pfx}/loss"] == row[f"{pfx}/10to1/loss"]
+            assert row[f"{pfx}/bpb"] == row[f"{pfx}/10to1/bpb"]
+            assert (
+                row[f"{pfx}/domain_loss"]
+                == row[f"{pfx}/10to1/tier/combined/domain_loss"]
+            )
+            assert (
+                row[f"{pfx}/novel_loss"] == row[f"{pfx}/10to1/tier/novel/domain_loss"]
+            )
+            assert (
+                row[f"{pfx}/homologous_loss"]
+                == row[f"{pfx}/10to1/tier/homologous/domain_loss"]
+            )
+            assert f"{pfx}/1to1/loss" in row
+            assert f"{pfx}/1to1/bpb" in row
+            assert f"{pfx}/10to1/stratum/eukaryotic_genic_windows/loss" in row
+            assert f"{pfx}/1to1/stratum/eukaryotic_genic_windows/loss" in row
+            assert f"{pfx}/10to1/tier/novel/pooled_loss" in row
+            assert f"{pfx}/1to1/tier/combined/pooled_loss" in row
+            assert f"{pfx}/10to1/domain/prokaryotes/combined_loss" in row
+            assert f"{pfx}/loss_macro" not in row
+            assert f"{pfx}/loss_macro_unweighted" not in row
+            assert f"{pfx}/loss_unweighted" not in row
+            assert f"{pfx}/tier/novel/loss" not in row
+            assert f"{pfx}/stratum/eukaryotic_genic_windows/loss" not in row
 
 
 def test_mixed_strata_batching_proportions_replay_and_shared_arrow_cache(
@@ -4470,10 +4517,10 @@ def test_fsdp2_cp_ep_softmask_tripwires_and_in_memory_wsm_eval(
         json.loads(ln) for ln in metrics_single.read_text(encoding="utf-8").splitlines()
     ]
     for rd, rs in zip(rows_d, rows_s, strict=True):
+        assert rd["train/loss"] == rd["train/10to1/loss"]
+        assert rs["train/loss"] == rs["train/10to1/loss"]
         assert rd["train/loss"] == pytest.approx(rs["train/loss"], abs=1e-4)
-        assert rd["train/loss_unweighted"] == pytest.approx(
-            rs["train/loss_unweighted"], abs=1e-4
-        )
+        assert rd["train/1to1/loss"] == pytest.approx(rs["train/1to1/loss"], abs=1e-4)
         assert rd["optim/grad_norm_unconstrained"] == pytest.approx(
             rs["optim/grad_norm_unconstrained"], abs=1e-4
         )
@@ -4499,12 +4546,20 @@ def test_fsdp2_cp_ep_softmask_tripwires_and_in_memory_wsm_eval(
         )
         assert rd["optim/hyperball_max_drift"] < 1e-4
 
-    assert res_dist["merged_evals"][0]["report"]["phase1_loss"] == pytest.approx(
-        res_single["merged_evals"][0]["report"]["phase1_loss"], abs=1e-4
-    )
-    assert res_dist["live_evals"][0]["report"]["phase1_loss"] == pytest.approx(
-        res_single["live_evals"][0]["report"]["phase1_loss"], abs=1e-4
-    )
+    for eval_kind in ("merged_evals", "live_evals"):
+        rep_d = res_dist[eval_kind][0]["report"]
+        rep_s = res_single[eval_kind][0]["report"]
+        for ratio_field in ("metrics_10to1", "metrics_1to1"):
+            assert rep_d[ratio_field]["phase1_loss"] == pytest.approx(
+                rep_s[ratio_field]["phase1_loss"], abs=1e-4
+            )
+            for tier in ("combined", "novel", "homologous"):
+                assert rep_d[ratio_field]["tier_domain_loss"][tier] == pytest.approx(
+                    rep_s[ratio_field]["tier_domain_loss"][tier], abs=1e-4
+                )
+                assert rep_d[ratio_field]["tier_pooled_loss"][tier] == pytest.approx(
+                    rep_s[ratio_field]["tier_pooled_loss"][tier], abs=1e-4
+                )
 
 
 def test_shared_row_group_store_concurrent_ram_eviction_no_use_after_close(
@@ -4786,16 +4841,21 @@ def test_decontaminated_validation_cp1_vs_cp2_cp3_exact_parity_at_chunk128(
         payload_cp = torch.load(out_cp, weights_only=False)
         rep_cp = payload_cp["report"]
         assert payload_cp["ticks"] == 2
-        assert rep_cp.phase1_loss == pytest.approx(rep_cp1.phase1_loss, abs=1e-5)
-        assert rep_cp.phase1_loss_unweighted == pytest.approx(
-            rep_cp1.phase1_loss_unweighted, abs=1e-5
-        )
-        assert rep_cp.tier_loss["novel"] == pytest.approx(
-            rep_cp1.tier_loss["novel"], abs=1e-5
-        )
-        assert rep_cp.tier_loss["homologous"] == pytest.approx(
-            rep_cp1.tier_loss["homologous"], abs=1e-5
-        )
+        for br_cp, br_cp1 in (
+            (rep_cp.metrics_10to1, rep_cp1.metrics_10to1),
+            (rep_cp.metrics_1to1, rep_cp1.metrics_1to1),
+        ):
+            assert br_cp.phase1_loss == pytest.approx(br_cp1.phase1_loss, abs=1e-5)
+            for tier in ("combined", "novel", "homologous"):
+                assert br_cp.tier_pooled_loss[tier] == pytest.approx(
+                    br_cp1.tier_pooled_loss[tier], abs=1e-5
+                )
+                assert br_cp.tier_domain_loss[tier] == pytest.approx(
+                    br_cp1.tier_domain_loss[tier], abs=1e-5
+                )
+                assert br_cp.domain_tier_loss["eukaryotes"][tier] == pytest.approx(
+                    br_cp1.domain_tier_loss["eukaryotes"][tier], abs=1e-5
+                )
 
 
 def test_temporary_model_weights_restores_on_mid_copy_error_and_avoids_all_cuda_rng(
@@ -4939,3 +4999,677 @@ def test_cp_chunk_divisibility_guards_across_validation_trainer_and_engine(
             initial_states=None,
             return_final_states=True,
         )
+
+
+def test_validation_moniker_registry_and_domain_partition_pure_python() -> None:
+    """Pure-Python validation_config contract: 1:1 val/ monikers and exact Phase 1 domain partition."""
+    from marin_dna.training.validation_config import (
+        BIOLOGICAL_DOMAINS,
+        PHASE1_DOMAIN_STRATA,
+        PHASE1_STRATA_TOKENS,
+        PHASE1_STRATUM_TO_DOMAIN,
+        VAL_METRIC_MONIKERS,
+        resolve_val_metric_moniker,
+    )
+
+    assert dict(VAL_METRIC_MONIKERS) == {
+        "phase1": "val/loss",
+        "domain": "val/domain_loss",
+        "novel": "val/novel_loss",
+        "homologous": "val/homologous_loss",
+    }
+    assert len(set(VAL_METRIC_MONIKERS.values())) == len(VAL_METRIC_MONIKERS)
+    for moniker, expected_key in VAL_METRIC_MONIKERS.items():
+        assert resolve_val_metric_moniker(moniker) == expected_key
+        assert expected_key.startswith("val/")
+
+    # Monikers are strictly scoped to val/ keys (never train/ or val_wsm/<window>/).
+    for invalid in ("train/loss", "val/loss", "val_wsm/final/loss", "macro", ""):
+        with pytest.raises(ValueError, match="Unknown validation metric moniker"):
+            resolve_val_metric_moniker(invalid)
+
+    # Biological domains partition the 9 Phase 1 strata cleanly with no overlap or omission.
+    assert BIOLOGICAL_DOMAINS == ("prokaryotes", "eukaryotes", "viruses")
+    assert PHASE1_DOMAIN_STRATA["prokaryotes"] == ("gtdb_v220_imgpr", "metagenomes")
+    assert set(PHASE1_DOMAIN_STRATA["eukaryotes"]) == {
+        "eukaryotic_genic_windows",
+        "mrna",
+        "mrna_splice_promoter",
+        "ncrna",
+        "promoters",
+        "organelle",
+    }
+    assert PHASE1_DOMAIN_STRATA["viruses"] == ("imgvr_untagged",)
+    flattened = [s for d in BIOLOGICAL_DOMAINS for s in PHASE1_DOMAIN_STRATA[d]]
+    assert len(flattened) == len(set(flattened)) == 9
+    assert set(flattened) == set(PHASE1_STRATA_TOKENS.keys())
+    for d in BIOLOGICAL_DOMAINS:
+        for s in PHASE1_DOMAIN_STRATA[d]:
+            assert PHASE1_STRATUM_TO_DOMAIN[s] == d
+
+
+def test_validation_domain_metrics_independent_oracle_and_exact_key_contract(
+    tmp_path: Path,
+) -> None:
+    """Verify single-pass domain/tier/stratum losses match an independent oracle and exact W&B schema."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    import torch.nn.functional as F
+
+    from marin_dna.backends.engine import BiMamba2MoeRuntime
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+    from marin_dna.models.bimamba_moe.tokenization import MLM_IGNORE_INDEX, PAD_TOKEN_ID
+    from marin_dna.training.validation import (
+        evaluate_decontaminated_mlm,
+        load_decontaminated_validation_dataset,
+    )
+    from marin_dna.training.validation_config import (
+        BIOLOGICAL_DOMAINS,
+        PHASE1_STRATA_TOKEN_SHARES,
+        PHASE1_STRATUM_TO_DOMAIN,
+        REPEAT_RATIOS,
+        VAL_METRIC_MONIKERS,
+        VALIDATION_TIERS,
+        ValidationConfig,
+    )
+
+    # Give gtdb_v220_imgpr and metagenomes very different window lengths and sequences
+    # so base-pooling inside prokaryotes genuinely diverges from unweighted stratum averaging.
+    val_root = tmp_path / "val_oracle"
+    stratum_specs = {
+        "gtdb_v220_imgpr": (70, "ACGTACGTAA"),
+        "metagenomes": (210, "GGCCAATTGC"),
+        "imgvr_untagged": (140, "TTAACCGCTA"),
+        "eukaryotic_genic_windows": (180, "ACGTacgtGG"),
+        "mrna": (90, "CGTACGTAGC"),
+        "mrna_splice_promoter": (110, "ATGCTAGCTA"),
+        "ncrna": (80, "GCTAGCTACG"),
+        "promoters": (75, "TACGTACGAT"),
+        "organelle": (100, "CATGCATGCA"),
+    }
+    wid = 0
+    for stratum, (bp_len, pattern) in sorted(stratum_specs.items()):
+        s_dir = val_root / "data" / f"stratum={stratum}"
+        s_dir.mkdir(parents=True, exist_ok=True)
+        wids, s_col, texts, bps, tiers = [], [], [], [], []
+        for j in range(4):
+            # Vary sequence slightly per window so novel vs homologous losses differ.
+            rot = j % len(pattern)
+            pat = pattern[rot:] + pattern[:rot]
+            seq = (pat * ((bp_len // len(pat)) + 1))[:bp_len]
+            wids.append(wid)
+            s_col.append(stratum)
+            texts.append(seq)
+            bps.append(len(seq))
+            tiers.append("novel" if j < 2 else "homologous")
+            wid += 1
+        pq.write_table(
+            pa.table(
+                {
+                    "window_id": pa.array(wids, type=pa.uint64()),
+                    "stratum": pa.array(s_col, type=pa.string()),
+                    "text": pa.array(texts, type=pa.string()),
+                    "bp": pa.array(bps, type=pa.uint64()),
+                    "homology_tier": pa.array(tiers, type=pa.string()),
+                }
+            ),
+            s_dir / "part-00000.parquet",
+        )
+
+    ds = load_decontaminated_validation_dataset(
+        ValidationConfig(
+            data_prefix=str(val_root),
+            eval_seed=2026,
+            mask_prob=0.15,
+            repeat_weight=0.1,
+            batch_size=3,
+        )
+    )
+
+    spec = _tiny_test_spec()
+    torch.manual_seed(123)
+    model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+    model.eval()
+    rt = BiMamba2MoeRuntime(model)
+
+    # Track forward pass count to guarantee zero extra evaluation passes.
+    forward_calls = 0
+    orig_forward = rt.forward
+
+    def _counting_forward(*args: object, **kwargs: object) -> object:
+        nonlocal forward_calls
+        forward_calls += 1
+        return orig_forward(*args, **kwargs)  # type: ignore[arg-type]
+
+    rt.forward = _counting_forward  # type: ignore[method-assign]
+    ticks = 0
+
+    def _tick() -> None:
+        nonlocal ticks
+        ticks += 1
+
+    report = evaluate_decontaminated_mlm(
+        rt, ds, repeat_weight=0.1, batch_size=3, bf16=False, on_progress=_tick
+    )
+    assert forward_calls == ticks and forward_calls > 0
+
+    # Independent window-by-window oracle directly through model.forward.
+    chunk_size = int(model.config.chunk_size)
+    vocab_size = int(model.config.vocab_size)
+    stratum_sums: dict[str, list[float]] = {s: [0.0, 0.0, 0.0, 0.0] for s in ds.strata}
+    tier_sums: dict[str, list[float]] = {
+        t: [0.0, 0.0, 0.0, 0.0] for t in VALIDATION_TIERS
+    }
+    domain_tier_sums: dict[tuple[str, str], list[float]] = {
+        (d, t): [0.0, 0.0, 0.0, 0.0]
+        for d in BIOLOGICAL_DOMAINS
+        for t in VALIDATION_TIERS
+    }
+    total_masked = 0
+    with torch.no_grad():
+        for w in ds.windows:
+            padded_len = ((w.bp + chunk_size - 1) // chunk_size) * chunk_size
+            ids = torch.full((1, padded_len), PAD_TOKEN_ID, dtype=torch.long)
+            attn = torch.zeros((1, padded_len), dtype=torch.bool)
+            ids[0, : w.bp] = torch.as_tensor(w.input_ids, dtype=torch.long)
+            attn[0, : w.bp] = True
+            logits = model(
+                ids, attention_mask=attn, labels=None, return_dict=True
+            ).logits
+            logits_valid = logits[0, : w.bp].float()
+            labels_t = torch.as_tensor(w.labels, dtype=torch.long)
+            lower_t = torch.as_tensor(w.is_lowercase, dtype=torch.bool)
+            ce = F.cross_entropy(
+                logits_valid.reshape(-1, vocab_size),
+                labels_t.reshape(-1),
+                ignore_index=MLM_IGNORE_INDEX,
+                reduction="none",
+            ).to(torch.float64)
+            masked = (labels_t != MLM_IGNORE_INDEX).to(torch.float64)
+            weights = torch.where(lower_t, 0.1, 1.0) * masked
+            w_loss = float((ce * weights).sum().item())
+            w_den = float(weights.sum().item())
+            u_loss = float((ce * masked).sum().item())
+            m_den = float(masked.sum().item())
+            total_masked += round(m_den)
+            dom = PHASE1_STRATUM_TO_DOMAIN[w.stratum]
+            for target in (
+                stratum_sums[w.stratum],
+                tier_sums[w.homology_tier],
+                tier_sums["combined"],
+                domain_tier_sums[(dom, w.homology_tier)],
+                domain_tier_sums[(dom, "combined")],
+            ):
+                target[0] += w_loss
+                target[1] += w_den
+                target[2] += u_loss
+                target[3] += m_den
+
+    for prefix in ("val", "val_wsm/final_wsm"):
+        m = report.to_metrics(prefix=prefix)
+
+        # Build the exact expected key set from the spec contract.
+        expected_keys = {
+            f"{prefix}/num_windows",
+            f"{prefix}/num_masked_tokens",
+            f"{prefix}/duration",
+            f"{prefix}/loss",
+            f"{prefix}/bpb",
+            f"{prefix}/domain_loss",
+            f"{prefix}/novel_loss",
+            f"{prefix}/homologous_loss",
+        }
+        for r in REPEAT_RATIOS:
+            expected_keys.add(f"{prefix}/{r}/loss")
+            expected_keys.add(f"{prefix}/{r}/bpb")
+            for t in VALIDATION_TIERS:
+                expected_keys.add(f"{prefix}/{r}/tier/{t}/domain_loss")
+                expected_keys.add(f"{prefix}/{r}/tier/{t}/pooled_loss")
+            for d in BIOLOGICAL_DOMAINS:
+                for t in VALIDATION_TIERS:
+                    expected_keys.add(f"{prefix}/{r}/domain/{d}/{t}_loss")
+            for s in ds.strata:
+                expected_keys.add(f"{prefix}/{r}/stratum/{s}/loss")
+
+        assert set(m.keys()) == expected_keys
+        assert all("loss_macro" not in k and "unweighted" not in k for k in m)
+
+        # Flat 10:1 aliases must emit the exact identical float as their canonical 10to1 paths.
+        assert m[f"{prefix}/loss"] == m[f"{prefix}/10to1/loss"]
+        assert m[f"{prefix}/bpb"] == m[f"{prefix}/10to1/bpb"]
+        assert (
+            m[f"{prefix}/domain_loss"] == m[f"{prefix}/10to1/tier/combined/domain_loss"]
+        )
+        assert m[f"{prefix}/novel_loss"] == m[f"{prefix}/10to1/tier/novel/domain_loss"]
+        assert (
+            m[f"{prefix}/homologous_loss"]
+            == m[f"{prefix}/10to1/tier/homologous/domain_loss"]
+        )
+        assert m[f"{prefix}/num_windows"] == len(ds.windows)
+        assert m[f"{prefix}/num_masked_tokens"] == total_masked
+
+        if prefix == "val":
+            for moniker, val_key in VAL_METRIC_MONIKERS.items():
+                assert val_key in m, (
+                    f"Moniker {moniker!r} -> {val_key!r} missing from val metrics"
+                )
+
+        # Numerical parity against the independent oracle for every metric key.
+        for r, (num_i, den_i) in (("10to1", (0, 1)), ("1to1", (2, 3))):
+            oracle_stratum = {
+                s: stratum_sums[s][num_i] / stratum_sums[s][den_i] for s in ds.strata
+            }
+            oracle_phase1 = sum(
+                PHASE1_STRATA_TOKEN_SHARES[s] * oracle_stratum[s] for s in ds.strata
+            )
+            assert m[f"{prefix}/{r}/loss"] == pytest.approx(oracle_phase1, abs=1e-6)
+            assert m[f"{prefix}/{r}/bpb"] == pytest.approx(
+                oracle_phase1 / math.log(2.0), abs=1e-6
+            )
+            for s in ds.strata:
+                assert m[f"{prefix}/{r}/stratum/{s}/loss"] == pytest.approx(
+                    oracle_stratum[s], abs=1e-6
+                )
+            for t in VALIDATION_TIERS:
+                oracle_pooled = tier_sums[t][num_i] / tier_sums[t][den_i]
+                assert m[f"{prefix}/{r}/tier/{t}/pooled_loss"] == pytest.approx(
+                    oracle_pooled, abs=1e-6
+                )
+                dom_vals = [
+                    domain_tier_sums[(d, t)][num_i] / domain_tier_sums[(d, t)][den_i]
+                    for d in BIOLOGICAL_DOMAINS
+                ]
+                for d, dv in zip(BIOLOGICAL_DOMAINS, dom_vals, strict=True):
+                    assert m[f"{prefix}/{r}/domain/{d}/{t}_loss"] == pytest.approx(
+                        dv, abs=1e-6
+                    )
+                assert m[f"{prefix}/{r}/tier/{t}/domain_loss"] == pytest.approx(
+                    sum(dom_vals) / 3.0, abs=1e-6
+                )
+
+        # Single-stratum domain consistency: viruses == imgvr_untagged.
+        for r in REPEAT_RATIOS:
+            assert m[f"{prefix}/{r}/domain/viruses/combined_loss"] == pytest.approx(
+                m[f"{prefix}/{r}/stratum/imgvr_untagged/loss"], abs=1e-12
+            )
+        # Base-pooling inside prokaryotes differs from simple arithmetic mean of its 2 strata.
+        prok_mean = 0.5 * (
+            m[f"{prefix}/10to1/stratum/gtdb_v220_imgpr/loss"]
+            + m[f"{prefix}/10to1/stratum/metagenomes/loss"]
+        )
+        assert (
+            abs(m[f"{prefix}/10to1/domain/prokaryotes/combined_loss"] - prok_mean)
+            > 1e-4
+        )
+        # Softmask divergence: eukaryotes has lowercase repeats, prokaryotes/viruses have 0%.
+        assert (
+            abs(
+                m[f"{prefix}/10to1/domain/eukaryotes/combined_loss"]
+                - m[f"{prefix}/1to1/domain/eukaryotes/combined_loss"]
+            )
+            > 1e-4
+        )
+        assert (
+            abs(
+                m[f"{prefix}/10to1/tier/combined/domain_loss"]
+                - m[f"{prefix}/1to1/tier/combined/domain_loss"]
+            )
+            > 1e-4
+        )
+        for dom in ("prokaryotes", "viruses"):
+            for t in VALIDATION_TIERS:
+                assert m[f"{prefix}/10to1/domain/{dom}/{t}_loss"] == pytest.approx(
+                    m[f"{prefix}/1to1/domain/{dom}/{t}_loss"], abs=1e-12
+                )
+
+
+def test_validation_domain_metrics_synthetic_and_partial_stratum_edge_cases(
+    tmp_path: Path,
+) -> None:
+    """Verify domain metrics omit cleanly on non-Phase-1 strata and average populated domains on subsets."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+
+    from marin_dna.backends.engine import BiMamba2MoeRuntime
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+    from marin_dna.training.validation import (
+        evaluate_decontaminated_mlm,
+        load_decontaminated_validation_dataset,
+    )
+    from marin_dna.training.validation_config import REPEAT_RATIOS, ValidationConfig
+
+    spec = _tiny_test_spec()
+    torch.manual_seed(321)
+    model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+    rt = BiMamba2MoeRuntime(model)
+
+    # Edge case 1: synthetic dataset with strata outside Phase 1 -> zero domain-level keys.
+    synth_root = tmp_path / "val_synth"
+    for idx, (st, pat) in enumerate(
+        (("synth_alpha", "ACGTacgt"), ("synth_beta", "GGCCAATT"))
+    ):
+        s_dir = synth_root / "data" / f"stratum={st}"
+        s_dir.mkdir(parents=True, exist_ok=True)
+        seq = pat * 12
+        pq.write_table(
+            pa.table(
+                {
+                    "window_id": pa.array([idx * 2, idx * 2 + 1], type=pa.uint64()),
+                    "stratum": pa.array([st, st], type=pa.string()),
+                    "text": pa.array([seq, seq], type=pa.string()),
+                    "bp": pa.array([len(seq), len(seq)], type=pa.uint64()),
+                    "homology_tier": pa.array(
+                        ["novel", "homologous"], type=pa.string()
+                    ),
+                }
+            ),
+            s_dir / "part-00000.parquet",
+        )
+    ds_synth = load_decontaminated_validation_dataset(
+        ValidationConfig(
+            data_prefix=str(synth_root),
+            eval_seed=2026,
+            require_all_phase1_strata=False,
+            batch_size=2,
+        )
+    )
+    rep_synth = evaluate_decontaminated_mlm(rt, ds_synth, batch_size=2, bf16=False)
+    m_synth = rep_synth.to_metrics(prefix="val")
+
+    assert rep_synth.metrics_10to1.domain_tier_loss == {}
+    assert rep_synth.metrics_10to1.tier_domain_loss == {}
+    assert rep_synth.metrics_1to1.domain_tier_loss == {}
+    assert rep_synth.metrics_1to1.tier_domain_loss == {}
+    assert m_synth["val/loss"] == m_synth["val/10to1/loss"]
+    assert m_synth["val/bpb"] == m_synth["val/10to1/bpb"]
+    assert "val/1to1/loss" in m_synth
+    assert "val/10to1/tier/combined/pooled_loss" in m_synth
+    assert "val/10to1/stratum/synth_alpha/loss" in m_synth
+    assert "val/domain_loss" not in m_synth
+    assert "val/novel_loss" not in m_synth
+    assert "val/homologous_loss" not in m_synth
+    assert all("domain_loss" not in k and "/domain/" not in k for k in m_synth)
+
+    # Edge case 2: subset run where viruses has 0 novel windows (only homologous).
+    partial_root = tmp_path / "val_partial"
+    partial_rows = {
+        "gtdb_v220_imgpr": [
+            ("ACGTGCATGC" * 10, "novel"),
+            ("ACGTGCATGC" * 10, "homologous"),
+        ],
+        "mrna": [("CGTACGTAGC" * 10, "novel"), ("CGTACGTAGC" * 10, "homologous")],
+        "imgvr_untagged": [("TTAACCGCTA" * 10, "homologous")],
+    }
+    wid = 0
+    for st, rows in partial_rows.items():
+        s_dir = partial_root / "data" / f"stratum={st}"
+        s_dir.mkdir(parents=True, exist_ok=True)
+        wids = list(range(wid, wid + len(rows)))
+        wid += len(rows)
+        pq.write_table(
+            pa.table(
+                {
+                    "window_id": pa.array(wids, type=pa.uint64()),
+                    "stratum": pa.array([st] * len(rows), type=pa.string()),
+                    "text": pa.array([r[0] for r in rows], type=pa.string()),
+                    "bp": pa.array([len(r[0]) for r in rows], type=pa.uint64()),
+                    "homology_tier": pa.array([r[1] for r in rows], type=pa.string()),
+                }
+            ),
+            s_dir / "part-00000.parquet",
+        )
+    ds_partial = load_decontaminated_validation_dataset(
+        ValidationConfig(
+            data_prefix=str(partial_root),
+            eval_seed=2026,
+            require_all_phase1_strata=False,
+            batch_size=2,
+        )
+    )
+    rep_partial = evaluate_decontaminated_mlm(rt, ds_partial, batch_size=2, bf16=False)
+    m_partial = rep_partial.to_metrics(prefix="val")
+
+    for r in REPEAT_RATIOS:
+        # Empty (viruses, novel) cell is cleanly omitted.
+        assert f"val/{r}/domain/viruses/novel_loss" not in m_partial
+        assert f"val/{r}/domain/viruses/homologous_loss" in m_partial
+        assert m_partial[f"val/{r}/domain/viruses/combined_loss"] == pytest.approx(
+            m_partial[f"val/{r}/domain/viruses/homologous_loss"], abs=1e-12
+        )
+        # Novel domain_loss averages equally over the 2 populated domains (prokaryotes, eukaryotes).
+        expected_novel_2dom = 0.5 * (
+            m_partial[f"val/{r}/domain/prokaryotes/novel_loss"]
+            + m_partial[f"val/{r}/domain/eukaryotes/novel_loss"]
+        )
+        assert m_partial[f"val/{r}/tier/novel/domain_loss"] == pytest.approx(
+            expected_novel_2dom, abs=1e-12
+        )
+        # Homologous and combined still average equally across all 3 populated domains.
+        for tier in ("homologous", "combined"):
+            expected_3dom = (
+                m_partial[f"val/{r}/domain/prokaryotes/{tier}_loss"]
+                + m_partial[f"val/{r}/domain/eukaryotes/{tier}_loss"]
+                + m_partial[f"val/{r}/domain/viruses/{tier}_loss"]
+            ) / 3.0
+            assert m_partial[f"val/{r}/tier/{tier}/domain_loss"] == pytest.approx(
+                expected_3dom, abs=1e-12
+            )
+
+    assert m_partial["val/novel_loss"] == m_partial["val/10to1/tier/novel/domain_loss"]
+    assert (
+        m_partial["val/homologous_loss"]
+        == m_partial["val/10to1/tier/homologous/domain_loss"]
+    )
+    assert (
+        m_partial["val/domain_loss"] == m_partial["val/10to1/tier/combined/domain_loss"]
+    )
+
+    # Edge case 3: subset with only homologous windows across all domains -> novel keys omitted cleanly.
+    hom_only_root = tmp_path / "val_hom_only"
+    for idx, (st, seq) in enumerate(
+        (
+            ("gtdb_v220_imgpr", "ACGTGCATGC" * 10),
+            ("mrna", "CGTACGTAGC" * 10),
+            ("imgvr_untagged", "TTAACCGCTA" * 10),
+        )
+    ):
+        s_dir = hom_only_root / "data" / f"stratum={st}"
+        s_dir.mkdir(parents=True, exist_ok=True)
+        pq.write_table(
+            pa.table(
+                {
+                    "window_id": pa.array([idx], type=pa.uint64()),
+                    "stratum": pa.array([st], type=pa.string()),
+                    "text": pa.array([seq], type=pa.string()),
+                    "bp": pa.array([len(seq)], type=pa.uint64()),
+                    "homology_tier": pa.array(["homologous"], type=pa.string()),
+                }
+            ),
+            s_dir / "part-00000.parquet",
+        )
+    ds_hom = load_decontaminated_validation_dataset(
+        ValidationConfig(
+            data_prefix=str(hom_only_root),
+            eval_seed=2026,
+            require_all_phase1_strata=False,
+            batch_size=2,
+        )
+    )
+    rep_hom = evaluate_decontaminated_mlm(rt, ds_hom, batch_size=2, bf16=False)
+    m_hom = rep_hom.to_metrics(prefix="val")
+    assert "val/novel_loss" not in m_hom
+    assert all("/novel/" not in k and "novel_loss" not in k for k in m_hom)
+    assert (
+        m_hom["val/homologous_loss"] == m_hom["val/10to1/tier/homologous/domain_loss"]
+    )
+    assert m_hom["val/domain_loss"] == m_hom["val/10to1/tier/combined/domain_loss"]
+    assert m_hom["val/domain_loss"] == pytest.approx(
+        m_hom["val/homologous_loss"], abs=1e-12
+    )
+
+
+def test_repeat_weight_guards_in_validation_config_and_step_metrics() -> None:
+    """Pure-Python data-integrity guards: ValidationConfig rejects non-0.1 and step metrics never mislabel ratios."""
+    from marin_dna.models.bimamba_moe.flops import compute_flops
+    from marin_dna.training.telemetry import compute_step_metrics
+    from marin_dna.training.validation_config import ValidationConfig
+
+    for bad_rw in (1.0, 0.5, 0.0, -0.1, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="repeat_weight must equal 0.1"):
+            ValidationConfig(repeat_weight=bad_rw)
+    assert ValidationConfig().repeat_weight == pytest.approx(0.1)
+
+    flops = compute_flops(_tiny_test_spec())
+    base_kwargs: dict[str, object] = {
+        "masked_acc": 0.4,
+        "masked_fraction": 0.15,
+        "duration": 1.0,
+        "global_batch_tokens": 64,
+        "world_size": 1,
+        "total_tokens": 64,
+        "flops_per_token": flops,
+        "lr": 1e-3,
+        "grad_norm": 0.5,
+        "moe_max_load_ratio_mean": 1.0,
+        "moe_max_load_ratio_worst": 1.0,
+        "moe_dead_experts": 0,
+        "moe_bias_std": 0.0,
+        "peak_mem_gb": 0.0,
+    }
+
+    # 10:1 with explicit 1:1 loss -> both canonical ratios + flat 10:1 alias emitted.
+    m_both = compute_step_metrics(
+        loss=1.5, loss_1to1=1.7, repeat_weight=0.1, **base_kwargs
+    )
+    assert m_both["train/loss"] == m_both["train/10to1/loss"] == 1.5
+    assert m_both["train/bpb"] == m_both["train/10to1/bpb"] == 1.5 / math.log(2.0)
+    assert m_both["train/1to1/loss"] == 1.7
+    assert m_both["train/1to1/bpb"] == 1.7 / math.log(2.0)
+
+    # 10:1 with loss_1to1=None -> never silently copy 10:1 loss into train/1to1/*.
+    m_no_1to1 = compute_step_metrics(
+        loss=1.5, loss_1to1=None, repeat_weight=0.1, **base_kwargs
+    )
+    assert m_no_1to1["train/loss"] == m_no_1to1["train/10to1/loss"] == 1.5
+    assert m_no_1to1["train/bpb"] == m_no_1to1["train/10to1/bpb"] == 1.5 / math.log(2.0)
+    assert "train/1to1/loss" not in m_no_1to1
+    assert "train/1to1/bpb" not in m_no_1to1
+
+    # 1:1 (repeat_weight=1.0) with loss_1to1=None -> emit train/1to1/* from loss, omit train/10to1/*.
+    m_1to1_only = compute_step_metrics(
+        loss=1.7, loss_1to1=None, repeat_weight=1.0, **base_kwargs
+    )
+    assert m_1to1_only["train/loss"] == m_1to1_only["train/1to1/loss"] == 1.7
+    assert (
+        m_1to1_only["train/bpb"] == m_1to1_only["train/1to1/bpb"] == 1.7 / math.log(2.0)
+    )
+    assert "train/10to1/loss" not in m_1to1_only
+    assert "train/10to1/bpb" not in m_1to1_only
+
+    # 1:1 with explicit loss_1to1 -> omit train/10to1/*, keep train/1to1/*.
+    m_1to1_explicit = compute_step_metrics(
+        loss=1.7, loss_1to1=1.7, repeat_weight=1.0, **base_kwargs
+    )
+    assert "train/10to1/loss" not in m_1to1_explicit
+    assert "train/10to1/bpb" not in m_1to1_explicit
+    assert m_1to1_explicit["train/1to1/loss"] == 1.7
+
+    # Non-0.1, non-1.0 ablation (repeat_weight=0.5): omit train/10to1/*; emit train/1to1/* only if supplied.
+    m_ablation_with_1to1 = compute_step_metrics(
+        loss=1.6, loss_1to1=1.7, repeat_weight=0.5, **base_kwargs
+    )
+    assert m_ablation_with_1to1["train/loss"] == 1.6
+    assert "train/10to1/loss" not in m_ablation_with_1to1
+    assert "train/10to1/bpb" not in m_ablation_with_1to1
+    assert m_ablation_with_1to1["train/1to1/loss"] == 1.7
+
+    m_ablation_no_1to1 = compute_step_metrics(
+        loss=1.6, loss_1to1=None, repeat_weight=0.5, **base_kwargs
+    )
+    assert m_ablation_no_1to1["train/loss"] == 1.6
+    assert "train/10to1/loss" not in m_ablation_no_1to1
+    assert "train/10to1/bpb" not in m_ablation_no_1to1
+    assert "train/1to1/loss" not in m_ablation_no_1to1
+    assert "train/1to1/bpb" not in m_ablation_no_1to1
+
+
+def test_validation_report_evaluate_and_trainer_repeat_weight_guards(
+    tmp_path: Path,
+) -> None:
+    """Verify ValidationReport/evaluate_decontaminated_mlm fail closed on non-0.1 and trainer propagates repeat_weight."""
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+
+    from marin_dna.backends.engine import BiMamba2MoeRuntime
+    from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+    from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
+    from marin_dna.training.checkpoint_config import CheckpointConfig
+    from marin_dna.training.optimizers import HyperballOptimizerConfig, OptimizerKind
+    from marin_dna.training.trainer import TrainRunConfig, run_training
+    from marin_dna.training.validation import (
+        DecontamValidationDataset,
+        ValidationLossBreakdown,
+        ValidationReport,
+        evaluate_decontaminated_mlm,
+    )
+
+    dummy_breakdown = ValidationLossBreakdown(
+        phase1_loss=1.0,
+        tier_domain_loss={},
+        tier_pooled_loss={},
+        domain_tier_loss={},
+        per_stratum_loss={},
+    )
+    for bad_rw in (1.0, 0.5, 0.0):
+        with pytest.raises(ValueError, match="repeat_weight must equal 0.1"):
+            ValidationReport(
+                metrics_10to1=dummy_breakdown,
+                metrics_1to1=dummy_breakdown,
+                num_windows=0,
+                num_masked_tokens=0,
+                duration=0.0,
+                repeat_weight=bad_rw,
+            )
+
+    spec = _tiny_test_spec()
+    model = BiMamba2MoeForMaskedLM(BiMamba2MoeConfig.from_spec(spec))
+    rt = BiMamba2MoeRuntime(model)
+    empty_ds = DecontamValidationDataset(
+        windows=(), strata=(), eval_seed=2026, mask_prob=0.15
+    )
+    for bad_rw in (1.0, 0.5, 0.0):
+        with pytest.raises(ValueError, match="repeat_weight must equal 0.1"):
+            evaluate_decontaminated_mlm(rt, empty_ds, repeat_weight=bad_rw, bf16=False)
+
+    # Trainer with repeat_weight=1.0 omits train/10to1/* and logs matching train/loss and train/1to1/loss.
+    train_ds = _write_synthetic_parquet_dataset(tmp_path / "train_rw1")
+    metrics_path = tmp_path / "rw1_metrics.jsonl"
+    run_training(
+        TrainRunConfig(
+            model_spec=spec,
+            data_prefix=str(train_ds),
+            metrics_path=metrics_path,
+            checkpoint=CheckpointConfig(),
+            optimizer=HyperballOptimizerConfig(
+                kind=OptimizerKind.ADAMH, learning_rate=1e-2
+            ),
+            seq_len=32,
+            global_batch_size=2,
+            total_steps=1,
+            repeat_weight=1.0,
+            bf16=False,
+            deterministic_debug=True,
+            validate_dataset_schema=False,
+        )
+    )
+    rows = [
+        json.loads(ln) for ln in metrics_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(rows) == 1
+    row = rows[0]
+    assert "train/10to1/loss" not in row
+    assert "train/10to1/bpb" not in row
+    assert row["train/loss"] == pytest.approx(row["train/1to1/loss"], abs=1e-12)
+    assert row["train/bpb"] == pytest.approx(row["train/1to1/bpb"], abs=1e-12)

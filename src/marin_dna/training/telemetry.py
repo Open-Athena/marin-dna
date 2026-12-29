@@ -15,14 +15,18 @@ from marin_dna.training.lr_schedule import LrScheduleConfig, MergeWindowConfig
 from marin_dna.training.optimizer_config import HyperballOptimizerConfig
 from marin_dna.training.validation_config import (
     DEFAULT_SOFTMASK_REPEAT_WEIGHT,
+    REPEAT_RATIO_1TO1,
+    REPEAT_RATIO_10TO1,
     ValidationConfig,
+    is_10to1_repeat_weight,
 )
 
 
 def compute_step_metrics(
     *,
     loss: float,
-    loss_unweighted: float | None = None,
+    loss_1to1: float | None = None,
+    repeat_weight: float = DEFAULT_SOFTMASK_REPEAT_WEIGHT,
     masked_acc: float,
     masked_fraction: float,
     duration: float,
@@ -61,47 +65,63 @@ def compute_step_metrics(
     tps_per_gpu = tps_global / float(max(1, world_size))
     mfu = flops_per_token.mfu_percent(tps_per_gpu)
     total_flops = float(total_tokens) * float(flops_per_token.train_flops_per_token)
-    unweighted_val = float(loss if loss_unweighted is None else loss_unweighted)
-    return {
-        "train/loss": float(loss),
-        "train/bpb": float(loss) / math.log(2.0),
-        "train/loss_unweighted": unweighted_val,
-        "train/bpb_unweighted": unweighted_val / math.log(2.0),
-        "train/masked_acc": float(masked_acc),
-        "train/masked_fraction": float(masked_fraction),
-        "throughput/duration": float(duration),
-        "throughput/tokens_per_second": tps_global,
-        "throughput/tokens_per_second_per_gpu": tps_per_gpu,
-        "throughput/mfu": mfu,
-        "throughput/total_tokens": int(total_tokens),
-        "throughput/total_flops": total_flops,
-        "logits/logsumexp_sq": float(logits_logsumexp_sq),
-        "logits/max_abs": float(logits_max_abs),
-        "norms/final_norm_rms": float(final_norm_rms),
-        "norms/embed_rms": float(embed_rms),
-        "norms/router_rms": float(router_rms),
-        "optim/lr": float(lr),
-        "optim/grad_norm": float(grad_norm),
-        "optim/grad_norm_unconstrained": float(grad_norm_unconstrained),
-        "optim/weight_norm": float(weight_norm),
-        "optim/update_norm": float(update_norm),
-        "optim/update_weight_ratio": float(update_weight_ratio),
-        "optim/unconstrained_weight_norm": float(unconstrained_weight_norm),
-        "optim/unconstrained_update_weight_ratio": float(
-            unconstrained_update_weight_ratio
-        ),
-        "optim/hyperball_max_drift": float(hyperball_max_drift),
-        "moe/max_load_ratio": float(moe_max_load_ratio_mean),
-        "moe/max_load_ratio_worst_layer": float(moe_max_load_ratio_worst),
-        "moe/dead_experts": int(moe_dead_experts),
-        "moe/bias_std": float(moe_bias_std),
-        "moe/routing_entropy_norm": float(moe_routing_entropy_norm),
-        "moe/min_layer_expert_grad_ratio": float(moe_min_layer_expert_grad_ratio),
-        "activations/residual_rms": float(activations_residual_rms),
-        "mamba/decay_rate_max": float(mamba_decay_rate_max),
-        "mamba/dt_bias_rms": float(mamba_dt_bias_rms),
-        "system/peak_mem_gb": float(peak_mem_gb),
+    loss_val = float(loss)
+    bpb_val = loss_val / math.log(2.0)
+    out: dict[str, float | int] = {
+        "train/loss": loss_val,
+        "train/bpb": bpb_val,
     }
+    if is_10to1_repeat_weight(repeat_weight):
+        out[f"train/{REPEAT_RATIO_10TO1}/loss"] = loss_val
+        out[f"train/{REPEAT_RATIO_10TO1}/bpb"] = bpb_val
+    if loss_1to1 is not None:
+        loss_1to1_val = float(loss_1to1)
+        out[f"train/{REPEAT_RATIO_1TO1}/loss"] = loss_1to1_val
+        out[f"train/{REPEAT_RATIO_1TO1}/bpb"] = loss_1to1_val / math.log(2.0)
+    elif math.isfinite(repeat_weight) and math.isclose(
+        repeat_weight, 1.0, rel_tol=0.0, abs_tol=1e-9
+    ):
+        out[f"train/{REPEAT_RATIO_1TO1}/loss"] = loss_val
+        out[f"train/{REPEAT_RATIO_1TO1}/bpb"] = bpb_val
+    out.update(
+        {
+            "train/masked_acc": float(masked_acc),
+            "train/masked_fraction": float(masked_fraction),
+            "throughput/duration": float(duration),
+            "throughput/tokens_per_second": tps_global,
+            "throughput/tokens_per_second_per_gpu": tps_per_gpu,
+            "throughput/mfu": mfu,
+            "throughput/total_tokens": int(total_tokens),
+            "throughput/total_flops": total_flops,
+            "logits/logsumexp_sq": float(logits_logsumexp_sq),
+            "logits/max_abs": float(logits_max_abs),
+            "norms/final_norm_rms": float(final_norm_rms),
+            "norms/embed_rms": float(embed_rms),
+            "norms/router_rms": float(router_rms),
+            "optim/lr": float(lr),
+            "optim/grad_norm": float(grad_norm),
+            "optim/grad_norm_unconstrained": float(grad_norm_unconstrained),
+            "optim/weight_norm": float(weight_norm),
+            "optim/update_norm": float(update_norm),
+            "optim/update_weight_ratio": float(update_weight_ratio),
+            "optim/unconstrained_weight_norm": float(unconstrained_weight_norm),
+            "optim/unconstrained_update_weight_ratio": float(
+                unconstrained_update_weight_ratio
+            ),
+            "optim/hyperball_max_drift": float(hyperball_max_drift),
+            "moe/max_load_ratio": float(moe_max_load_ratio_mean),
+            "moe/max_load_ratio_worst_layer": float(moe_max_load_ratio_worst),
+            "moe/dead_experts": int(moe_dead_experts),
+            "moe/bias_std": float(moe_bias_std),
+            "moe/routing_entropy_norm": float(moe_routing_entropy_norm),
+            "moe/min_layer_expert_grad_ratio": float(moe_min_layer_expert_grad_ratio),
+            "activations/residual_rms": float(activations_residual_rms),
+            "mamba/decay_rate_max": float(mamba_decay_rate_max),
+            "mamba/dt_bias_rms": float(mamba_dt_bias_rms),
+            "system/peak_mem_gb": float(peak_mem_gb),
+        }
+    )
+    return out
 
 
 def build_run_metadata(
