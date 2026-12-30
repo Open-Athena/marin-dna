@@ -1,4 +1,4 @@
-"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSD, Issues #628, #653, and #655)."""
+"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSD, Issues #628, #653, #655, and #657)."""
 
 import math
 from dataclasses import dataclass
@@ -37,16 +37,28 @@ def _is_finite_real(value: object) -> bool:
     )
 
 
-def _round_to_power_of_two(x: float) -> int:
+def _ceil_to_quarter_octave(x: float) -> int:
+    """Round up to the nearest quarter-octave grid point {4, 5, 6, 7} * 2^(k-2)."""
     if x <= 1.0:
         return 1
-    return 2 ** math.ceil(math.log2(x))
+    _, exp = math.frexp(x)
+    k = exp - 1
+    if k < 2:
+        return math.ceil(x)
+    step = 1 << (k - 2)
+    return math.ceil(x / step) * step
 
 
-def _floor_to_power_of_two(x: float) -> int:
+def _floor_to_quarter_octave(x: float) -> int:
+    """Round down to the nearest quarter-octave grid point {4, 5, 6, 7} * 2^(k-2)."""
     if x <= 1.0:
         return 1
-    return 2 ** math.floor(math.log2(x))
+    _, exp = math.frexp(x)
+    k = exp - 1
+    if k < 2:
+        return math.floor(x)
+    step = 1 << (k - 2)
+    return math.floor(x / step) * step
 
 
 @dataclass(frozen=True)
@@ -93,8 +105,8 @@ class ScalingHeuristic:
       ngroups=1, d_conv=4, chunk_size=128, vocab_size=64,
       initializer_range = init_scale_mult * (0.5 / sqrt(d)), conv_initializer_range = 0.02.
     - Schedule/LR (Complete(d) MuonH WSD default with 20% linear cooldown; WSM selectable):
-      uncapped_batch = max(min_batch_size, pow2_ceil(tokens / (target_steps * seq_len)))
-      cap_batch = max(min_batch_size, pow2_floor(bcrit_cap_fraction * bcrit_ref_tpb
+      uncapped_batch = max(min_batch_size, qoct_ceil(tokens / (target_steps * seq_len)))
+      cap_batch = max(min_batch_size, qoct_floor(bcrit_cap_fraction * bcrit_ref_tpb
                       * (tokens / bcrit_ref_tokens)^bcrit_tokens_exp / seq_len))
       batch_size = batch_size or min(uncapped_batch, cap_batch)
       muonh_lr = min(max_lr, lr_coeff * tokens^lr_tokens_exp * tpb^lr_tpb_exp * d^lr_dim_exp)
@@ -328,7 +340,7 @@ class ScalingHeuristic:
         else:
             batch_exact = resolved_tokens / (self.target_steps * seq_len)
             uncapped_batch = max(
-                self.min_batch_size, _round_to_power_of_two(batch_exact)
+                self.min_batch_size, _ceil_to_quarter_octave(batch_exact)
             )
             if self.bcrit_cap_fraction is not None:
                 max_tpb = (
@@ -341,7 +353,7 @@ class ScalingHeuristic:
                 )
                 cap_batch = max(
                     self.min_batch_size,
-                    _floor_to_power_of_two(max_tpb / seq_len),
+                    _floor_to_quarter_octave(max_tpb / seq_len),
                 )
                 resolved_batch_size = min(uncapped_batch, cap_batch)
             else:
