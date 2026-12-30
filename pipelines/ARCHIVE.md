@@ -6,6 +6,15 @@ Inspect any entry: `git fetch origin <ref> && git show <ref>:<path>`
 
 ---
 
+## issue-657 · Validate quarter-octave batch-size rounding
+
+- **Ref:** `refs/archive/issue-657` · **Commit:** [`2eceb9b2`](https://github.com/Open-Athena/marin-dna/tree/2eceb9b252a227f337890475a9ed56a5cd0ef572/pipelines/issue-657) · **PR:** `#658` · **Path:** `pipelines/issue-657/`
+- **Scope:** Mixed PR validating H100 steady-state MFU/throughput (14 short 50-step runs across 4 post-`#656` 3e19 widths: `d=640 EP=1` 32g, `d=768 EP=1` 16g, `d=960 EP=8` 16g, `d=1,024 EP=8` 16g) and 16-GPU `EP=8, dp_outer=2` odd `grad_accum` (`3, 5, 7`, `3x2`, `2x3` vs `ga=1` + `ga=2` control) parity under `MuonH` + `AdamH`. Winning odd-factor `microbatch` layouts beat matched pow2 baselines on 4/4 widths (`+0.8%` to `+4.7%`, peak HBM `< 68 GB`) and passed 6/6 production `bf16` Triton parity checks (`grad_cos >= 0.999969`, `qb_bias_diff = 0.0`). Primary `ScalingHeuristic` (`src/marin_dna/models/bimamba_moe/scaling.py`) updated to quarter-octave rounding (`{4, 5, 6, 7} * 2^(k-2)`: ceil uncapped, floor when `0.2 * B_crit(T)` binds; `10.3B->80`, `41.2B->320`, `70.4B->448`, `123.5B->512`, `500B->1,024`, `1T->1,536`, `4T->3,072`).
+- **Outputs:** Zero checkpoints saved; full-precision GPU receipts in `pipelines/issue-657/evidence/{bench_receipts/*.json,parity_ep8.json,quarter_octave_analysis.json}`; pre-registration preview `pipelines/issue-657/assets/fig_quarter_octave_preview.svg` preserved alongside deterministic 2-panel `pipelines/issue-657/assets/fig_quarter_octave_results.svg`.
+- **Implementation:** Isolated `pipelines/issue-657/uv.lock` with Iris multi-peer H100 benchmark and parity runner (`runner.py`, `parity.py`, `submit.py`, `s3_bus.py`), analyzer (`analysis.py`), and deterministic 2-panel Matplotlib SVG builder (`plots.py`); exact `math.frexp` quarter-octave helpers in `src/marin_dna/models/bimamba_moe/scaling.py`.
+- **Quirks & gotchas:** Triton SSD, conv1d, and `F.grouped_mm` incur zero odd-factor microbatch penalty (`5, 6, 7, 10` seq/GPU beat pow2 baselines), whereas shrinking `microbatch` sharply below baseline to push odd factors into `grad_accum` drops MFU by `7.2%` to `24.9%`; at `seq_len=8,192` with `activation_checkpointing=False`, `d=960 (EP=8)` OOMs at `mb=8` (`>79.2 GiB`) and fits cleanly at `mb=6` (`59.4 GB`), while `d=768 (EP=1)` fits cleanly at `mb=10` (`67.7 GB`, `+4.75%` vs `8x2`).
+- **Verification:** Primary `uvx ruff@0.16.2 check/format --check`, `uvx uv@0.11.31 run --locked mypy src/marin_dna` (46 files), pure-Python `scaling.py` importability, pure-Python `pytest` (`141 passed, 84 skipped`), PyTorch+Transformers CPU `pytest tests/models/test_bimamba_moe.py` (`18 passed`); secondary `ruff`, `mypy` (8 files), `pytest` (`7 passed`), and byte-identical SVG regeneration; exact receipts in `pipelines/issue-657/evidence/`.
+
 ## issue-655 · Measure critical batch size across token horizons
 
 - **Ref:** `refs/archive/issue-655` · **Commit:** [`f0585f63`](https://github.com/Open-Athena/marin-dna/tree/f0585f631e5e4c559f0177cc3be453404fabcea8/pipelines/issue-655) · **PR:** `#656` · **Path:** `pipelines/issue-655/`
