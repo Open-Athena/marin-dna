@@ -177,7 +177,9 @@ rec = ScalingHeuristic().recommend(hidden_size=512, tokens=1e8, batch_size=32, s
 assert rec.train_config.lr_schedule == "wsd"
 assert rec.train_config.beta2 == 0.98
 rec_4t = ScalingHeuristic().recommend(hidden_size=512, tokens=4.0e12, seq_len=8192)
-assert rec_4t.train_config.batch_size == 2048
+assert rec_4t.train_config.batch_size == 3072
+rec_10b = ScalingHeuristic().recommend(hidden_size=512, tokens=10.3e9, seq_len=8192)
+assert rec_10b.train_config.batch_size == 80
 wsm_rec = ScalingHeuristic(lr_schedule="wsm").recommend(hidden_size=320, tokens=1e8, batch_size=32, seq_len=8192)
 assert wsm_rec.train_config.lr_schedule == "wsm"
 assert wsm_rec.model_spec.moe_intermediate_size == 160
@@ -381,31 +383,87 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
 
 
 def test_scaling_heuristic_critical_batch_cap() -> None:
+    import marin_dna.models.bimamba_moe.scaling as scaling_mod
+
+    assert not hasattr(scaling_mod, "_round_to_power_of_two")
+    assert not hasattr(scaling_mod, "_floor_to_power_of_two")
+
     heuristic = ScalingHeuristic()
     assert heuristic.bcrit_ref_tpb == pytest.approx(1743.5 * 8192)
     assert heuristic.bcrit_ref_tokens == pytest.approx(41.2e9)
     assert heuristic.bcrit_tokens_exp == pytest.approx(0.4763)
     assert heuristic.bcrit_cap_fraction == pytest.approx(0.20)
 
-    # Exact calibrated default batch sizes across horizons at seq_len=8,192 (Issue #655).
+    # Exact calibrated quarter-octave default batch sizes across horizons at seq_len=8,192 (Issue #657).
     expected_by_tokens = (
-        (10.3e9, 128),
-        (41.2e9, 256),
+        (10.3e9, 80),
+        (41.2e9, 320),
+        (70.4e9, 448),
         (123.5e9, 512),
         (500.0e9, 1024),
-        (1.0e12, 1024),
-        (4.0e12, 2048),
+        (1.0e12, 1536),
+        (4.0e12, 3072),
     )
     for tokens, expected_batch in expected_by_tokens:
         rec = heuristic.recommend(hidden_size=512, tokens=tokens, seq_len=8192)
         assert rec.train_config.batch_size == expected_batch, (tokens, expected_batch)
 
-    # Tiny budgets clamp cap_batch (16 at 1e8 tokens) at min_batch_size=32, while small
-    # budgets strictly below cap_batch (uncapped=64 < cap=128 at 8e9 tokens) preserve pow2_ceil.
+    # Exact 3e19 FLOPs IsoFLOP widths exercising capped (x7, x5) and uncapped (x3, x5) regimes.
+    expected_3e19 = ((640, 448), (768, 320), (960, 192), (1024, 160))
+    for width, expected_batch in expected_3e19:
+        rec = heuristic.recommend(hidden_size=width, target_flops=3.0e19, seq_len=8192)
+        assert rec.train_config.batch_size == expected_batch, (width, expected_batch)
+
+    # Divisibility invariants, quarter-octave membership, directionality, and monotonicity
+    # across 1e8 to 1e14 tokens (both capped and uncapped).
+    uncapped = ScalingHeuristic(bcrit_cap_fraction=None)
+    token_grid = [10.0 ** (8.0 + 6.0 * i / 120.0) for i in range(121)]
+    prev_capped = 0
+    prev_uncapped = 0
+    for tokens in token_grid:
+        rec_c = heuristic.recommend(hidden_size=512, tokens=tokens, seq_len=8192)
+        rec_u = uncapped.recommend(hidden_size=512, tokens=tokens, seq_len=8192)
+        b_c = rec_c.train_config.batch_size
+        b_u = rec_u.train_config.batch_size
+        assert b_c >= prev_capped
+        assert b_u >= prev_uncapped
+        assert b_c <= b_u
+        prev_capped = b_c
+        prev_uncapped = b_u
+
+        batch_exact = tokens / (heuristic.target_steps * 8192)
+        cap_exact = (
+            heuristic.bcrit_cap_fraction
+            * heuristic.bcrit_ref_tpb
+            * ((tokens / heuristic.bcrit_ref_tokens) ** heuristic.bcrit_tokens_exp)
+            / 8192
+        )
+        assert b_u >= max(heuristic.min_batch_size, batch_exact)
+        if cap_exact >= heuristic.min_batch_size and cap_exact < batch_exact:
+            assert b_c <= cap_exact
+
+        for b in (b_c, b_u):
+            assert b >= heuristic.min_batch_size
+            k = b.bit_length() - 1
+            step = 1 << (k - 2)
+            assert b % step == 0
+            assert (b // step) in (4, 5, 6, 7)
+            if b >= 512:
+                assert b % 128 == 0
+            if b >= 1024:
+                assert b % 256 == 0
+            if b >= 2048:
+                assert b % 512 == 0
+
+    # Tiny budgets clamp at min_batch_size=32, while small uncapped budgets use quarter-octave ceil.
     rec_tiny = heuristic.recommend(hidden_size=512, tokens=1.0e8, seq_len=8192)
     assert rec_tiny.train_config.batch_size == 32
     rec_small = heuristic.recommend(hidden_size=512, tokens=8.0e9, seq_len=8192)
     assert rec_small.train_config.batch_size == 64
+    rec_min64 = ScalingHeuristic(min_batch_size=64).recommend(
+        hidden_size=512, tokens=1.0e8, seq_len=8192
+    )
+    assert rec_min64.train_config.batch_size == 64
 
     # Sequence-length invariance: cap scales inversely with seq_len to preserve tokens_per_batch.
     tpb_by_seq: dict[int, int] = {}
@@ -414,17 +472,34 @@ def test_scaling_heuristic_critical_batch_cap() -> None:
         rec = heuristic.recommend(hidden_size=512, tokens=4.0e12, seq_len=seq_len)
         batch_by_seq[seq_len] = rec.train_config.batch_size
         tpb_by_seq[seq_len] = rec.train_config.tokens_per_batch
-    assert batch_by_seq == {4096: 4096, 8192: 2048, 16384: 1024}
+    assert batch_by_seq == {4096: 6144, 8192: 3072, 16384: 1536}
     assert len(set(tpb_by_seq.values())) == 1
 
-    # Explicit batch_size override always bypasses the cap.
+    # Explicit batch_size override always bypasses both rounding and the cap.
     rec_override = heuristic.recommend(
-        hidden_size=512, tokens=4.0e12, batch_size=8192, seq_len=8192
+        hidden_size=512, tokens=4.0e12, batch_size=5000, seq_len=8192
     )
-    assert rec_override.train_config.batch_size == 8192
+    assert rec_override.train_config.batch_size == 5000
 
-    # Setting bcrit_cap_fraction=None disables the cap and restores uncapped constant-step sizing.
-    uncapped = ScalingHeuristic(bcrit_cap_fraction=None)
+    # Setting bcrit_cap_fraction=None disables the cap and restores uncapped quarter-octave ceil.
+    assert (
+        uncapped.recommend(
+            hidden_size=512, tokens=70.4e9, seq_len=8192
+        ).train_config.batch_size
+        == 640
+    )
+    assert (
+        uncapped.recommend(
+            hidden_size=512, tokens=600.0e9, seq_len=8192
+        ).train_config.batch_size
+        == 5120
+    )
+    assert (
+        uncapped.recommend(
+            hidden_size=512, tokens=1.0e12, seq_len=8192
+        ).train_config.batch_size
+        == 8192
+    )
     assert (
         uncapped.recommend(
             hidden_size=512, tokens=4.0e12, seq_len=8192
