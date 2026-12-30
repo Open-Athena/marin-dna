@@ -83,7 +83,7 @@ def render_results_figure(
     *,
     out_svg: Path,
     out_png: Path | None = None,
-    fit_variant: str = "5p_quad",
+    fit_variant: str = "4p_tied",
     cap_fraction: float | None = None,
     cap_label: str | None = None,
 ) -> None:
@@ -101,6 +101,7 @@ def render_results_figure(
             "grid.linestyle": "-",
             "grid.linewidth": 0.6,
             "svg.fonttype": "path",
+            "svg.hashsalt": "issue-655-critical-batch",
         }
     )
 
@@ -177,7 +178,7 @@ def render_results_figure(
     axA.annotate(
         "1e22 active rule: B = 32k",
         xy=(HERO_TOKENS_4T * 0.89, 32768),
-        xytext=(2.4e11, 40000),
+        xytext=(5.6e11, 43000),
         fontsize=8.1,
         fontweight="bold",
         color="#b01c1c",
@@ -230,45 +231,83 @@ def render_results_figure(
             )
 
     cap_4t = float(resolved_cap_frac * bcrit_power_law(HERO_TOKENS_4T, fit_b0, fit_gamma, t0=fit_t0))
+    cap_4t_pow2 = max(32, 2 ** math.floor(math.log2(max(1.0, cap_4t))))
     cap_4t_plot = min(cap_4t, 65000.0)
+    cap_4t_pow2_plot = min(float(cap_4t_pow2), 65000.0)
     axA.scatter(
         [HERO_TOKENS_4T],
         [cap_4t_plot],
         marker="o",
-        s=68,
+        s=66,
         color=COLOR_FIT,
         edgecolor="black",
         lw=0.95,
         zorder=8,
     )
+    axA.scatter(
+        [HERO_TOKENS_4T],
+        [cap_4t_pow2_plot],
+        marker="D",
+        s=58,
+        color="#1f5c96",
+        edgecolor="black",
+        lw=0.9,
+        zorder=9,
+    )
     cap_txt = (
         cap_label
         if cap_label is not None
-        else f"Fitted {resolved_cap_frac:.2g}x cap at 4T:\nB ≈ {round(cap_4t):,}"
+        else f"{resolved_cap_frac:.2g}× B_crit(4T) ≈ {round(cap_4t):,}\nCalibrated pow2 cap: B = {cap_4t_pow2:,}"
     )
     axA.annotate(
         cap_txt,
-        xy=(HERO_TOKENS_4T, cap_4t_plot),
-        xytext=(1.6e12, max(120.0, min(500.0, cap_4t_plot * 0.28))),
-        fontsize=8.0,
+        xy=(HERO_TOKENS_4T, cap_4t_pow2_plot),
+        xytext=(2.15e12, max(360.0, min(580.0, cap_4t_pow2_plot * 0.24))),
+        fontsize=7.7,
         fontweight="bold",
         color=COLOR_FIT,
         ha="center",
         va="center",
         bbox={"boxstyle": "round,pad=0.20", "facecolor": "#eef8f4", "edgecolor": COLOR_FIT, "alpha": 0.95},
         arrowprops={"arrowstyle": "->", "color": COLOR_FIT, "lw": 1.05, "connectionstyle": "arc3,rad=0.14"},
+        zorder=8,
     )
 
     axA.text(
-        1.45e12,
-        1500,
+        4.2e11,
+        2150,
         "1e22 hero batch\nrange (1k–4k)",
         ha="center",
         va="center",
-        fontsize=8.0,
+        fontsize=7.9,
         fontweight="bold",
         color="#1f5c96",
-        bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "edgecolor": "#377eb8", "alpha": 0.90},
+        bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "edgecolor": "#377eb8", "alpha": 0.92},
+        zorder=7,
+    )
+    axA.annotate(
+        "Fitted B_crit(T)",
+        xy=(1.5e11, float(bcrit_power_law(1.5e11, fit_b0, fit_gamma, t0=fit_t0)) * 1.05),
+        xytext=(5.5e10, 8600),
+        ha="center",
+        va="center",
+        fontsize=7.9,
+        fontweight="bold",
+        color=COLOR_FIT,
+        arrowprops={"arrowstyle": "->", "color": COLOR_FIT, "lw": 0.95},
+        zorder=7,
+    )
+    axA.annotate(
+        f"Operating cap ({resolved_cap_frac:.2g} × B_crit)",
+        xy=(4.8e11, float(resolved_cap_frac * bcrit_power_law(4.8e11, fit_b0, fit_gamma, t0=fit_t0)) * 0.90),
+        xytext=(6.4e11, 118),
+        ha="center",
+        va="center",
+        fontsize=7.9,
+        fontweight="bold",
+        color=COLOR_FIT,
+        arrowprops={"arrowstyle": "->", "color": COLOR_FIT, "lw": 0.95},
+        zorder=7,
     )
     axA.text(
         1.15e12,
@@ -281,7 +320,7 @@ def render_results_figure(
         color="#b01c1c",
     )
     fit_box_txt = (
-        f"Fitted: B0={fit_b0:,.0f}, γ={fit_gamma:.2f}\n"
+        f"Fitted ({fit_variant}): B0={fit_b0:,.0f}, γ={fit_gamma:.2f}\n"
         f"RMSE={fit["rmse_mnat"]:.2f} mnat\n"
         f"Prior ghost: B0=2,000, γ=0.46"
     )
@@ -407,15 +446,15 @@ def render_results_figure(
                 zorder=8,
             )
 
-    y_min = min(-1.55, min(all_y_vals) - 0.6)
-    y_max = max(5.5, max(all_y_vals) + 1.4)
+    y_min = min(-2.15, min(all_y_vals) - 0.95)
+    y_max = max(5.8, max(all_y_vals) + 1.4)
     axB.text(
         27.5,
-        -0.82,
-        "Flat plateau (±1.13 mnat paired noise)",
+        y_min + 0.34,
+        "Shaded band: ±1.13 mnat paired noise plateau",
         ha="left",
         va="center",
-        fontsize=7.6,
+        fontsize=7.4,
         fontweight="bold",
         color="#0f6b50",
     )
@@ -443,12 +482,12 @@ def render_results_figure(
     axB.xaxis.set_minor_locator(ticker.NullLocator())
     axB.set_xlabel("Global Batch Size B (8,192-tok sequences, log2 scale)", fontsize=9.6, labelpad=3)
     axB.set_ylabel("Δ val/novel_loss vs. min B\n(mnat, lower is better)", fontsize=9.7)
-    axB.set_title("B. Measured Loss vs. Batch Size (Solid Fit Over Ghost Prior)", pad=9)
+    axB.set_title("B. Measured Loss vs. Batch Size (Fit Over Prior)", pad=9)
 
     # ==========================================================================
     # PANEL C: 0.7x LR Guard Transitions Over Schematic Outcome Bowls
     # ==========================================================================
-    lr_mult = np.linspace(0.48, 1.15, 120)
+    lr_mult = np.linspace(0.42, 1.15, 120)
     bowl_excess = 3.1 + 18.0 * (np.log(lr_mult / 0.70)) ** 2
     y_10_ref = 3.1 + 18.0 * (np.log(1.0 / 0.70)) ** 2
     bowl_sat = y_10_ref + 9.5 * (np.log(lr_mult / 1.00)) ** 2
@@ -465,7 +504,18 @@ def render_results_figure(
     ]
     c_y_vals = [0.5, 8.5]
     if transitions:
-        for idx, tr in enumerate(transitions):
+        # Sort by guard y-value and enforce minimum vertical spacing between label boxes.
+        ordered_tr = sorted(transitions, key=lambda t: float(t["delta_novel_guard_mnat"]))
+        min_gap = 2.45
+        label_ys: list[float] = []
+        for tr in ordered_tr:
+            y_target = max(1.9, float(tr["delta_novel_guard_mnat"]))
+            if label_ys and y_target < label_ys[-1] + min_gap:
+                y_target = label_ys[-1] + min_gap
+            label_ys.append(y_target)
+        # If top label exceeds 9.3, shift the stack slightly upward within expanded ylim.
+        c_y_vals.extend(label_ys)
+        for tr, y_lbl in zip(ordered_tr, label_ys, strict=True):
             col = SLICE_COLORS.get(tr["slice_id"], "#333333")
             x_guard = float(tr["guard_lr_multiplier"])
             y_10 = float(tr["delta_novel_1p0_mnat"])
@@ -483,17 +533,18 @@ def render_results_figure(
                 zorder=6,
             )
             tag = "Outcome 1 (LR high)" if tr["outcome"] == "outcome_1_lr_excess" else "Outcome 2 (B_crit)"
-            y_off = 0.45 if idx % 2 == 0 else -0.65
-            axC.text(
-                0.47,
-                y_07 + y_off,
-                f"{tr["slice_label"]} B={tr["batch_size"]}: {y_10:+.1f}→{y_07:+.1f} mnat\n({tag})",
+            axC.annotate(
+                f"{tr["slice_label"]} B={tr["batch_size"]}: {y_10:+.1f}→{y_07:+.1f}\n({tag})",
+                xy=(x_guard - 0.012, y_07),
+                xytext=(0.335, y_lbl),
                 ha="left",
                 va="center",
-                fontsize=7.3,
+                fontsize=7.1,
                 fontweight="bold",
                 color=col,
-                bbox={"boxstyle": "round,pad=0.16", "facecolor": "white", "edgecolor": col, "alpha": 0.92},
+                bbox={"boxstyle": "round,pad=0.16", "facecolor": "white", "edgecolor": col, "alpha": 0.94},
+                arrowprops={"arrowstyle": "-", "color": col, "lw": 0.85, "alpha": 0.75},
+                zorder=8,
             )
     else:
         triggered_labels = [
@@ -528,7 +579,7 @@ def render_results_figure(
 
     axC.text(
         1.13,
-        9.4,
+        max(9.6, max(c_y_vals) + 0.8),
         "Schematic:\nOutcome 2 (flat/worse)",
         ha="right",
         va="top",
@@ -537,18 +588,18 @@ def render_results_figure(
         alpha=0.65,
     )
     axC.text(
-        0.47,
-        0.55,
-        "Schematic: Outcome 1 (0.7x recovers loss)",
-        ha="left",
-        va="bottom",
-        fontsize=6.9,
+        1.14,
+        2.55,
+        "Schematic: Outcome 1\n(0.7x recovers loss)",
+        ha="right",
+        va="center",
+        fontsize=6.8,
         color="#7b3294",
         alpha=0.65,
     )
 
-    axC.set_xlim(0.45, 1.16)
-    axC.set_ylim(min(0.0, min(c_y_vals) - 1.0), max(10.1, max(c_y_vals) + 1.5))
+    axC.set_xlim(0.32, 1.16)
+    axC.set_ylim(min(0.0, min(c_y_vals) - 1.0), max(10.5, max(c_y_vals) + 1.6))
     axC.set_xticks([0.5, 0.7, 1.0])
     axC.set_xticklabels(
         ["0.5x", "0.7x\n(guard run)", "1.0x\n(rigid √B sweep)"],
@@ -623,7 +674,7 @@ def render_results_figure(
     fig.subplots_adjust(left=0.064, right=0.982, top=0.800, bottom=0.112, wspace=0.18)
 
     out_svg.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_svg)
+    fig.savefig(out_svg, metadata={"Date": None})
     if out_png is not None:
         out_png.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(out_png, dpi=180)
@@ -635,7 +686,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--analysis-json", type=Path, required=True)
     parser.add_argument("--out-svg", type=Path, required=True)
     parser.add_argument("--out-png", type=Path, default=None)
-    parser.add_argument("--fit-variant", default="5p_quad", choices=["5p_quad", "4p_tied", "5p_free_s"])
+    parser.add_argument("--fit-variant", default="4p_tied", choices=["4p_tied", "5p_quad", "5p_free_s"])
     parser.add_argument("--cap-fraction", type=float, default=None)
     args = parser.parse_args(argv)
 
