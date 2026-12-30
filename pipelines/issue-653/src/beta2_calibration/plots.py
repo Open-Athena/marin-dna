@@ -17,10 +17,29 @@ from matplotlib.lines import Line2D
 
 from beta2_calibration.spec import PILOT_PAIRED_NOISE_FLOOR_MNATS
 
-# Exact pilot anchor coordinates from refs/archive/issue-653:build_beta2_preview_fig.py (#643).
+# Exact pilot anchor coordinates and pre-registered mock expectations from
+# refs/archive/issue-653:pipelines/issue-653/build_beta2_preview_fig.py (#643 / #653).
 PILOT_B2 = np.array([0.80, 0.95, 0.9984])
 PILOT_DELTA_VAL_MNATS = np.array([+1.61, 0.00, +4.22])
 PILOT_BIAS_STD = np.array([1.11, 0.77, 1.01])
+
+MOCK_CURVES: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {
+    "s1": (
+        np.array([0.85, 0.90, 0.95, 0.98, 0.99]),
+        np.array([1.25, 0.35, 0.00, 0.25, 0.95]),
+        np.array([1.22, 0.94, 0.80, 0.83, 0.96]),
+    ),
+    "s2": (
+        np.array([0.85, 0.90, 0.95, 0.98, 0.99]),
+        np.array([1.55, 0.50, 0.05, 0.15, 0.80]),
+        np.array([1.16, 0.88, 0.74, 0.77, 0.90]),
+    ),
+    "s3": (
+        np.array([0.90, 0.95, 0.98]),
+        np.array([0.75, 0.10, 0.30]),
+        np.array([0.84, 0.70, 0.74]),
+    ),
+}
 
 SLICE_COLORS: dict[str, str] = {
     "s1": "#1f78b4",
@@ -28,14 +47,14 @@ SLICE_COLORS: dict[str, str] = {
     "s3": "#7b3294",
 }
 SLICE_JITTERS: dict[str, float] = {
-    "s1": 0.975,
-    "s2": 1.000,
-    "s3": 1.025,
+    "s1": 0.97,
+    "s2": 1.00,
+    "s3": 1.03,
 }
 SLICE_LABELS: dict[str, str] = {
-    "s1": "B = 512 (41B)",
-    "s2": "B = 1k (82B)",
-    "s3": "B = 2k (123B)",
+    "s1": "B = 512 (41B, 5 runs)",
+    "s2": "B = 1k (82B, 5 runs)",
+    "s3": "B = 2k (123B, 3 runs)",
 }
 
 
@@ -47,12 +66,12 @@ def half_life(b2: Any) -> Any:
 def render_calibration_figure(
     analysis: dict[str, Any],
     *,
-    calibrated_min_beta2: float,
-    calibrated_beta2_base: float = 0.9738,
+    calibrated_min_beta2: float = 0.98,
+    calibrated_beta2_base: float = 0.98,
     output_svg: Path,
     output_png: Path | None = None,
 ) -> None:
-    """Render updated 3-panel Figure 1 reusing preview anchor coordinates and styling."""
+    """Render deterministic 3-panel Figure 1 overlaying measured runs over pre-registered mocks."""
     plt.rcParams.update(
         {
             "font.size": 9.4,
@@ -66,40 +85,49 @@ def render_calibration_figure(
             "grid.linestyle": "-",
             "grid.linewidth": 0.6,
             "svg.fonttype": "path",
+            "svg.hashsalt": "mdna2-issue-653-beta2-results",
         }
     )
 
-    fig = plt.figure(figsize=(12.6, 6.25), dpi=180)
+    fig = plt.figure(figsize=(12.6, 6.45), dpi=180)
     outer = fig.add_gridspec(1, 2, width_ratios=[1.22, 1.0], wspace=0.35)
     axA = fig.add_subplot(outer[0, 0])
-    right_gs = outer[0, 1].subgridspec(2, 1, height_ratios=[1.05, 0.95], hspace=0.34)
+    right_gs = outer[0, 1].subgridspec(2, 1, height_ratios=[1.05, 0.95], hspace=0.36)
     axB = fig.add_subplot(right_gs[0, 0])
     axC = fig.add_subplot(right_gs[1, 0], sharex=axB)
 
     # ==========================================================================
-    # PANEL A: Global Map with Old Rule, Marin Mochi, and Calibrated Rule
+    # PANEL A: Global Map (Prior 0.80, Marin Mochi 0.95, Calibrated Rule, Measured Runs)
     # ==========================================================================
     b_grid = np.logspace(np.log10(16), np.log10(8192), 400)
-    b2_old = np.clip(0.9738 ** (b_grid / 32.0), 0.80, 0.9999)
+    b2_prior = np.clip(0.9738 ** (b_grid / 32.0), 0.80, 0.9999)
     b2_mochi = np.clip(0.999 ** (b_grid / 16.0), 0.95, 0.9999)
     b2_cal = np.clip(calibrated_beta2_base ** (b_grid / 32.0), calibrated_min_beta2, 0.9999)
 
     axA.axvspan(16, 64, color="#1b9e77", alpha=0.10, zorder=0)
-    axA.axvspan(256, 8192, color="#d62728", alpha=0.055, zorder=0)
+    axA.axvspan(256, 8192, color="#d62728", alpha=0.05, zorder=0)
     axA.axvspan(1024, 4096, color="#377eb8", alpha=0.075, zorder=0)
 
     axA.plot(b_grid, half_life(b2_mochi), ls=(0, (5, 2.5)), color="#1b9e77", lw=2.0, zorder=3)
-    axA.plot(b_grid, half_life(b2_old), "--", color="#d62728", lw=1.9, alpha=0.80, zorder=3)
-    axA.plot(b_grid, half_life(b2_cal), "-", color="#111111", lw=2.5, zorder=4)
+    axA.plot(b_grid, half_life(b2_prior), "--", color="#d62728", lw=1.9, alpha=0.85, zorder=3)
+    axA.plot(b_grid, half_life(b2_cal), "-", color="#111111", lw=2.6, zorder=4)
 
-    # Small-batch calibration points (B = 16, 32, 64)
+    # Small-batch calibration reference points (B = 16, 32, 64)
     b_ref = np.array([16, 32, 64])
     b2_ref = 0.9738 ** (b_ref / 32.0)
-    axA.scatter(b_ref, half_life(b2_ref), s=48, color="#1b9e77", edgecolor="black", lw=0.85, zorder=5)
+    axA.scatter(b_ref, half_life(b2_ref), s=44, color="#1b9e77", edgecolor="black", lw=0.8, zorder=5)
 
-    # Pilot anchor at B = 512 (slight x-offset for legibility)
-    px = 385.0
-    axA.plot([px, px], [half_life(0.80), half_life(0.9984)], ":", color="#555555", lw=1.45, alpha=0.82, zorder=4)
+    # Pilot diagnostic slice at B = 512 (slight x-offset so sweep markers stay legible)
+    px = 365.0
+    axA.plot(
+        [px, px],
+        [half_life(0.80), half_life(0.9984)],
+        ":",
+        color="#555555",
+        lw=1.45,
+        alpha=0.82,
+        zorder=4,
+    )
     axA.scatter(
         [px, px],
         [half_life(0.80), half_life(0.9984)],
@@ -131,40 +159,37 @@ def render_calibration_figure(
         runs = sdata["runs"]
         b2s = np.array([r["beta2"] for r in runs], dtype=float)
         best_b2 = float(sdata["best_beta2_by_metric"]["val/loss"])
-        axA.plot([bx, bx], [half_life(b2s.min()), half_life(b2s.max())], color=col, lw=1.7, alpha=0.65, zorder=4)
+        axA.plot(
+            [bx, bx],
+            [half_life(b2s.min()), half_life(b2s.max())],
+            color=col,
+            lw=1.7,
+            alpha=0.62,
+            zorder=4,
+        )
         axA.scatter(
             np.full_like(b2s, bx),
             half_life(b2s),
-            s=58,
+            s=62,
             facecolors=col,
             edgecolors="white",
             lw=0.9,
             zorder=6,
         )
+        # Highlight each slice's measured val/loss optimum with a crisp black ring.
         axA.scatter(
             [bx],
             [half_life(best_b2)],
-            s=120,
+            s=135,
             facecolors="none",
-            edgecolors="black",
-            lw=1.7,
+            edgecolors="#111111",
+            lw=1.8,
             zorder=7,
         )
 
-    mochi_y = half_life(0.95) * (0.72 if abs(calibrated_min_beta2 - 0.95) < 0.015 else 1.28)
-    mochi_va = "top" if abs(calibrated_min_beta2 - 0.95) < 0.015 else "bottom"
+    # Direct curve & region labels positioned cleanly with zero overlap.
     axA.text(
-        4600,
-        mochi_y,
-        "Marin Mochi\n(0.95 floor)",
-        ha="center",
-        va=mochi_va,
-        fontsize=7.5,
-        fontweight="bold",
-        color="#0f6b50",
-    )
-    axA.text(
-        4600,
+        4800,
         half_life(calibrated_min_beta2) * 1.32,
         f"Calibrated rule\n({calibrated_min_beta2:.2f} floor)",
         ha="center",
@@ -174,7 +199,17 @@ def render_calibration_figure(
         color="#111111",
     )
     axA.text(
-        4600,
+        4800,
+        half_life(0.95) * 0.78,
+        "Marin Mochi\n(0.95 floor)",
+        ha="center",
+        va="top",
+        fontsize=7.5,
+        fontweight="bold",
+        color="#0f6b50",
+    )
+    axA.text(
+        4800,
         half_life(0.80) * 1.24,
         "Prior rule\n(0.80 floor)",
         ha="center",
@@ -204,6 +239,47 @@ def render_calibration_figure(
         color="#1f5c96",
         bbox={"boxstyle": "round,pad=0.22", "facecolor": "white", "edgecolor": "#377eb8", "alpha": 0.92},
     )
+    axA.annotate(
+        "Pilot (#643)\nB=512 checks",
+        xy=(px, half_life(0.9984)),
+        xytext=(145, 290),
+        fontsize=7.2,
+        fontweight="bold",
+        color="#444444",
+        ha="center",
+        va="center",
+        arrowprops={"arrowstyle": "->", "color": "#555555", "lw": 0.95},
+    )
+    axA.text(
+        512,
+        half_life(0.99) * 1.24,
+        "5 runs",
+        ha="center",
+        va="bottom",
+        fontsize=7.3,
+        fontweight="bold",
+        color=SLICE_COLORS["s1"],
+    )
+    axA.text(
+        1024,
+        half_life(0.99) * 1.24,
+        "5 runs",
+        ha="center",
+        va="bottom",
+        fontsize=7.3,
+        fontweight="bold",
+        color=SLICE_COLORS["s2"],
+    )
+    axA.text(
+        2048,
+        half_life(0.98) * 1.32,
+        "3 runs",
+        ha="center",
+        va="bottom",
+        fontsize=7.3,
+        fontweight="bold",
+        color=SLICE_COLORS["s3"],
+    )
 
     axA.set_xscale("log", base=2)
     axA.set_yscale("log")
@@ -217,8 +293,8 @@ def render_calibration_figure(
     axA.set_yticks([half_life(v) for v in b2_ticks])
     axA.set_yticklabels(["0.80", "0.85", "0.90", "0.95", "0.98", "0.99", "0.998"], fontsize=8.2, fontweight="bold")
     axA.yaxis.set_minor_locator(ticker.NullLocator())
-    axA.set_xlabel("Global Batch Size B (8,192-tok sequences, log2 scale)", fontsize=9.1)
-    axA.set_ylabel("Adam β₂ (spaced by log memory half-life)", fontsize=9.1)
+    axA.set_xlabel("Global Batch Size B (8,192-tok sequences, log2 scale)", fontsize=9.0)
+    axA.set_ylabel("Adam β₂ (spaced by log memory half-life)", fontsize=9.0)
     axA.set_title(f"A. Global Map: Calibrated Large-Batch Floor ({calibrated_min_beta2:.2f})", pad=10)
 
     axA_r = axA.twinx()
@@ -235,19 +311,47 @@ def render_calibration_figure(
     axA_r.grid(False)
 
     # ==========================================================================
-    # PANEL B: Validation Loss Across beta2 (Delta vs Each Slice's beta2=0.95)
+    # PANEL B & PANEL C: Faint Pre-Registered Mock Ghosts + Measured Runs Overlay
     # ==========================================================================
-    axB.axvspan(half_life(0.85), half_life(0.99), color="#1f78b4", alpha=0.06, zorder=0)
-    axC.axvspan(half_life(0.85), half_life(0.99), color="#1f78b4", alpha=0.06, zorder=0)
+    axB.axvspan(half_life(0.85), half_life(0.99), color="#1f78b4", alpha=0.055, zorder=0)
+    axC.axvspan(half_life(0.85), half_life(0.99), color="#1f78b4", alpha=0.055, zorder=0)
     for v in (0.85, 0.90, 0.95, 0.98, 0.99):
-        axB.axvline(half_life(v), color="#1f78b4", ls=":", lw=0.85, alpha=0.4, zorder=1)
-        axC.axvline(half_life(v), color="#1f78b4", ls=":", lw=0.85, alpha=0.4, zorder=1)
+        axB.axvline(half_life(v), color="#1f78b4", ls=":", lw=0.8, alpha=0.38, zorder=1)
+        axC.axvline(half_life(v), color="#1f78b4", ls=":", lw=0.8, alpha=0.38, zorder=1)
 
     nf = float(analysis.get("noise_floor_mnats", PILOT_PAIRED_NOISE_FLOOR_MNATS))
     axB.axhspan(-nf, nf, color="#888888", alpha=0.14, zorder=0)
     axB.axhline(0.0, color="#666666", ls="--", lw=0.85, zorder=1)
 
-    axB.plot(half_life(PILOT_B2), PILOT_DELTA_VAL_MNATS, ":", color="#555555", lw=1.6, alpha=0.85, zorder=3)
+    # Faint gray ghosts of pre-registered mock expectations from build_beta2_preview_fig.py.
+    for sid in ("s1", "s2", "s3"):
+        mb2, mdl, mbias = MOCK_CURVES[sid]
+        jit = SLICE_JITTERS[sid]
+        axB.plot(half_life(mb2) * jit, mdl, "--", color="#999999", lw=1.15, alpha=0.40, zorder=2)
+        axB.scatter(
+            half_life(mb2) * jit,
+            mdl,
+            s=30,
+            facecolors="white",
+            edgecolors="#999999",
+            lw=1.0,
+            alpha=0.45,
+            zorder=2,
+        )
+        axC.plot(half_life(mb2) * jit, mbias, "--", color="#999999", lw=1.15, alpha=0.40, zorder=2)
+        axC.scatter(
+            half_life(mb2) * jit,
+            mbias,
+            s=30,
+            facecolors="white",
+            edgecolors="#999999",
+            lw=1.0,
+            alpha=0.45,
+            zorder=2,
+        )
+
+    # Pilot #643 anchors in Panels B & C.
+    axB.plot(half_life(PILOT_B2), PILOT_DELTA_VAL_MNATS, ":", color="#555555", lw=1.55, alpha=0.82, zorder=3)
     axB.scatter(
         [half_life(0.80), half_life(0.9984)],
         [PILOT_DELTA_VAL_MNATS[0], PILOT_DELTA_VAL_MNATS[2]],
@@ -262,13 +366,36 @@ def render_calibration_figure(
         [half_life(0.95)],
         [0.0],
         marker="*",
-        s=165,
+        s=155,
         color="#1b9e77",
         edgecolor="black",
         lw=0.85,
-        zorder=6,
+        zorder=5,
     )
 
+    axC.plot(half_life(PILOT_B2), PILOT_BIAS_STD, ":", color="#555555", lw=1.55, alpha=0.82, zorder=3)
+    axC.scatter(
+        [half_life(0.80), half_life(0.9984)],
+        [PILOT_BIAS_STD[0], PILOT_BIAS_STD[2]],
+        marker="D",
+        s=42,
+        color="#555555",
+        edgecolor="white",
+        lw=0.75,
+        zorder=4,
+    )
+    axC.scatter(
+        [half_life(0.95)],
+        [PILOT_BIAS_STD[1]],
+        marker="*",
+        s=155,
+        color="#1b9e77",
+        edgecolor="black",
+        lw=0.85,
+        zorder=5,
+    )
+
+    # Measured runs overlaid as solid curves + filled circles in full color.
     all_dvals: list[float] = list(PILOT_DELTA_VAL_MNATS)
     all_biases: list[float] = list(PILOT_BIAS_STD)
     for sid in ("s1", "s2", "s3"):
@@ -284,21 +411,21 @@ def render_calibration_figure(
         all_dvals.extend(dvals.tolist())
         all_biases.extend(biases.tolist())
 
-        axB.plot(half_life(b2s) * jit, dvals, "-", color=col, lw=1.9, alpha=0.92, zorder=5)
-        axB.scatter(half_life(b2s) * jit, dvals, s=54, color=col, edgecolor="white", lw=0.9, zorder=6)
-        axC.plot(half_life(b2s) * jit, biases, "-", color=col, lw=1.9, alpha=0.92, zorder=5)
-        axC.scatter(half_life(b2s) * jit, biases, s=54, color=col, edgecolor="white", lw=0.9, zorder=6)
+        axB.plot(half_life(b2s) * jit, dvals, "-", color=col, lw=2.0, alpha=0.95, zorder=6)
+        axB.scatter(half_life(b2s) * jit, dvals, s=56, color=col, edgecolor="white", lw=0.9, zorder=7)
+        axC.plot(half_life(b2s) * jit, biases, "-", color=col, lw=2.0, alpha=0.95, zorder=6)
+        axC.scatter(half_life(b2s) * jit, biases, s=56, color=col, edgecolor="white", lw=0.9, zorder=7)
 
     axB.set_xscale("log")
     axB.set_xlim(2.2, 680)
-    y_lo = min(-1.4, min(all_dvals) - 0.8)
-    y_hi = max(5.2, max(all_dvals) + 1.0)
+    y_lo = min(-1.45, min(all_dvals) - 0.65)
+    y_hi = max(4.95, max(all_dvals) + 0.75)
     axB.set_ylim(y_lo, y_hi)
     axB.set_ylabel("Δ val/loss vs β₂=0.95\n(mnat, lower is better)", fontsize=8.8)
-    axB.set_title("B. Validation Loss Across β₂ (Relative to Each Slice's β₂ = 0.95)", pad=20)
+    axB.set_title("B. Validation Loss Across β₂ (Measured vs Mock)", pad=20)
     axB.text(
         620,
-        nf + 0.12,
+        nf + 0.14,
         f"±{nf:.2f} mnat noise floor",
         ha="right",
         va="bottom",
@@ -320,38 +447,13 @@ def render_calibration_figure(
     axB_t.spines["top"].set_color("#888888")
     axB_t.grid(False)
 
-    # ==========================================================================
-    # PANEL C: MoE Router Stability (Tail 10% moe/bias_std)
-    # ==========================================================================
-    axC.plot(half_life(PILOT_B2), PILOT_BIAS_STD, ":", color="#555555", lw=1.6, alpha=0.85, zorder=3)
-    axC.scatter(
-        [half_life(0.80), half_life(0.9984)],
-        [PILOT_BIAS_STD[0], PILOT_BIAS_STD[2]],
-        marker="D",
-        s=42,
-        color="#555555",
-        edgecolor="white",
-        lw=0.75,
-        zorder=4,
-    )
-    axC.scatter(
-        [half_life(0.95)],
-        [PILOT_BIAS_STD[1]],
-        marker="*",
-        s=165,
-        color="#1b9e77",
-        edgecolor="black",
-        lw=0.85,
-        zorder=6,
-    )
-
     bot_b2 = [0.80, 0.85, 0.90, 0.95, 0.98, 0.99, 0.9984]
     axC.set_xticks([half_life(v) for v in bot_b2])
     axC.set_xticklabels([".80", ".85", ".90", ".95", ".98", ".99", ".998"], fontsize=7.9, fontweight="bold")
     axC.xaxis.set_minor_locator(ticker.NullLocator())
     axB.tick_params(axis="x", which="both", labelbottom=False)
-    b_lo = max(0.0, min(all_biases) - 0.12)
-    b_hi = max(all_biases) + 0.18
+    b_lo = max(0.35, min(all_biases) - 0.10)
+    b_hi = max(1.62, max(all_biases) + 0.15)
     axC.set_ylim(b_lo, b_hi)
     axC.set_xlabel("Adam β₂ (spaced by log half-life; top axis = half-life in steps)", fontsize=8.8)
     axC.set_ylabel("Tail moe/bias_std\n(lower = steadier)", fontsize=8.8)
@@ -359,37 +461,42 @@ def render_calibration_figure(
 
     shared_handles = [
         Line2D(
-            [0], [0], marker="D", color="#555555", ls=":", lw=1.5, markersize=6.0,
+            [0], [0], marker="D", color="#555555", ls=":", lw=1.5, markersize=5.8,
             markeredgecolor="white", markeredgewidth=0.7, label="Pilot (#643): 0.80, 0.9984",
         ),
         Line2D(
-            [0], [0], marker="*", color="none", markersize=11.0, markerfacecolor="#1b9e77",
+            [0], [0], marker="*", color="none", markersize=10.5, markerfacecolor="#1b9e77",
             markeredgecolor="black", markeredgewidth=0.8, label="Pilot best (0.95)",
         ),
         Line2D(
-            [0], [0], marker="o", color=SLICE_COLORS["s1"], ls="-", lw=1.9, markersize=6.4,
+            [0], [0], marker="o", color="#999999", ls="--", lw=1.15, markersize=5.0,
+            markerfacecolor="white", markeredgecolor="#999999", alpha=0.65,
+            label="Pre-registered mock",
+        ),
+        Line2D(
+            [0], [0], marker="o", color=SLICE_COLORS["s1"], ls="-", lw=2.0, markersize=6.2,
             markeredgecolor="white", label=SLICE_LABELS["s1"],
         ),
         Line2D(
-            [0], [0], marker="o", color=SLICE_COLORS["s2"], ls="-", lw=1.9, markersize=6.4,
+            [0], [0], marker="o", color=SLICE_COLORS["s2"], ls="-", lw=2.0, markersize=6.2,
             markeredgecolor="white", label=SLICE_LABELS["s2"],
         ),
         Line2D(
-            [0], [0], marker="o", color=SLICE_COLORS["s3"], ls="-", lw=1.9, markersize=6.4,
+            [0], [0], marker="o", color=SLICE_COLORS["s3"], ls="-", lw=2.0, markersize=6.2,
             markeredgecolor="white", label=SLICE_LABELS["s3"],
         ),
     ]
     fig.legend(
         handles=shared_handles,
         loc="upper center",
-        bbox_to_anchor=(0.51, 0.935),
-        ncol=5,
+        bbox_to_anchor=(0.51, 0.938),
+        ncol=3,
         frameon=True,
         facecolor="#fcfcfc",
         edgecolor="#dddddd",
-        fontsize=7.55,
+        fontsize=7.65,
         handlelength=2.1,
-        columnspacing=1.1,
+        columnspacing=1.5,
         handletextpad=0.5,
     )
 
@@ -401,15 +508,15 @@ def render_calibration_figure(
     )
     fig.text(
         0.5,
-        0.014,
-        "Width 512 WSD (1% warmup, 20% linear cooldown)  |  EP=1 FSDP2  |  References: #629 small-batch, #643 pilot, Marin Mochi (0.95 floor)",
+        0.012,
+        "Width 512 WSD (1% warmup, 20% linear cooldown)  |  EP=1 FSDP2  |  Black rings in Panel A mark each slice's val/loss optimum  |  References: #629, #643, Marin Mochi",
         ha="center",
         va="bottom",
-        fontsize=7.5,
+        fontsize=7.35,
         color="#555555",
         style="italic",
     )
-    fig.subplots_adjust(left=0.062, right=0.982, top=0.805, bottom=0.122, wspace=0.35)
+    fig.subplots_adjust(left=0.062, right=0.982, top=0.775, bottom=0.118, wspace=0.35)
 
     output_svg.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_svg, metadata={"Date": None})
@@ -422,8 +529,8 @@ def render_calibration_figure(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Render Figure 1 from calibration_analysis.json")
     parser.add_argument("--analysis-json", type=Path, required=True)
-    parser.add_argument("--min-beta2", type=float, required=True)
-    parser.add_argument("--beta2-base", type=float, default=0.9738)
+    parser.add_argument("--min-beta2", type=float, default=0.98)
+    parser.add_argument("--beta2-base", type=float, default=0.98)
     parser.add_argument("--output-svg", type=Path, required=True)
     parser.add_argument("--output-png", type=Path, default=None)
     args = parser.parse_args(argv)

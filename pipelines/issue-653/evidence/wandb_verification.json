@@ -1,0 +1,139 @@
+{
+  "entity": "eric-czech",
+  "project": "marin-dna-2",
+  "verified_count": 13,
+  "total_count": 13,
+  "all_verified": true,
+  "runs": [
+    {
+      "run_id": "s1-b512-b2-0p85",
+      "wandb_run_id": "mdna-exp653-s1-b512-b2-0p85",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s1-b512-b2-0p85",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s1-b512-b2-0p9",
+      "wandb_run_id": "mdna-exp653-s1-b512-b2-0p9",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s1-b512-b2-0p9",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s1-b512-b2-0p95",
+      "wandb_run_id": "mdna-exp653-s1-b512-b2-0p95",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s1-b512-b2-0p95",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s1-b512-b2-0p98",
+      "wandb_run_id": "mdna-exp653-s1-b512-b2-0p98",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s1-b512-b2-0p98",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s1-b512-b2-0p99",
+      "wandb_run_id": "mdna-exp653-s1-b512-b2-0p99",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s1-b512-b2-0p99",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s2-b1024-b2-0p85",
+      "wandb_run_id": "mdna-exp653-s2-b1024-b2-0p85",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s2-b1024-b2-0p85",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s2-b1024-b2-0p9",
+      "wandb_run_id": "mdna-exp653-s2-b1024-b2-0p9",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s2-b1024-b2-0p9",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s2-b1024-b2-0p95",
+      "wandb_run_id": "mdna-exp653-s2-b1024-b2-0p95",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s2-b1024-b2-0p95",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s2-b1024-b2-0p98",
+      "wandb_run_id": "mdna-exp653-s2-b1024-b2-0p98",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s2-b1024-b2-0p98",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s2-b1024-b2-0p99",
+      "wandb_run_id": "mdna-exp653-s2-b1024-b2-0p99",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s2-b1024-b2-0p99",
+      "state": "finished",
+      "summary_step": 9822,
+      "expected_steps": 9823,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s3-b2048-b2-0p9",
+      "wandb_run_id": "mdna-exp653-s3-b2048-b2-0p9",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s3-b2048-b2-0p9",
+      "state": "finished",
+      "summary_step": 7360,
+      "expected_steps": 7361,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s3-b2048-b2-0p95",
+      "wandb_run_id": "mdna-exp653-s3-b2048-b2-0p95",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s3-b2048-b2-0p95",
+      "state": "finished",
+      "summary_step": 7360,
+      "expected_steps": 7361,
+      "sampled_history_rows": 100,
+      "verified": true
+    },
+    {
+      "run_id": "s3-b2048-b2-0p98",
+      "wandb_run_id": "mdna-exp653-s3-b2048-b2-0p98",
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp653-s3-b2048-b2-0p98",
+      "state": "finished",
+      "summary_step": 7360,
+      "expected_steps": 7361,
+      "sampled_history_rows": 100,
+      "verified": true
+    }
+  ]
+}
