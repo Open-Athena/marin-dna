@@ -174,10 +174,11 @@ sys.meta_path.insert(0, _BlockHeavyDeps())
 from marin_dna.models.bimamba_moe.scaling import ScalingHeuristic
 
 rec = ScalingHeuristic().recommend(hidden_size=512, tokens=1e8, batch_size=32, seq_len=8192)
-assert rec.train_config.lr_schedule == "wsm"
-wsd_rec = ScalingHeuristic(lr_schedule="wsd").recommend(hidden_size=320, tokens=1e8, batch_size=32, seq_len=8192)
-assert wsd_rec.train_config.lr_schedule == "wsd"
-assert wsd_rec.model_spec.moe_intermediate_size == 160
+assert rec.train_config.lr_schedule == "wsd"
+assert rec.train_config.beta2 == 0.98
+wsm_rec = ScalingHeuristic(lr_schedule="wsm").recommend(hidden_size=320, tokens=1e8, batch_size=32, seq_len=8192)
+assert wsm_rec.train_config.lr_schedule == "wsm"
+assert wsm_rec.model_spec.moe_intermediate_size == 160
 assert "torch" not in sys.modules
 assert "transformers" not in sys.modules
 """
@@ -216,16 +217,18 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     assert heuristic.adam_to_muon_ratio == pytest.approx(1.2474)
     assert heuristic.epsilon_coeff == pytest.approx(8.6545e-9)
     assert heuristic.beta1 == pytest.approx(0.9426)
-    assert heuristic.beta2_base == pytest.approx(0.9738)
+    assert heuristic.beta2_base == pytest.approx(0.98)
     assert heuristic.beta2_reference_tpb == 262_144
-    assert heuristic.min_beta2 == pytest.approx(0.80)
+    assert heuristic.min_beta2 == pytest.approx(0.98)
     assert heuristic.max_beta2 == pytest.approx(0.9999)
     assert heuristic.muon_momentum == pytest.approx(0.8887)
     assert heuristic.max_learning_rate == pytest.approx(0.05)
     assert heuristic.warmup_fraction == pytest.approx(0.01)
     assert heuristic.target_steps == 2**14
     assert heuristic.min_batch_size == 32
-    assert heuristic.wsm_window_fraction == pytest.approx(0.20)
+    assert heuristic.lr_schedule == "wsd"
+    assert heuristic.decay_fraction == pytest.approx(0.20)
+    assert heuristic.wsm_window_fraction is None
     for removed_field in (
         "wsm_merge_mode",
         "wsm_reproject_hyperball",
@@ -258,11 +261,11 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     assert tc.epsilon == pytest.approx(
         8.6545e-9 * math.sqrt(tc.tokens / tc.tokens_per_batch), rel=1e-12
     )
-    assert tc.lr_schedule == "wsm"
+    assert tc.lr_schedule == "wsd"
     assert tc.warmup_steps > 0
-    assert tc.wsm_window_fraction == pytest.approx(0.20)
-    assert tc.wsm_window_steps == round(tc.num_steps * 0.20)
-    assert tc.decay_steps is None
+    assert tc.decay_steps == round(tc.num_steps * 0.20)
+    assert tc.wsm_window_steps is None
+    assert tc.wsm_window_fraction is None
     for removed_field in (
         "wsm_merge_mode",
         "wsm_reproject_hyperball",
@@ -301,27 +304,39 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     assert s3_512.train_config.muonh_lr == pytest.approx(0.004314, rel=1e-3)
     assert s3_768.train_config.muonh_lr == pytest.approx(0.003050, rel=1e-3)
     assert s3_1024.train_config.muonh_lr == pytest.approx(0.003522, rel=1e-3)
-    assert s3_512.train_config.beta2 == pytest.approx(0.9738, rel=1e-12)
-    assert s3_1024.train_config.beta2 == pytest.approx(0.9738**2, rel=1e-12)
+    # Calibrated beta2_base=min_beta2=0.98 rises smoothly for B<32 and floors at 0.98 for B>=32.
+    rec_bs16 = heuristic.recommend(
+        hidden_size=512, tokens=4.0e9, batch_size=16, seq_len=8192
+    )
+    assert rec_bs16.train_config.beta2 == pytest.approx(math.sqrt(0.98), rel=1e-12)
+    assert s3_512.train_config.beta2 == pytest.approx(0.98, rel=1e-12)
+    assert s3_1024.train_config.beta2 == pytest.approx(0.98, rel=1e-12)
+    for large_bs in (128, 512, 1024, 2048):
+        rec_large = heuristic.recommend(
+            hidden_size=768, tokens=8.0e9, batch_size=large_bs
+        )
+        assert rec_large.train_config.beta2 == pytest.approx(0.98, rel=1e-12)
 
-    # beta2 scales smoothly below 0.95 and clips at min_beta2=0.80.
-    rec_bs128 = heuristic.recommend(hidden_size=768, tokens=8.0e9, batch_size=128)
-    assert rec_bs128.train_config.beta2 == pytest.approx(0.9738**4, rel=1e-12)
-    assert rec_bs128.train_config.beta2 < 0.95
-    rec_bs512 = heuristic.recommend(hidden_size=768, tokens=8.0e9, batch_size=512)
-    assert rec_bs512.train_config.beta2 == pytest.approx(0.80, rel=1e-12)
+    # Custom lower min_beta2 still scales smoothly by the power rule before clamping.
+    custom_b2 = ScalingHeuristic(beta2_base=0.9738, min_beta2=0.80)
+    assert custom_b2.recommend(
+        hidden_size=768, tokens=8.0e9, batch_size=128
+    ).train_config.beta2 == pytest.approx(0.9738**4, rel=1e-12)
+    assert custom_b2.recommend(
+        hidden_size=768, tokens=8.0e9, batch_size=512
+    ).train_config.beta2 == pytest.approx(0.80, rel=1e-12)
 
-    # WSD defaults decay_fraction symmetrically to 0.20 when omitted, matching WSM.
-    wsd_default = ScalingHeuristic(lr_schedule="wsd")
-    assert wsd_default.decay_fraction == pytest.approx(0.20)
-    assert wsd_default.wsm_window_fraction is None
-    wsd_default_rec = wsd_default.recommend(
+    # Explicit WSM remains selectable and mirrors WSD's 20% window length symmetrically.
+    wsm_explicit = ScalingHeuristic(lr_schedule="wsm")
+    assert wsm_explicit.wsm_window_fraction == pytest.approx(0.20)
+    assert wsm_explicit.decay_fraction is None
+    wsm_rec = wsm_explicit.recommend(
         hidden_size=1024, target_flops=3.49e19, seq_len=8192
     )
-    assert wsd_default_rec.train_config.lr_schedule == "wsd"
-    assert wsd_default_rec.train_config.decay_steps == tc.wsm_window_steps
-    assert wsd_default_rec.train_config.wsm_window_steps is None
-    assert wsd_default_rec.train_config.wsm_window_fraction is None
+    assert wsm_rec.train_config.lr_schedule == "wsm"
+    assert wsm_rec.train_config.wsm_window_steps == tc.decay_steps
+    assert wsm_rec.train_config.wsm_window_fraction == pytest.approx(0.20)
+    assert wsm_rec.train_config.decay_steps is None
     with pytest.raises(ValueError, match="cannot exceed 1.0"):
         ScalingHeuristic(lr_schedule="wsd", warmup_fraction=0.85)
 
