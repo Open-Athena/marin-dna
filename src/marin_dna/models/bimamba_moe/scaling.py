@@ -1,4 +1,4 @@
-"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSD, Issues #628 and #653)."""
+"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSD, Issues #628, #653, and #655)."""
 
 import math
 from dataclasses import dataclass
@@ -18,6 +18,10 @@ DEFAULT_MIN_BATCH_SIZE = 32
 DEFAULT_TARGET_STEPS = 2**14
 DEFAULT_WSM_WINDOW_FRACTION = 0.20
 DEFAULT_WSD_DECAY_FRACTION = 0.20
+DEFAULT_BCRIT_REF_TPB = 1743.5 * DEFAULT_SEQ_LEN
+DEFAULT_BCRIT_REF_TOKENS = 41.2e9
+DEFAULT_BCRIT_TOKENS_EXP = 0.4763
+DEFAULT_BCRIT_CAP_FRACTION = 0.20
 _SUPPORTED_LR_SCHEDULES = ("wsm", "wsd")
 
 
@@ -25,10 +29,24 @@ def _is_positive_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
+def _is_finite_real(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
 def _round_to_power_of_two(x: float) -> int:
     if x <= 1.0:
         return 1
     return 2 ** math.ceil(math.log2(x))
+
+
+def _floor_to_power_of_two(x: float) -> int:
+    if x <= 1.0:
+        return 1
+    return 2 ** math.floor(math.log2(x))
 
 
 @dataclass(frozen=True)
@@ -67,14 +85,18 @@ class ScalingRecommendation:
 class ScalingHeuristic:
     """Deterministic (hidden_size, budget) -> Bi-Mamba-2 MoE spec and MuonH recipe.
 
-    Calibrated empirically across small-batch BO/grid sweeps (Issue #628) and
-    large-batch Adam beta2 sweeps at batch sizes 512, 1,024, and 2,048 (Issue #653):
+    Calibrated empirically across small-batch BO/grid sweeps (Issue #628),
+    large-batch Adam beta2 sweeps at batch sizes 512, 1,024, and 2,048 (Issue #653),
+    and critical batch size sweeps across 10.3B, 41.2B, and 123.5B tokens (Issue #655):
     - Architecture: E=256, k=4, d_ff=ceil((d/2)/32)*32, d_shared=d,
       L=round(d / (64 + 4*log2(d) - 9)), head_dim=64, expand=2, d_state=128,
       ngroups=1, d_conv=4, chunk_size=128, vocab_size=64,
       initializer_range = init_scale_mult * (0.5 / sqrt(d)), conv_initializer_range = 0.02.
     - Schedule/LR (Complete(d) MuonH WSD default with 20% linear cooldown; WSM selectable):
-      batch_size = batch_size or max(min_batch_size, pow2_ceil(tokens / (target_steps * seq_len)))
+      uncapped_batch = max(min_batch_size, pow2_ceil(tokens / (target_steps * seq_len)))
+      cap_batch = max(min_batch_size, pow2_floor(bcrit_cap_fraction * bcrit_ref_tpb
+                      * (tokens / bcrit_ref_tokens)^bcrit_tokens_exp / seq_len))
+      batch_size = batch_size or min(uncapped_batch, cap_batch)
       muonh_lr = min(max_lr, lr_coeff * tokens^lr_tokens_exp * tpb^lr_tpb_exp * d^lr_dim_exp)
                = min(max_lr, 0.532888 / sqrt(tokens / tpb))
       adam_lr = min(max_lr, adam_to_muon_ratio * muonh_lr)
@@ -113,6 +135,10 @@ class ScalingHeuristic:
 
     target_steps: int = DEFAULT_TARGET_STEPS
     min_batch_size: int = DEFAULT_MIN_BATCH_SIZE
+    bcrit_ref_tpb: float = DEFAULT_BCRIT_REF_TPB
+    bcrit_ref_tokens: float = DEFAULT_BCRIT_REF_TOKENS
+    bcrit_tokens_exp: float = DEFAULT_BCRIT_TOKENS_EXP
+    bcrit_cap_fraction: float | None = DEFAULT_BCRIT_CAP_FRACTION
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.init_scale_mult) or self.init_scale_mult <= 0.0:
@@ -154,6 +180,28 @@ class ScalingHeuristic:
         if not (0.0 < self.muon_momentum < 1.0):
             raise ValueError(
                 f"muon_momentum must be in (0.0, 1.0), got {self.muon_momentum!r}"
+            )
+        if not _is_finite_real(self.bcrit_ref_tpb) or self.bcrit_ref_tpb <= 0.0:
+            raise ValueError(
+                f"bcrit_ref_tpb must be positive and finite, got {self.bcrit_ref_tpb!r}"
+            )
+        if not _is_finite_real(self.bcrit_ref_tokens) or self.bcrit_ref_tokens <= 0.0:
+            raise ValueError(
+                "bcrit_ref_tokens must be positive and finite, got "
+                f"{self.bcrit_ref_tokens!r}"
+            )
+        if not _is_finite_real(self.bcrit_tokens_exp) or self.bcrit_tokens_exp < 0.0:
+            raise ValueError(
+                "bcrit_tokens_exp must be non-negative and finite, got "
+                f"{self.bcrit_tokens_exp!r}"
+            )
+        if self.bcrit_cap_fraction is not None and (
+            not _is_finite_real(self.bcrit_cap_fraction)
+            or self.bcrit_cap_fraction <= 0.0
+        ):
+            raise ValueError(
+                "bcrit_cap_fraction must be positive and finite when set, got "
+                f"{self.bcrit_cap_fraction!r}"
             )
         if self.lr_schedule not in _SUPPORTED_LR_SCHEDULES:
             raise ValueError(
@@ -279,9 +327,25 @@ class ScalingHeuristic:
             resolved_batch_size = batch_size
         else:
             batch_exact = resolved_tokens / (self.target_steps * seq_len)
-            resolved_batch_size = max(
+            uncapped_batch = max(
                 self.min_batch_size, _round_to_power_of_two(batch_exact)
             )
+            if self.bcrit_cap_fraction is not None:
+                max_tpb = (
+                    self.bcrit_cap_fraction
+                    * self.bcrit_ref_tpb
+                    * (
+                        (resolved_tokens / self.bcrit_ref_tokens)
+                        ** self.bcrit_tokens_exp
+                    )
+                )
+                cap_batch = max(
+                    self.min_batch_size,
+                    _floor_to_power_of_two(max_tpb / seq_len),
+                )
+                resolved_batch_size = min(uncapped_batch, cap_batch)
+            else:
+                resolved_batch_size = uncapped_batch
 
         tokens_per_batch = resolved_batch_size * seq_len
         num_steps = max(1, round(resolved_tokens / tokens_per_batch))
