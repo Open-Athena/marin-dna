@@ -1,0 +1,515 @@
+{
+  "run_id": "d640-ep1-qo-b448-mb7-ga2",
+  "status": "completed",
+  "git_sha": "e0f4b7a2d2f21d1d4c7584bdb11d1663c1fc9637",
+  "gpu_type": "NVIDIA H100 80GB HBM3",
+  "hostname": "g0ff4fc",
+  "world_size": 32,
+  "wall_seconds": 53.53106025909074,
+  "final_step": 50,
+  "spec": {
+    "run_id": "d640-ep1-qo-b448-mb7-ga2",
+    "hidden_size": 640,
+    "ep": 1,
+    "cp": 1,
+    "world_size": 32,
+    "global_batch_size": 448,
+    "microbatch_size": 7,
+    "grad_accum_steps": 2,
+    "variant_kind": "odd_microbatch",
+    "odd_factor": "x7",
+    "regime": "capped",
+    "is_fallback": false,
+    "seq_len": 8192,
+    "target_flops": 3e+19,
+    "total_steps": 50,
+    "steady_state_start_step": 15,
+    "steady_state_end_step": 50,
+    "warmup_steps": 5,
+    "decay_steps": 10,
+    "muonh_lr": 0.0038487882436525696,
+    "adam_lr": 0.004800978455132216,
+    "beta1": 0.9426,
+    "beta2": 0.98,
+    "epsilon": 1.198267845368194e-06,
+    "muon_momentum": 0.8887,
+    "init_scale_mult": 3.217,
+    "max_grad_norm": 1.0,
+    "activation_checkpointing": false,
+    "seed": 42,
+    "repeat_weight": 0.1,
+    "data_prefix": "s3://marin-us-east-02a/MarinDNA/data/opengenome2/phase1-300b-8k-v1"
+  },
+  "steady_state": {
+    "total_steps_logged": 50,
+    "steady_state_start_step": 15,
+    "steady_state_end_step": 50,
+    "steady_state_step_count": 36,
+    "median_step_ms": 517.3855964676477,
+    "mean_step_ms": 518.352146855452,
+    "p10_step_ms": 516.3622219697572,
+    "p90_step_ms": 522.0353685435839,
+    "median_tokens_per_sec_per_gpu": 221668.32797194988,
+    "mean_tokens_per_sec_per_gpu": 221260.40485863487,
+    "median_tokens_per_sec_global": 7093386.495102396,
+    "median_mfu_percent": 9.552505524058777,
+    "mean_mfu_percent": 9.534926613129173,
+    "steady_state_peak_mem_gb": 35.871604919433594,
+    "overall_peak_mem_gb": 35.871604919433594,
+    "peak_mem_gb": 35.871604919433594,
+    "final_train_loss": 1.300949784695943,
+    "all_losses_finite": true
+  },
+  "steps": [
+    {
+      "step": 1,
+      "duration_ms": 17412.62283793185,
+      "tokens_per_sec_per_gpu": 6586.486198400989,
+      "mfu_percent": 0.2838359740879354,
+      "peak_mem_gb": 34.9755859375,
+      "train_loss": 5.600228126967154,
+      "grad_norm": 10.012670516967773
+    },
+    {
+      "step": 2,
+      "duration_ms": 520.1373299350962,
+      "tokens_per_sec_per_gpu": 220495.6141377336,
+      "mfu_percent": 9.501968961249005,
+      "peak_mem_gb": 35.870906829833984,
+      "train_loss": 4.274411977833514,
+      "grad_norm": 8.435160636901855
+    },
+    {
+      "step": 3,
+      "duration_ms": 517.81040802598,
+      "tokens_per_sec_per_gpu": 221486.47115305913,
+      "mfu_percent": 9.544668643242579,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 2.5828549255018447,
+      "grad_norm": 4.449552059173584
+    },
+    {
+      "step": 4,
+      "duration_ms": 517.9910209262744,
+      "tokens_per_sec_per_gpu": 221409.2433396129,
+      "mfu_percent": 9.541340612028986,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.8670061723654277,
+      "grad_norm": 3.939922332763672
+    },
+    {
+      "step": 5,
+      "duration_ms": 519.2292740102857,
+      "tokens_per_sec_per_gpu": 220881.22866070928,
+      "mfu_percent": 9.518586512771066,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 3.7255235661106285,
+      "grad_norm": 24.086111068725586
+    },
+    {
+      "step": 6,
+      "duration_ms": 519.0125370863825,
+      "tokens_per_sec_per_gpu": 220973.4675078027,
+      "mfu_percent": 9.522561424768886,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 2.614963354805758,
+      "grad_norm": 19.012985229492188
+    },
+    {
+      "step": 7,
+      "duration_ms": 516.3790719816461,
+      "tokens_per_sec_per_gpu": 222100.40302345253,
+      "mfu_percent": 9.571125231050969,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 2.4262135706427026,
+      "grad_norm": 13.733150482177734
+    },
+    {
+      "step": 8,
+      "duration_ms": 517.1037700492889,
+      "tokens_per_sec_per_gpu": 221789.1391297887,
+      "mfu_percent": 9.557711722270227,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 2.26018804897296,
+      "grad_norm": 12.971394538879395
+    },
+    {
+      "step": 9,
+      "duration_ms": 519.8323540389538,
+      "tokens_per_sec_per_gpu": 220624.97478063058,
+      "mfu_percent": 9.507543588292819,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.9490131585217896,
+      "grad_norm": 14.615144729614258
+    },
+    {
+      "step": 10,
+      "duration_ms": 520.5790110630915,
+      "tokens_per_sec_per_gpu": 220308.53638488398,
+      "mfu_percent": 9.493907091139395,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.7918768089307198,
+      "grad_norm": 10.86486530303955
+    },
+    {
+      "step": 11,
+      "duration_ms": 518.2169890031219,
+      "tokens_per_sec_per_gpu": 221312.69802756136,
+      "mfu_percent": 9.537180118578558,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.7266307361925866,
+      "grad_norm": 8.02048397064209
+    },
+    {
+      "step": 12,
+      "duration_ms": 520.5668769776821,
+      "tokens_per_sec_per_gpu": 220313.67163784595,
+      "mfu_percent": 9.494128388122755,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.620305482977875,
+      "grad_norm": 8.407989501953125
+    },
+    {
+      "step": 13,
+      "duration_ms": 516.9273990904912,
+      "tokens_per_sec_per_gpu": 221864.81158048112,
+      "mfu_percent": 9.560972727168277,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.5747223963266146,
+      "grad_norm": 5.9284491539001465
+    },
+    {
+      "step": 14,
+      "duration_ms": 518.0149970110506,
+      "tokens_per_sec_per_gpu": 221398.99551509204,
+      "mfu_percent": 9.540898995487547,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.5439614738185719,
+      "grad_norm": 6.792678356170654
+    },
+    {
+      "step": 15,
+      "duration_ms": 516.3648189045489,
+      "tokens_per_sec_per_gpu": 222106.53360023026,
+      "mfu_percent": 9.571389420207224,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.545148327257272,
+      "grad_norm": 6.061298847198486
+    },
+    {
+      "step": 16,
+      "duration_ms": 517.3997440142557,
+      "tokens_per_sec_per_gpu": 221662.2666068425,
+      "mfu_percent": 9.552244317488576,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.4867836426617413,
+      "grad_norm": 5.755331039428711
+    },
+    {
+      "step": 17,
+      "duration_ms": 517.6558530656621,
+      "tokens_per_sec_per_gpu": 221552.59970653206,
+      "mfu_percent": 9.547518366421924,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.5200338610010173,
+      "grad_norm": 6.298550605773926
+    },
+    {
+      "step": 18,
+      "duration_ms": 518.6876190127805,
+      "tokens_per_sec_per_gpu": 221111.8904636397,
+      "mfu_percent": 9.528526580289238,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.473803321566359,
+      "grad_norm": 5.836575031280518
+    },
+    {
+      "step": 19,
+      "duration_ms": 518.0315659381449,
+      "tokens_per_sec_per_gpu": 221391.91420179637,
+      "mfu_percent": 9.540593835589455,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.4335715315363768,
+      "grad_norm": 4.58725643157959
+    },
+    {
+      "step": 20,
+      "duration_ms": 516.3664940046147,
+      "tokens_per_sec_per_gpu": 222105.81308355584,
+      "mfu_percent": 9.571358370487241,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3981601181318764,
+      "grad_norm": 3.531280040740967
+    },
+    {
+      "step": 21,
+      "duration_ms": 517.0120920520276,
+      "tokens_per_sec_per_gpu": 221828.4673861338,
+      "mfu_percent": 9.559406521835982,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.4264713239862596,
+      "grad_norm": 5.0086989402771
+    },
+    {
+      "step": 22,
+      "duration_ms": 517.0574680669233,
+      "tokens_per_sec_per_gpu": 221809.0001267631,
+      "mfu_percent": 9.558567605855615,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3908926633445773,
+      "grad_norm": 3.9367003440856934
+    },
+    {
+      "step": 23,
+      "duration_ms": 516.4347999962047,
+      "tokens_per_sec_per_gpu": 222076.43636881723,
+      "mfu_percent": 9.570092419539773,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.4411643416212974,
+      "grad_norm": 4.564976215362549
+    },
+    {
+      "step": 24,
+      "duration_ms": 517.8024710621685,
+      "tokens_per_sec_per_gpu": 221489.8661351315,
+      "mfu_percent": 9.54481494553708,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3815097045124722,
+      "grad_norm": 3.4445605278015137
+    },
+    {
+      "step": 25,
+      "duration_ms": 516.6461110347882,
+      "tokens_per_sec_per_gpu": 221985.605911737,
+      "mfu_percent": 9.56617820026023,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.438345826847782,
+      "grad_norm": 4.761891841888428
+    },
+    {
+      "step": 26,
+      "duration_ms": 517.2509090043604,
+      "tokens_per_sec_per_gpu": 221726.0482359697,
+      "mfu_percent": 9.554992903044958,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.342831778019465,
+      "grad_norm": 1.865752100944519
+    },
+    {
+      "step": 27,
+      "duration_ms": 516.09125896357,
+      "tokens_per_sec_per_gpu": 222224.26365119978,
+      "mfu_percent": 9.576462842163904,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.4758626922191285,
+      "grad_norm": 6.346012592315674
+    },
+    {
+      "step": 28,
+      "duration_ms": 516.5569819509983,
+      "tokens_per_sec_per_gpu": 222023.90831468723,
+      "mfu_percent": 9.567828792020968,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3350161719929523,
+      "grad_norm": 0.7848820090293884
+    },
+    {
+      "step": 29,
+      "duration_ms": 517.8806239273399,
+      "tokens_per_sec_per_gpu": 221456.44131318387,
+      "mfu_percent": 9.54337454672496,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.4050921082492993,
+      "grad_norm": 3.704651117324829
+    },
+    {
+      "step": 30,
+      "duration_ms": 516.3596250349656,
+      "tokens_per_sec_per_gpu": 222108.7676873145,
+      "mfu_percent": 9.571485695256566,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3778528200968636,
+      "grad_norm": 3.143533229827881
+    },
+    {
+      "step": 31,
+      "duration_ms": 517.037805984728,
+      "tokens_per_sec_per_gpu": 221817.43515171032,
+      "mfu_percent": 9.558931102179791,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3732641143745736,
+      "grad_norm": 3.1015007495880127
+    },
+    {
+      "step": 32,
+      "duration_ms": 516.4248009677976,
+      "tokens_per_sec_per_gpu": 222080.7362176851,
+      "mfu_percent": 9.570277715880657,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3816356427952796,
+      "grad_norm": 3.999667167663574
+    },
+    {
+      "step": 33,
+      "duration_ms": 522.2223260207102,
+      "tokens_per_sec_per_gpu": 219615.27549753155,
+      "mfu_percent": 9.46403192351109,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3551285987665846,
+      "grad_norm": 3.1424214839935303
+    },
+    {
+      "step": 34,
+      "duration_ms": 517.954578041099,
+      "tokens_per_sec_per_gpu": 221424.82152344187,
+      "mfu_percent": 9.542011933405577,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3660786528937996,
+      "grad_norm": 3.612246513366699
+    },
+    {
+      "step": 35,
+      "duration_ms": 517.1546499477699,
+      "tokens_per_sec_per_gpu": 221767.3185604788,
+      "mfu_percent": 9.556771393488134,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3457022320195537,
+      "grad_norm": 2.7342848777770996
+    },
+    {
+      "step": 36,
+      "duration_ms": 526.2172089423984,
+      "tokens_per_sec_per_gpu": 217948.02232048276,
+      "mfu_percent": 9.392183837095342,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3636395344957797,
+      "grad_norm": 3.795936107635498
+    },
+    {
+      "step": 37,
+      "duration_ms": 518.4225040720776,
+      "tokens_per_sec_per_gpu": 221224.96438552492,
+      "mfu_percent": 9.53339935247694,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3447652769056282,
+      "grad_norm": 2.561753273010254
+    },
+    {
+      "step": 38,
+      "duration_ms": 516.3102080114186,
+      "tokens_per_sec_per_gpu": 222130.02613627113,
+      "mfu_percent": 9.57240180020015,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3741234719513236,
+      "grad_norm": 3.8204610347747803
+    },
+    {
+      "step": 39,
+      "duration_ms": 517.7936549298465,
+      "tokens_per_sec_per_gpu": 221493.63729754192,
+      "mfu_percent": 9.544977458829292,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3434282508551134,
+      "grad_norm": 2.9989259243011475
+    },
+    {
+      "step": 40,
+      "duration_ms": 516.13029895816,
+      "tokens_per_sec_per_gpu": 222207.4546514797,
+      "mfu_percent": 9.575738480392653,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3882326765822681,
+      "grad_norm": 4.074478626251221
+    },
+    {
+      "step": 41,
+      "duration_ms": 517.0048490399495,
+      "tokens_per_sec_per_gpu": 221831.57510605466,
+      "mfu_percent": 9.559540444945263,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3529030755691145,
+      "grad_norm": 3.144763469696045
+    },
+    {
+      "step": 42,
+      "duration_ms": 516.5104679763317,
+      "tokens_per_sec_per_gpu": 222043.90251632888,
+      "mfu_percent": 9.56869041588658,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.35380156628853,
+      "grad_norm": 2.794085741043091
+    },
+    {
+      "step": 43,
+      "duration_ms": 523.6871750093997,
+      "tokens_per_sec_per_gpu": 219000.97132976662,
+      "mfu_percent": 9.437559292036335,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3183004372358655,
+      "grad_norm": 1.2697062492370605
+    },
+    {
+      "step": 44,
+      "duration_ms": 520.1792729785666,
+      "tokens_per_sec_per_gpu": 220477.83515727584,
+      "mfu_percent": 9.501202799431534,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3426267931600915,
+      "grad_norm": 2.8756117820739746
+    },
+    {
+      "step": 45,
+      "duration_ms": 521.8484110664576,
+      "tokens_per_sec_per_gpu": 219772.6342897582,
+      "mfu_percent": 9.470813094036249,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3108160394171562,
+      "grad_norm": 0.9969520568847656
+    },
+    {
+      "step": 46,
+      "duration_ms": 521.5003619669005,
+      "tokens_per_sec_per_gpu": 219919.31044389037,
+      "mfu_percent": 9.47713391029996,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3421917180754739,
+      "grad_norm": 2.868262529373169
+    },
+    {
+      "step": 47,
+      "duration_ms": 518.5083480319008,
+      "tokens_per_sec_per_gpu": 221188.3385008565,
+      "mfu_percent": 9.531821008070143,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3075129854578866,
+      "grad_norm": 0.6775206923484802
+    },
+    {
+      "step": 48,
+      "duration_ms": 519.3325729342178,
+      "tokens_per_sec_per_gpu": 220837.29382121228,
+      "mfu_percent": 9.516693198553225,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.3136962657398599,
+      "grad_norm": 1.6350270509719849
+    },
+    {
+      "step": 49,
+      "duration_ms": 517.3714489210397,
+      "tokens_per_sec_per_gpu": 221674.38933705728,
+      "mfu_percent": 9.552766730628976,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.299073399946866,
+      "grad_norm": 0.6608413457870483
+    },
+    {
+      "step": 50,
+      "duration_ms": 525.4679069621488,
+      "tokens_per_sec_per_gpu": 218258.80987297164,
+      "mfu_percent": 9.405576818578625,
+      "peak_mem_gb": 35.871604919433594,
+      "train_loss": 1.300949784695943,
+      "grad_norm": 0.2315525859594345
+    }
+  ]
+}
