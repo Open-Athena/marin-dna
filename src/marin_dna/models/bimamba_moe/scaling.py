@@ -1,4 +1,4 @@
-"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSM, Issue #628)."""
+"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSD, Issues #628 and #653)."""
 
 import math
 from dataclasses import dataclass
@@ -33,7 +33,7 @@ def _round_to_power_of_two(x: float) -> int:
 
 @dataclass(frozen=True)
 class ScaledTrainConfig:
-    """Training hyperparameters derived by the calibrated MuonH WSM ScalingHeuristic."""
+    """Training hyperparameters derived by the calibrated MuonH ScalingHeuristic."""
 
     target_flops: float
     tokens: float
@@ -67,13 +67,13 @@ class ScalingRecommendation:
 class ScalingHeuristic:
     """Deterministic (hidden_size, budget) -> Bi-Mamba-2 MoE spec and MuonH recipe.
 
-    Calibrated empirically in Issue #628 across Stage 1 (512-trial 7D BO at d=384),
-    Stage 2 (27-run (GBS, D) grid at d=384), and Stage 3 (held-out d=512, 768, 1024):
+    Calibrated empirically across small-batch BO/grid sweeps (Issue #628) and
+    large-batch Adam beta2 sweeps at batch sizes 512, 1,024, and 2,048 (Issue #653):
     - Architecture: E=256, k=4, d_ff=ceil((d/2)/32)*32, d_shared=d,
       L=round(d / (64 + 4*log2(d) - 9)), head_dim=64, expand=2, d_state=128,
       ngroups=1, d_conv=4, chunk_size=128, vocab_size=64,
       initializer_range = init_scale_mult * (0.5 / sqrt(d)), conv_initializer_range = 0.02.
-    - Schedule/LR (Theoretical Complete(d) MuonH WSM):
+    - Schedule/LR (Complete(d) MuonH WSD default with 20% linear cooldown; WSM selectable):
       batch_size = batch_size or max(min_batch_size, pow2_ceil(tokens / (target_steps * seq_len)))
       muonh_lr = min(max_lr, lr_coeff * tokens^lr_tokens_exp * tpb^lr_tpb_exp * d^lr_dim_exp)
                = min(max_lr, 0.532888 / sqrt(tokens / tpb))
@@ -100,14 +100,14 @@ class ScalingHeuristic:
     adam_to_muon_ratio: float = 1.2474
     epsilon_coeff: float = 8.6545e-9
     beta1: float = 0.9426
-    beta2_base: float = 0.9738
+    beta2_base: float = 0.98
     beta2_reference_tpb: int = 262_144
-    min_beta2: float = 0.80
+    min_beta2: float = 0.98
     max_beta2: float = 0.9999
     muon_momentum: float = 0.8887
     max_learning_rate: float = 0.05
     warmup_fraction: float = 0.01
-    lr_schedule: str = "wsm"
+    lr_schedule: str = "wsd"
     wsm_window_fraction: float | None = None
     decay_fraction: float | None = None
 
