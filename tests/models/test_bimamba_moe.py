@@ -176,6 +176,8 @@ from marin_dna.models.bimamba_moe.scaling import ScalingHeuristic
 rec = ScalingHeuristic().recommend(hidden_size=512, tokens=1e8, batch_size=32, seq_len=8192)
 assert rec.train_config.lr_schedule == "wsd"
 assert rec.train_config.beta2 == 0.98
+rec_4t = ScalingHeuristic().recommend(hidden_size=512, tokens=4.0e12, seq_len=8192)
+assert rec_4t.train_config.batch_size == 2048
 wsm_rec = ScalingHeuristic(lr_schedule="wsm").recommend(hidden_size=320, tokens=1e8, batch_size=32, seq_len=8192)
 assert wsm_rec.train_config.lr_schedule == "wsm"
 assert wsm_rec.model_spec.moe_intermediate_size == 160
@@ -376,6 +378,77 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     assert one_step_wsd.train_config.num_steps == 1
     assert one_step_wsd.train_config.warmup_steps == 0
     assert one_step_wsd.train_config.decay_steps == 1
+
+
+def test_scaling_heuristic_critical_batch_cap() -> None:
+    heuristic = ScalingHeuristic()
+    assert heuristic.bcrit_ref_tpb == pytest.approx(1743.5 * 8192)
+    assert heuristic.bcrit_ref_tokens == pytest.approx(41.2e9)
+    assert heuristic.bcrit_tokens_exp == pytest.approx(0.4763)
+    assert heuristic.bcrit_cap_fraction == pytest.approx(0.20)
+
+    # Exact calibrated default batch sizes across horizons at seq_len=8,192 (Issue #655).
+    expected_by_tokens = (
+        (10.3e9, 128),
+        (41.2e9, 256),
+        (123.5e9, 512),
+        (500.0e9, 1024),
+        (1.0e12, 1024),
+        (4.0e12, 2048),
+    )
+    for tokens, expected_batch in expected_by_tokens:
+        rec = heuristic.recommend(hidden_size=512, tokens=tokens, seq_len=8192)
+        assert rec.train_config.batch_size == expected_batch, (tokens, expected_batch)
+
+    # Tiny budgets clamp cap_batch (16 at 1e8 tokens) at min_batch_size=32, while small
+    # budgets strictly below cap_batch (uncapped=64 < cap=128 at 8e9 tokens) preserve pow2_ceil.
+    rec_tiny = heuristic.recommend(hidden_size=512, tokens=1.0e8, seq_len=8192)
+    assert rec_tiny.train_config.batch_size == 32
+    rec_small = heuristic.recommend(hidden_size=512, tokens=8.0e9, seq_len=8192)
+    assert rec_small.train_config.batch_size == 64
+
+    # Sequence-length invariance: cap scales inversely with seq_len to preserve tokens_per_batch.
+    tpb_by_seq: dict[int, int] = {}
+    batch_by_seq: dict[int, int] = {}
+    for seq_len in (4096, 8192, 16384):
+        rec = heuristic.recommend(hidden_size=512, tokens=4.0e12, seq_len=seq_len)
+        batch_by_seq[seq_len] = rec.train_config.batch_size
+        tpb_by_seq[seq_len] = rec.train_config.tokens_per_batch
+    assert batch_by_seq == {4096: 4096, 8192: 2048, 16384: 1024}
+    assert len(set(tpb_by_seq.values())) == 1
+
+    # Explicit batch_size override always bypasses the cap.
+    rec_override = heuristic.recommend(
+        hidden_size=512, tokens=4.0e12, batch_size=8192, seq_len=8192
+    )
+    assert rec_override.train_config.batch_size == 8192
+
+    # Setting bcrit_cap_fraction=None disables the cap and restores uncapped constant-step sizing.
+    uncapped = ScalingHeuristic(bcrit_cap_fraction=None)
+    assert (
+        uncapped.recommend(
+            hidden_size=512, tokens=4.0e12, seq_len=8192
+        ).train_config.batch_size
+        == 32768
+    )
+
+    # Invalid bcrit_* parameters are rejected for both WSD and WSM schedules.
+    for schedule in ("wsd", "wsm"):
+        for bad_kwargs, match in (
+            ({"bcrit_ref_tpb": 0.0}, "bcrit_ref_tpb"),
+            ({"bcrit_ref_tpb": float("nan")}, "bcrit_ref_tpb"),
+            ({"bcrit_ref_tpb": True}, "bcrit_ref_tpb"),
+            ({"bcrit_ref_tokens": -1.0}, "bcrit_ref_tokens"),
+            ({"bcrit_ref_tokens": float("inf")}, "bcrit_ref_tokens"),
+            ({"bcrit_tokens_exp": -0.1}, "bcrit_tokens_exp"),
+            ({"bcrit_tokens_exp": float("nan")}, "bcrit_tokens_exp"),
+            ({"bcrit_cap_fraction": 0.0}, "bcrit_cap_fraction"),
+            ({"bcrit_cap_fraction": -0.2}, "bcrit_cap_fraction"),
+            ({"bcrit_cap_fraction": float("inf")}, "bcrit_cap_fraction"),
+            ({"bcrit_cap_fraction": True}, "bcrit_cap_fraction"),
+        ):
+            with pytest.raises(ValueError, match=match):
+                ScalingHeuristic(lr_schedule=schedule, **bad_kwargs)  # type: ignore[arg-type]
 
 
 def _fixed_conv_backward_flop(
