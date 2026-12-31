@@ -1,0 +1,333 @@
+{
+  "branch80_commit": null,
+  "cell_id": "d512_t64b",
+  "final_step": 20345,
+  "final_val": {
+    "duration": 10.117267722962424,
+    "num_masked_tokens": 18690545,
+    "report": {
+      "duration": 10.117267722962424,
+      "metrics_10to1": {
+        "domain_tier_loss": {
+          "eukaryotes": {
+            "combined": 1.1702471742973168,
+            "homologous": 1.1695907552032971,
+            "novel": 1.1788200509536482
+          },
+          "prokaryotes": {
+            "combined": 1.0603634179746606,
+            "homologous": 1.0579477762624794,
+            "novel": 1.1705248730862121
+          },
+          "viruses": {
+            "combined": 1.1078009356600782,
+            "homologous": 1.1055462143608272,
+            "novel": 1.1401840473176907
+          }
+        },
+        "per_stratum_loss": {
+          "eukaryotic_genic_windows": 1.1914446118669348,
+          "gtdb_v220_imgpr": 1.0480354442660278,
+          "imgvr_untagged": 1.1078009356600782,
+          "metagenomes": 1.0859094858991485,
+          "mrna": 1.1503127519529333,
+          "mrna_splice_promoter": 1.1835989190713225,
+          "ncrna": 1.1538761990452864,
+          "organelle": 1.0185121261922092,
+          "promoters": 1.1685687415522275
+        },
+        "phase1_loss": 1.132067883171514,
+        "tier_domain_loss": {
+          "combined": 1.1128038426440185,
+          "homologous": 1.1110282486088678,
+          "novel": 1.1631763237858503
+        },
+        "tier_pooled_loss": {
+          "combined": 1.1086261760486984,
+          "homologous": 1.1057785456280291,
+          "novel": 1.163608729311907
+        }
+      },
+      "metrics_1to1": {
+        "domain_tier_loss": {
+          "eukaryotes": {
+            "combined": 1.1464304936516396,
+            "homologous": 1.1450999506326083,
+            "novel": 1.1658824021392598
+          },
+          "prokaryotes": {
+            "combined": 1.0603634179746606,
+            "homologous": 1.0579477762624794,
+            "novel": 1.1705248730862121
+          },
+          "viruses": {
+            "combined": 1.1078009356600782,
+            "homologous": 1.1055462143608272,
+            "novel": 1.1401840473176907
+          }
+        },
+        "per_stratum_loss": {
+          "eukaryotic_genic_windows": 1.1451555459643066,
+          "gtdb_v220_imgpr": 1.0480354442660278,
+          "imgvr_untagged": 1.1078009356600782,
+          "metagenomes": 1.0859094858991485,
+          "mrna": 1.1503127519529333,
+          "mrna_splice_promoter": 1.1835989190713225,
+          "ncrna": 1.1538761990452864,
+          "organelle": 1.0185121261922092,
+          "promoters": 1.1685687415522275
+        },
+        "phase1_loss": 1.115953297548804,
+        "tier_domain_loss": {
+          "combined": 1.1048649490954594,
+          "homologous": 1.102864647085305,
+          "novel": 1.1588637741810544
+        },
+        "tier_pooled_loss": {
+          "combined": 1.10315262751451,
+          "homologous": 1.1004137789757473,
+          "novel": 1.157735030670146
+        }
+      },
+      "num_masked_tokens": 18690545,
+      "num_windows": 35399,
+      "repeat_weight": 0.1
+    },
+    "step": 20345,
+    "total_windows": 35399,
+    "val/1to1/loss": 1.115953297548804,
+    "val/domain_loss": 1.1128038426440185,
+    "val/homologous_loss": 1.1110282486088678,
+    "val/loss": 1.132067883171514,
+    "val/novel_loss": 1.1631763237858503,
+    "window": null
+  },
+  "final_wsm_val": {
+    "duration": 10.82421125494875,
+    "num_masked_tokens": 18690545,
+    "report": {
+      "duration": 10.82421125494875,
+      "metrics_10to1": {
+        "domain_tier_loss": {
+          "eukaryotes": {
+            "combined": 1.1656492918633676,
+            "homologous": 1.164894821788147,
+            "novel": 1.1755027208002844
+          },
+          "prokaryotes": {
+            "combined": 1.051796377670803,
+            "homologous": 1.0493503399547877,
+            "novel": 1.1633439936501002
+          },
+          "viruses": {
+            "combined": 1.1007137010948236,
+            "homologous": 1.0984593673517977,
+            "novel": 1.1330912465316734
+          }
+        },
+        "per_stratum_loss": {
+          "eukaryotic_genic_windows": 1.1873778986353047,
+          "gtdb_v220_imgpr": 1.0391592827533056,
+          "imgvr_untagged": 1.1007137010948236,
+          "metagenomes": 1.0779830075874874,
+          "mrna": 1.1450283174785658,
+          "mrna_splice_promoter": 1.1802834931750565,
+          "ncrna": 1.1504786987122892,
+          "organelle": 1.0020769712165547,
+          "promoters": 1.1681875086165638
+        },
+        "phase1_loss": 1.12603883100122,
+        "tier_domain_loss": {
+          "combined": 1.106053123542998,
+          "homologous": 1.1042348430315776,
+          "novel": 1.157312653660686
+        },
+        "tier_pooled_loss": {
+          "combined": 1.1017395994768644,
+          "homologous": 1.098812204880567,
+          "novel": 1.158262253591344
+        }
+      },
+      "metrics_1to1": {
+        "domain_tier_loss": {
+          "eukaryotes": {
+            "combined": 1.1421541901919903,
+            "homologous": 1.1407502472907889,
+            "novel": 1.1626791701779038
+          },
+          "prokaryotes": {
+            "combined": 1.051796377670803,
+            "homologous": 1.0493503399547877,
+            "novel": 1.1633439936501002
+          },
+          "viruses": {
+            "combined": 1.1007137010948236,
+            "homologous": 1.0984593673517977,
+            "novel": 1.1330912465316734
+          }
+        },
+        "per_stratum_loss": {
+          "eukaryotic_genic_windows": 1.141519719916764,
+          "gtdb_v220_imgpr": 1.0391592827533056,
+          "imgvr_untagged": 1.1007137010948236,
+          "metagenomes": 1.0779830075874874,
+          "mrna": 1.1450283174785658,
+          "mrna_splice_promoter": 1.1802834931750565,
+          "ncrna": 1.1504786987122892,
+          "organelle": 1.0020769712165547,
+          "promoters": 1.1681875086165638
+        },
+        "phase1_loss": 1.1100742498835976,
+        "tier_domain_loss": {
+          "combined": 1.0982214229858724,
+          "homologous": 1.096186651532458,
+          "novel": 1.1530381367865592
+        },
+        "tier_pooled_loss": {
+          "combined": 1.0964923441295527,
+          "homologous": 1.0936828272998922,
+          "novel": 1.1524830928324217
+        }
+      },
+      "num_masked_tokens": 18690545,
+      "num_windows": 35399,
+      "repeat_weight": 0.1
+    },
+    "step": 20345,
+    "total_windows": 35399,
+    "val_wsm/wsm20/1to1/loss": 1.1100742498835976,
+    "val_wsm/wsm20/domain_loss": 1.106053123542998,
+    "val_wsm/wsm20/homologous_loss": 1.1042348430315776,
+    "val_wsm/wsm20/loss": 1.12603883100122,
+    "val_wsm/wsm20/novel_loss": 1.157312653660686,
+    "window": "wsm20"
+  },
+  "git_sha": "454d1bad7f423f4bd3b7bc2285d48bd13069b4de",
+  "gpu_hours": 9.181295777551519,
+  "gpu_type": "NVIDIA H100 80GB HBM3",
+  "grouped_mm_calls": 52416,
+  "hostname": "g825ebc",
+  "is_smoke": false,
+  "loaded_checkpoint_step": 16276,
+  "loaded_checkpoint_uri": "s3://marin-us-east-08a/tmp/ttl=1d/mdna-exp659/branch80/d512_t64b-wsd-m0p75/step_00016276",
+  "loaded_from_init": true,
+  "replay_sample_idx0": [],
+  "run_id": "d512_t64b-wsm-m0p75",
+  "run_kind": "wsm_branch",
+  "spec": {
+    "activation_checkpointing": false,
+    "active_params": 35649600,
+    "adam_lr": 0.005599818329042218,
+    "adam_ratio_multiplier": 1.0,
+    "adam_to_muon_ratio": 1.2474,
+    "baseline_muonh_lr": 0.0037359971612648058,
+    "beta1": 0.9426,
+    "beta2": 0.98,
+    "branch80_checkpoint_root": null,
+    "branch80_checkpoint_step": null,
+    "cell_id": "d512_t64b",
+    "data_prefix": "s3://marin-us-east-02a/MarinDNA/data/opengenome2/phase1-300b-8k-v1",
+    "decay_start_step": 16276,
+    "decay_steps": null,
+    "enable_wandb": true,
+    "ep": 1,
+    "epsilon": 1.2344439775855365e-06,
+    "estimated_gpu_hours": 7.68,
+    "global_batch_size": 384,
+    "grad_accum_steps": 2,
+    "hidden_size": 512,
+    "init_from_checkpoint": "s3://marin-us-east-08a/tmp/ttl=1d/mdna-exp659/branch80/d512_t64b-wsd-m0p75",
+    "init_scale_mult": 3.217,
+    "is_held_out_width": false,
+    "is_ortho_b": false,
+    "is_smoke": false,
+    "lr_multiplier": 0.75,
+    "lr_schedule": "wsm",
+    "max_grad_norm": 1.0,
+    "microbatch_size": 12,
+    "muon_momentum": 0.8887,
+    "muonh_lr": 0.004489192182974361,
+    "parent_run_id": "d512_t64b-wsd-m0p75",
+    "record_replay_fingerprints": false,
+    "repeat_weight": 0.1,
+    "require_pinned_export": true,
+    "run_id": "d512_t64b-wsm-m0p75",
+    "run_kind": "wsm_branch",
+    "schedule_tier": 1,
+    "seed": 42,
+    "seq_len": 8192,
+    "temporary_checkpoint_every": 1000,
+    "temporary_checkpoint_keep": 2,
+    "temporary_checkpoint_root": "s3://marin-us-east-08a/tmp/ttl=1d/mdna-exp659/ckpt/d512_t64b-wsm-m0p75",
+    "timeout_seconds": 7559,
+    "tokens": 64000000000.0,
+    "tokens_per_batch": 3145728,
+    "tokens_per_total_param": 101.55632013923778,
+    "total_params": 630192192,
+    "total_steps": 20345,
+    "val_batch_size": 8,
+    "val_eval_every": 0,
+    "val_max_windows_per_stratum": null,
+    "val_prefix": "s3://marin-us-east-02a/MarinDNA/data/validation/opengenome2-phase1-decontam-v1",
+    "wandb_entity": "eric-czech",
+    "wandb_project": "marin-dna-2",
+    "wandb_run_id": "mdna-exp659-d512_t64b-wsm-m0p75",
+    "warmup_steps": 203,
+    "working_center_mult": 1.6021397551792442,
+    "working_center_muonh_lr": 0.005985589577299147,
+    "world_size": 16,
+    "wsm_snapshot_every": 203,
+    "wsm_window_steps": 4069
+  },
+  "start_step": 16276,
+  "status": "completed",
+  "telemetry": {
+    "final_train_loss": 1.0978728061520828,
+    "first_step_logged": 16276,
+    "last_step_logged": 20344,
+    "lr_diagnostic": {
+      "loss_noreproj": 1.1253810928605583,
+      "loss_reproj": 1.1299378675309786,
+      "norm_shrinkage": 0.03948324644882798,
+      "num_probe_windows": 2048,
+      "reproj_loss_penalty": 0.0045567746704202605,
+      "step": 20345,
+      "window_name": "wsm20"
+    },
+    "max_activations_residual_rms": 13.636753996839296,
+    "max_logits_logsumexp_sq": 5.880431493123372,
+    "max_moe_bias_std": 0.6403512954711914,
+    "max_moe_bias_std_step": 17863,
+    "max_moe_max_load_ratio_worst_layer": 5.97430419921875,
+    "median_mfu_percent": 10.592445185794123,
+    "median_step_ms": 455.79010649817064,
+    "median_tokens_per_sec_per_gpu": 431356.4449891556,
+    "num_steps_logged": 4069,
+    "optim_lr_first": 0.004489192182974361,
+    "optim_lr_last": 0.004489192182974361,
+    "optim_lr_max": 0.004489192182974361,
+    "optim_lr_min": 0.004489192182974361,
+    "peak_mem_gb": 40.28668212890625,
+    "post_warmup_max_moe_bias_std": 0.6403512954711914,
+    "post_warmup_max_moe_bias_std_step": 17863,
+    "tail_activations_residual_rms": 12.75979787212956,
+    "tail_logits_logsumexp_sq": 5.084166186553695,
+    "tail_moe_bias_std": 0.6011802997502371,
+    "tail_moe_dead_experts": 0.0,
+    "tail_moe_max_load_ratio": 1.4400894681729868,
+    "tail_start_step": 18311,
+    "tail_step_count": 2034
+  },
+  "total_flops": 1.5550866557679698e+19,
+  "total_tokens": 63999836160,
+  "wall_seconds": 2065.791549949092,
+  "wandb": {
+    "enabled": true,
+    "run_id": "mdna-exp659-d512_t64b-wsm-m0p75",
+    "run_path": "eric-czech/marin-dna-2/mdna-exp659-d512_t64b-wsm-m0p75",
+    "state": "finished",
+    "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsm-m0p75",
+    "verified_online": true
+  },
+  "world_size": 16
+}

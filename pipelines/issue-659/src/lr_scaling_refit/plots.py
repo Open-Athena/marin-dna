@@ -100,12 +100,21 @@ def build_results_figure(
             )
             if row is not None:
                 ratio = row["lr_star"] / row["baseline_muonh_lr"]
+                has_ortho_overlay = any(
+                    oc.hidden_size == d and oc.tokens == c.tokens and oc.is_ortho_b
+                    for oc in PRODUCTION_CELLS
+                )
+                if d == 384 and has_ortho_overlay:
+                    y_pos, va_pos = d - 58, "top"
+                else:
+                    y_off = 64 if (c.has_wsm_branch or has_ortho_overlay) else 42
+                    y_pos, va_pos = d + y_off, "bottom"
                 axA.text(
                     t_b,
-                    d + 36,
+                    y_pos,
                     f"{ratio:.2f}x",
                     ha="center",
-                    va="bottom",
+                    va=va_pos,
                     fontsize=7.1,
                     fontweight="bold",
                     color=WIDTH_COLORS[d],
@@ -234,21 +243,43 @@ def build_results_figure(
         axB.scatter(
             xs_w, ys_w, marker="D", s=62, facecolors=col, edgecolors="#111111", lw=1.25, zorder=8
         )
+        mid_idx = 1 if len(xs_w) > 1 else 0
+        if d_wsm == 768:
+            lbl_x, lbl_y, lbl_va = (
+                float(xs_w[mid_idx]) * 1.12,
+                float(ys_w[mid_idx]) + 0.42,
+                "bottom",
+            )
+        else:
+            lbl_x, lbl_y, lbl_va = float(xs_w[mid_idx]) * 1.10, float(ys_w[mid_idx]) - 0.50, "top"
         axB.text(
-            float(xs_w[-1]) * 1.04,
-            float(ys_w[-1]),
+            lbl_x,
+            lbl_y,
             wsm_lbl,
             ha="left",
-            va="center",
-            fontsize=6.9,
+            va=lbl_va,
+            fontsize=7.1,
             fontweight="bold",
             color=col,
             zorder=9,
         )
 
+    y_top_b = min(max(max_y_b, 6.0), 25.0)
+    axB.text(
+        1.0,
+        y_top_b - 0.35,
+        "±20% band",
+        ha="center",
+        va="top",
+        fontsize=6.8,
+        fontweight="bold",
+        color="#0f7a5c",
+        alpha=0.85,
+        zorder=4,
+    )
     axB.set_xscale("log")
     axB.set_xlim(0.32, 3.1)
-    axB.set_ylim(-0.6, min(max(max_y_b, 6.0), 25.0))
+    axB.set_ylim(-0.6, y_top_b)
     axB.set_xticks([0.4, 0.7, 1.0, 1.5, 2.5])
     axB.set_xticklabels(["0.4x", "0.7x", "1.0x", "1.5x", "2.5x"], fontsize=8.6, fontweight="bold")
     axB.xaxis.set_minor_locator(ticker.NullLocator())
@@ -337,6 +368,32 @@ def build_results_figure(
             "edgecolor": "#bbbbbb",
             "alpha": 0.95,
         },
+    )
+    axC.text(
+        1620.0,
+        1.36,
+        "1e22 hero band",
+        ha="center",
+        va="top",
+        fontsize=6.9,
+        fontweight="bold",
+        color="#2b6cb0",
+        alpha=0.9,
+        zorder=4,
+    )
+    c_handles = [
+        Line2D([0], [0], color=FIT_COLOR, lw=2.2, label="Free 3p (95% CI)"),
+        Line2D([0], [0], color="#1f78b4", ls="--", lw=1.5, alpha=0.75, label="Mochi (q = -0.345)"),
+        Line2D([0], [0], color="#666666", ls="-", lw=1.4, alpha=0.65, label="q = 0 (±20% band)"),
+    ]
+    axC.legend(
+        handles=c_handles,
+        loc="lower left",
+        frameon=True,
+        facecolor="white",
+        edgecolor="#cccccc",
+        fontsize=6.7,
+        handlelength=1.9,
     )
     axC.set_xscale("log", base=2)
     axC.set_xlim(330, 2350)
@@ -434,6 +491,44 @@ def build_results_figure(
         },
     )
 
+    d_handles = [
+        Line2D([0], [0], color=FIT_COLOR, lw=2.2, label=f"{selected_family} (d=2,048, 95% CI)"),
+        Line2D(
+            [0],
+            [0],
+            color="#0f7a5c",
+            ls="--",
+            lw=1.4,
+            alpha=0.65,
+            label="Delphi prior (q=0, p=-0.30)",
+        ),
+        Line2D(
+            [0], [0], color="#1f78b4", ls=":", lw=1.5, alpha=0.75, label="Mochi prior (d=2,048)"
+        ),
+        Line2D(
+            [0], [0], color="#d62728", ls="-", lw=1.6, alpha=0.75, label="Active #629 (T^-0.50)"
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color=WIDTH_COLORS[512],
+            ls="none",
+            markersize=4.8,
+            alpha=0.55,
+            label="Pilot #643 (d=512)",
+        ),
+    ]
+    axD.legend(
+        handles=d_handles,
+        loc="upper left",
+        bbox_to_anchor=(0.015, 0.815),
+        frameon=True,
+        facecolor="white",
+        edgecolor="#cccccc",
+        fontsize=6.6,
+        handlelength=1.8,
+    )
     axD.set_xscale("log")
     axD.set_xlim(3.4e9, 5.4e12)
     ymax_d = max(4.65, float(np.max(y_hi_arr)) * 1.12)
@@ -501,20 +596,34 @@ def build_results_figure(
             markeredgewidth=1.5,
             label="Branched WSM",
         ),
+        Line2D(
+            [0],
+            [0],
+            marker="s",
+            color="#b85d00",
+            ls="none",
+            markersize=6.4,
+            markerfacecolor="none",
+            markeredgewidth=1.5,
+            label="Ortho-B (B=128)",
+        ),
     ]
     fig.legend(
         handles=shared_handles,
         loc="upper center",
         bbox_to_anchor=(0.51, 0.935),
-        ncol=5,
+        ncol=6,
         frameon=True,
         facecolor="#fcfcfc",
         edgecolor="#dddddd",
-        fontsize=7.8,
+        fontsize=7.6,
     )
     sp = chosen_fit["scaling_heuristic_params"]
     fig.suptitle(
-        f"Learning-Rate Scaling Refit ({metric}): η* ∝ B^{sp['lr_tpb_exp']:.2f} · T^{sp['lr_tokens_exp']:.3f} · d^{sp['lr_dim_exp']:+.3f}",
+        (
+            f"Learning-Rate Scaling Refit ({metric}): "
+            rf"$\eta^* \propto B^{{{sp['lr_tpb_exp']:.2f}}} \cdot T^{{{sp['lr_tokens_exp']:.3f}}} \cdot d^{{{sp['lr_dim_exp']:+.3f}}}$"
+        ),
         fontsize=11.4,
         fontweight="bold",
         y=0.986,

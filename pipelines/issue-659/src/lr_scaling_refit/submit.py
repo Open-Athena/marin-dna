@@ -408,6 +408,7 @@ def build_cpu_verify_argv(
         "32GB",
         "--timeout",
         "3600",
+        "--enable-extra-resources",
         "--no-sync",
         "--secret-behavior",
         "isolate",

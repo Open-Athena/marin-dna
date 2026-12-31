@@ -1,0 +1,1029 @@
+{
+  "all_verified": true,
+  "entity": "eric-czech",
+  "project": "marin-dna-2",
+  "runs": [
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t32b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1022558473225217,
+        "val/homologous_loss": 1.100454943677138,
+        "val/loss": 1.1230569175833534,
+        "val/novel_loss": 1.153535340401361
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t32b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t32b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t32b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0917451829401756,
+        "val/homologous_loss": 1.0897551551010054,
+        "val/loss": 1.1124667895059752,
+        "val/novel_loss": 1.1479984970990134
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t32b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t32b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t32b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0918007008317525,
+        "val/homologous_loss": 1.0898275633525982,
+        "val/loss": 1.1125388508420917,
+        "val/novel_loss": 1.1480814317165569
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t32b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t32b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t32b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.111245881406213,
+        "val/homologous_loss": 1.1096925879793895,
+        "val/loss": 1.1325376210208369,
+        "val/novel_loss": 1.1564529749021086
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t32b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t32b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t64b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.072229885129168,
+        "val/homologous_loss": 1.0696853822392947,
+        "val/loss": 1.093817117051055,
+        "val/novel_loss": 1.1426147069072574
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t64b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t64b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t64b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.057263808159829,
+        "val/homologous_loss": 1.0543582460793337,
+        "val/loss": 1.0803353865279623,
+        "val/novel_loss": 1.1362551914471826
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t64b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t64b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t64b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0578472593436137,
+        "val/homologous_loss": 1.0549666442794328,
+        "val/loss": 1.0808023151510961,
+        "val/novel_loss": 1.1364381166280364
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t64b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t64b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d1024_t64b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0758591890814706,
+        "val/homologous_loss": 1.0734820317099671,
+        "val/loss": 1.0969263866913248,
+        "val/novel_loss": 1.1428897653186836
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d1024_t64b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d1024_t64b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t24b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.149403820709752,
+        "val/homologous_loss": 1.1482588377270555,
+        "val/loss": 1.168684989858236,
+        "val/novel_loss": 1.1821993880414225
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t24b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t24b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t24b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1446634043776716,
+        "val/homologous_loss": 1.1434948316827935,
+        "val/loss": 1.1643529242849286,
+        "val/novel_loss": 1.1784017142454795
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t24b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t24b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t24b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1437590697370503,
+        "val/homologous_loss": 1.1425991031271672,
+        "val/loss": 1.163292045415465,
+        "val/novel_loss": 1.1773642490820018
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t24b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t24b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t24b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1485385942980126,
+        "val/homologous_loss": 1.1474366604791102,
+        "val/loss": 1.1679928023293469,
+        "val/novel_loss": 1.1807719114394954
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t24b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t24b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1348196577072285,
+        "val/homologous_loss": 1.1334838344104237,
+        "val/loss": 1.154854047689601,
+        "val/novel_loss": 1.172542163035174
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.12834782721439,
+        "val/homologous_loss": 1.1269180712359794,
+        "val/loss": 1.1483925685067131,
+        "val/novel_loss": 1.1690620846610542
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1273866451459222,
+        "val/homologous_loss": 1.1259313305018088,
+        "val/loss": 1.1472534159722707,
+        "val/novel_loss": 1.1686197956890156
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1323508991685431,
+        "val/homologous_loss": 1.131051423070297,
+        "val/loss": 1.1524477838036469,
+        "val/novel_loss": 1.1698773408200005
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b_ob-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1339062020853072,
+        "val/homologous_loss": 1.1325557119557526,
+        "val/loss": 1.1538693494864891,
+        "val/novel_loss": 1.172307028543249
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b_ob-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b_ob-wsd-m0p45"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b_ob-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1270293728319913,
+        "val/homologous_loss": 1.1255541614223945,
+        "val/loss": 1.1469572573929898,
+        "val/novel_loss": 1.168710747226326
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b_ob-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b_ob-wsd-m0p75"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b_ob-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1262680755357772,
+        "val/homologous_loss": 1.124775505122953,
+        "val/loss": 1.1459647045679915,
+        "val/novel_loss": 1.1682002436126784
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b_ob-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b_ob-wsd-m1p25"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d384_t64b_ob-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1306207709219922,
+        "val/homologous_loss": 1.1292315961264972,
+        "val/loss": 1.150411463951892,
+        "val/novel_loss": 1.1702200377243253
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t64b_ob-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t64b_ob-wsd-m2p10"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t8b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1638023623417384,
+        "val/homologous_loss": 1.1627594063587114,
+        "val/loss": 1.181284556671653,
+        "val/novel_loss": 1.1936973106236988
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t8b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t8b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t8b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1596925274339462,
+        "val/homologous_loss": 1.1586420455553188,
+        "val/loss": 1.1776481829152259,
+        "val/novel_loss": 1.1901362405034972
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t8b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t8b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t8b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1579487718098156,
+        "val/homologous_loss": 1.1569168379689527,
+        "val/loss": 1.1759909583567691,
+        "val/novel_loss": 1.18808300937265
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t8b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t8b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d384_t8b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1633371906177288,
+        "val/homologous_loss": 1.1623543319855587,
+        "val/loss": 1.1812131872975524,
+        "val/novel_loss": 1.1922748393055238
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d384_t8b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d384_t8b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d512_t16b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1433705526150042,
+        "val/homologous_loss": 1.1422499742724952,
+        "val/loss": 1.1634571855170723,
+        "val/novel_loss": 1.176034355057799
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t16b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t16b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d512_t16b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1377586793079912,
+        "val/homologous_loss": 1.1365671487336166,
+        "val/loss": 1.1579324957364632,
+        "val/novel_loss": 1.1724058582373258
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t16b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t16b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d512_t16b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.134880525537592,
+        "val/homologous_loss": 1.133724711618244,
+        "val/loss": 1.1553535030837754,
+        "val/novel_loss": 1.1689061382016017
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t16b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t16b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d512_t16b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1393322409865594,
+        "val/homologous_loss": 1.138232653199948,
+        "val/loss": 1.1596232462884404,
+        "val/novel_loss": 1.1719046761059164
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t16b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t16b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 40690,
+      "missing_summary_keys": [],
+      "run_id": "d512_t256b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.06822292368538,
+        "val/homologous_loss": 1.0654312198683236,
+        "val/loss": 1.0898017236055975,
+        "val/novel_loss": 1.1435877786454898
+      },
+      "summary_step": 40689,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t256b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t256b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 40690,
+      "missing_summary_keys": [],
+      "run_id": "d512_t256b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0544777591141552,
+        "val/homologous_loss": 1.0513694950451795,
+        "val/loss": 1.0771754731104575,
+        "val/novel_loss": 1.1375762796659685
+      },
+      "summary_step": 40689,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t256b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t256b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 40690,
+      "missing_summary_keys": [],
+      "run_id": "d512_t256b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0517101612292186,
+        "val/homologous_loss": 1.0485232805406268,
+        "val/loss": 1.0743981844692934,
+        "val/novel_loss": 1.1373061007606966
+      },
+      "summary_step": 40689,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t256b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t256b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 40690,
+      "missing_summary_keys": [],
+      "run_id": "d512_t256b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0613561494390842,
+        "val/homologous_loss": 1.0584851458926192,
+        "val/loss": 1.0839045753832481,
+        "val/novel_loss": 1.1398467893640927
+      },
+      "summary_step": 40689,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t256b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t256b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1140589965443668,
+        "val/homologous_loss": 1.112419399843873,
+        "val/loss": 1.134496421786215,
+        "val/novel_loss": 1.160166998214559
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1024196905000019,
+        "val/homologous_loss": 1.1005343605458038,
+        "val/loss": 1.1226130739789317,
+        "val/novel_loss": 1.1552791208316282
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.099920660950337,
+        "val/homologous_loss": 1.0980305866165978,
+        "val/loss": 1.1199642444047742,
+        "val/novel_loss": 1.1535986538503267
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.106750043012567,
+        "val/homologous_loss": 1.1049770249355388,
+        "val/loss": 1.1271433005957254,
+        "val/novel_loss": 1.157415483991964
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b-wsm-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val_wsm/wsm20/domain_loss": 1.1155710236513585,
+        "val_wsm/wsm20/homologous_loss": 1.1139578936024856,
+        "val_wsm/wsm20/loss": 1.1359130443870245,
+        "val_wsm/wsm20/novel_loss": 1.1611489341542784
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsm-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b-wsm-m0p45"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b-wsm-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val_wsm/wsm20/domain_loss": 1.106053123542998,
+        "val_wsm/wsm20/homologous_loss": 1.1042348430315776,
+        "val_wsm/wsm20/loss": 1.12603883100122,
+        "val_wsm/wsm20/novel_loss": 1.157312653660686
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsm-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b-wsm-m0p75"
+    },
+    {
+      "expected_steps": 20345,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b-wsm-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val_wsm/wsm20/domain_loss": 1.1081901940614387,
+        "val_wsm/wsm20/homologous_loss": 1.106422666827756,
+        "val_wsm/wsm20/loss": 1.127773926392804,
+        "val_wsm/wsm20/novel_loss": 1.158719058791916
+      },
+      "summary_step": 20344,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b-wsm-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b-wsm-m1p25"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b_ob-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1121381511809754,
+        "val/homologous_loss": 1.1104486877777073,
+        "val/loss": 1.1323420799386563,
+        "val/novel_loss": 1.1595493991460109
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b_ob-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b_ob-wsd-m0p45"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b_ob-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1006191202945033,
+        "val/homologous_loss": 1.0986975100793848,
+        "val/loss": 1.1207550819399537,
+        "val/novel_loss": 1.154529737020953
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b_ob-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b_ob-wsd-m0p75"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b_ob-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0972668996253183,
+        "val/homologous_loss": 1.095242970225872,
+        "val/loss": 1.1171619995005329,
+        "val/novel_loss": 1.1536345502975707
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b_ob-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b_ob-wsd-m1p25"
+    },
+    {
+      "expected_steps": 61035,
+      "missing_summary_keys": [],
+      "run_id": "d512_t64b_ob-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1039587649599216,
+        "val/homologous_loss": 1.102139459185665,
+        "val/loss": 1.1240063958075013,
+        "val/novel_loss": 1.1553965769657333
+      },
+      "summary_step": 61034,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d512_t64b_ob-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d512_t64b_ob-wsd-m2p10"
+    },
+    {
+      "expected_steps": 30518,
+      "missing_summary_keys": [],
+      "run_id": "d768_t128b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0620618122787704,
+        "val/homologous_loss": 1.0592042262348833,
+        "val/loss": 1.0849447739784448,
+        "val/novel_loss": 1.1398039573172
+      },
+      "summary_step": 30517,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t128b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t128b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 30518,
+      "missing_summary_keys": [],
+      "run_id": "d768_t128b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0497386873780234,
+        "val/homologous_loss": 1.0465468838831196,
+        "val/loss": 1.0734657460133021,
+        "val/novel_loss": 1.1353973318046362
+      },
+      "summary_step": 30517,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t128b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t128b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 30518,
+      "missing_summary_keys": [],
+      "run_id": "d768_t128b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0451129915446586,
+        "val/homologous_loss": 1.0418669660751212,
+        "val/loss": 1.069313746993782,
+        "val/novel_loss": 1.131939016566207
+      },
+      "summary_step": 30517,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t128b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t128b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 30518,
+      "missing_summary_keys": [],
+      "run_id": "d768_t128b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0579904604587895,
+        "val/homologous_loss": 1.0551373725655864,
+        "val/loss": 1.0809377760354943,
+        "val/novel_loss": 1.1362999147619146
+      },
+      "summary_step": 30517,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t128b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t128b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 30518,
+      "missing_summary_keys": [],
+      "run_id": "d768_t128b-wsm-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val_wsm/wsm20/domain_loss": 1.0643626753954096,
+        "val_wsm/wsm20/homologous_loss": 1.0615386106654834,
+        "val_wsm/wsm20/loss": 1.0870501519600666,
+        "val_wsm/wsm20/novel_loss": 1.1412653878458425
+      },
+      "summary_step": 30517,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t128b-wsm-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t128b-wsm-m0p45"
+    },
+    {
+      "expected_steps": 30518,
+      "missing_summary_keys": [],
+      "run_id": "d768_t128b-wsm-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val_wsm/wsm20/domain_loss": 1.0551673643090649,
+        "val_wsm/wsm20/homologous_loss": 1.0521134512752697,
+        "val_wsm/wsm20/loss": 1.0783144390259976,
+        "val_wsm/wsm20/novel_loss": 1.1378933650714222
+      },
+      "summary_step": 30517,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t128b-wsm-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t128b-wsm-m0p75"
+    },
+    {
+      "expected_steps": 30518,
+      "missing_summary_keys": [],
+      "run_id": "d768_t128b-wsm-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val_wsm/wsm20/domain_loss": 1.056921139882779,
+        "val_wsm/wsm20/homologous_loss": 1.0539523277244935,
+        "val_wsm/wsm20/loss": 1.0799592545581826,
+        "val_wsm/wsm20/novel_loss": 1.1376673504876438
+      },
+      "summary_step": 30517,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t128b-wsm-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t128b-wsm-m1p25"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d768_t16b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.132649604868768,
+        "val/homologous_loss": 1.1314473346318843,
+        "val/loss": 1.1532920682073777,
+        "val/novel_loss": 1.1678874358629012
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t16b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t16b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d768_t16b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1260822648116335,
+        "val/homologous_loss": 1.12478077991254,
+        "val/loss": 1.1469371262790446,
+        "val/novel_loss": 1.1637900085936526
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t16b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t16b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d768_t16b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1248263329433212,
+        "val/homologous_loss": 1.1235569201687081,
+        "val/loss": 1.145911093326674,
+        "val/novel_loss": 1.1621590197256744
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t16b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t16b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 15259,
+      "missing_summary_keys": [],
+      "run_id": "d768_t16b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1336487718290276,
+        "val/homologous_loss": 1.132479607312695,
+        "val/loss": 1.1547247221875423,
+        "val/novel_loss": 1.1685704636271064
+      },
+      "summary_step": 15258,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t16b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t16b-wsd-m2p10"
+    },
+    {
+      "expected_steps": 18311,
+      "missing_summary_keys": [],
+      "run_id": "d768_t48b-adamr-m0p50",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0873274016154837,
+        "val/homologous_loss": 1.0852133784062303,
+        "val/loss": 1.1081242166727823,
+        "val/novel_loss": 1.1470260387856248
+      },
+      "summary_step": 18310,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t48b-adamr-m0p50",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t48b-adamr-m0p50"
+    },
+    {
+      "expected_steps": 18311,
+      "missing_summary_keys": [],
+      "run_id": "d768_t48b-adamr-m2p00",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0884628640904808,
+        "val/homologous_loss": 1.086348137729556,
+        "val/loss": 1.109435791863657,
+        "val/novel_loss": 1.1484864531063719
+      },
+      "summary_step": 18310,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t48b-adamr-m2p00",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t48b-adamr-m2p00"
+    },
+    {
+      "expected_steps": 18311,
+      "missing_summary_keys": [],
+      "run_id": "d768_t48b-wsd-m0p45",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.1014929578266257,
+        "val/homologous_loss": 1.0996307737049376,
+        "val/loss": 1.1223452046260103,
+        "val/novel_loss": 1.1539202146965604
+      },
+      "summary_step": 18310,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t48b-wsd-m0p45",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t48b-wsd-m0p45"
+    },
+    {
+      "expected_steps": 18311,
+      "missing_summary_keys": [],
+      "run_id": "d768_t48b-wsd-m0p75",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0875816983562998,
+        "val/homologous_loss": 1.085428407465426,
+        "val/loss": 1.1085214804554333,
+        "val/novel_loss": 1.1482950851628209
+      },
+      "summary_step": 18310,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t48b-wsd-m0p75",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t48b-wsd-m0p75"
+    },
+    {
+      "expected_steps": 18311,
+      "missing_summary_keys": [],
+      "run_id": "d768_t48b-wsd-m1p25",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0876006825472955,
+        "val/homologous_loss": 1.0854778242497145,
+        "val/loss": 1.108065019923376,
+        "val/novel_loss": 1.1476231863798116
+      },
+      "summary_step": 18310,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t48b-wsd-m1p25",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t48b-wsd-m1p25"
+    },
+    {
+      "expected_steps": 18311,
+      "missing_summary_keys": [],
+      "run_id": "d768_t48b-wsd-m2p10",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "val/domain_loss": 1.0995431489502978,
+        "val/homologous_loss": 1.0976783879505787,
+        "val/loss": 1.1198883220679399,
+        "val/novel_loss": 1.1526064307877508
+      },
+      "summary_step": 18310,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp659-d768_t48b-wsd-m2p10",
+      "verified": true,
+      "wandb_run_id": "mdna-exp659-d768_t48b-wsd-m2p10"
+    }
+  ],
+  "total_count": 60,
+  "verified_count": 60
+}
