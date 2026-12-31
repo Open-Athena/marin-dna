@@ -180,6 +180,8 @@ rec_4t = ScalingHeuristic().recommend(hidden_size=512, tokens=4.0e12, seq_len=81
 assert rec_4t.train_config.batch_size == 3072
 rec_10b = ScalingHeuristic().recommend(hidden_size=512, tokens=10.3e9, seq_len=8192)
 assert rec_10b.train_config.batch_size == 80
+rec_4t_2048 = ScalingHeuristic().recommend(hidden_size=2048, tokens=4.0e12, seq_len=8192)
+assert rec_4t_2048.train_config.muonh_lr < rec_4t.train_config.muonh_lr
 wsm_rec = ScalingHeuristic(lr_schedule="wsm").recommend(hidden_size=320, tokens=1e8, batch_size=32, seq_len=8192)
 assert wsm_rec.train_config.lr_schedule == "wsm"
 assert wsm_rec.model_spec.moe_intermediate_size == 160
@@ -214,10 +216,10 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     heuristic = ScalingHeuristic()
     # Calibration constants remain unchanged.
     assert heuristic.init_scale_mult == pytest.approx(3.2170)
-    assert heuristic.lr_coeff == pytest.approx(0.532888)
-    assert heuristic.lr_tokens_exp == pytest.approx(-0.5)
+    assert heuristic.lr_coeff == pytest.approx(0.041114)
+    assert heuristic.lr_tokens_exp == pytest.approx(-0.299155)
     assert heuristic.lr_tpb_exp == pytest.approx(0.5)
-    assert heuristic.lr_dim_exp == pytest.approx(0.0)
+    assert heuristic.lr_dim_exp == pytest.approx(-0.306341)
     assert heuristic.adam_to_muon_ratio == pytest.approx(1.2474)
     assert heuristic.epsilon_coeff == pytest.approx(8.6545e-9)
     assert heuristic.beta1 == pytest.approx(0.9426)
@@ -295,7 +297,7 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     with pytest.raises(ValueError, match="batch_size"):
         heuristic.recommend(hidden_size=1024, tokens=1e9, batch_size=0)
 
-    # Stage 3 held-out spot-checks: theoretical_completed (0.532888 / sqrt(S)).
+    # Stage 6 refit spot-checks (val/loss free_3p: 0.041114 * T^-0.299155 * tpb^0.5 * d^-0.306341).
     s3_512 = heuristic.recommend(
         hidden_size=512, tokens=4.0e9, batch_size=32, seq_len=8192
     )
@@ -305,9 +307,46 @@ def test_scaling_heuristic_calibrated_muonh_wsm_and_api_contracts() -> None:
     s3_1024 = heuristic.recommend(
         hidden_size=1024, tokens=12.0e9, batch_size=64, seq_len=8192
     )
-    assert s3_512.train_config.muonh_lr == pytest.approx(0.004314, rel=1e-3)
-    assert s3_768.train_config.muonh_lr == pytest.approx(0.003050, rel=1e-3)
-    assert s3_1024.train_config.muonh_lr == pytest.approx(0.003522, rel=1e-3)
+    assert s3_512.train_config.muonh_lr == pytest.approx(0.004176, rel=1e-3)
+    assert s3_768.train_config.muonh_lr == pytest.approx(0.002998, rel=1e-3)
+    assert s3_1024.train_config.muonh_lr == pytest.approx(0.003438, rel=1e-3)
+
+    # 1e22 hero-band spot-checks (4T tokens, B=3072 at seq_len=8192) and width monotonicity.
+    hero_1280 = heuristic.recommend(hidden_size=1280, tokens=4.0e12, seq_len=8192)
+    hero_2048 = heuristic.recommend(hidden_size=2048, tokens=4.0e12, seq_len=8192)
+    assert hero_1280.train_config.batch_size == 3072
+    assert hero_2048.train_config.batch_size == 3072
+    assert hero_1280.train_config.muonh_lr == pytest.approx(0.0039135, rel=1e-4)
+    assert hero_2048.train_config.muonh_lr == pytest.approx(0.0033887, rel=1e-4)
+    assert hero_2048.train_config.adam_lr == pytest.approx(
+        1.2474 * hero_2048.train_config.muonh_lr, rel=1e-12
+    )
+    widths = (384, 512, 768, 1024, 1280, 2048)
+    width_lrs = [
+        heuristic.recommend(
+            hidden_size=w, tokens=64.0e9, batch_size=384, seq_len=8192
+        ).train_config.muonh_lr
+        for w in widths
+    ]
+    assert all(width_lrs[i] > width_lrs[i + 1] for i in range(len(width_lrs) - 1))
+    assert width_lrs[-1] / width_lrs[1] == pytest.approx(
+        (2048 / 512) ** heuristic.lr_dim_exp, rel=1e-12
+    )
+
+    # Overriding lr_dim_exp=0 restores width invariance; non-finite exponents raise ValueError.
+    width_flat = ScalingHeuristic(lr_dim_exp=0.0)
+    assert width_flat.recommend(
+        hidden_size=512, tokens=64.0e9, batch_size=384, seq_len=8192
+    ).train_config.muonh_lr == pytest.approx(
+        width_flat.recommend(
+            hidden_size=2048, tokens=64.0e9, batch_size=384, seq_len=8192
+        ).train_config.muonh_lr,
+        rel=1e-12,
+    )
+    for bad_exp_field in ("lr_tokens_exp", "lr_tpb_exp", "lr_dim_exp"):
+        for bad_val in (float("nan"), float("inf"), True):
+            with pytest.raises(ValueError, match=bad_exp_field):
+                ScalingHeuristic(**{bad_exp_field: bad_val})  # type: ignore[arg-type]
     # Calibrated beta2_base=min_beta2=0.98 rises smoothly for B<32 and floors at 0.98 for B>=32.
     rec_bs16 = heuristic.recommend(
         hidden_size=512, tokens=4.0e9, batch_size=16, seq_len=8192

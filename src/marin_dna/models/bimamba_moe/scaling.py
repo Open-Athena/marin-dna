@@ -1,4 +1,4 @@
-"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSD, Issues #628, #653, #655, and #657)."""
+"""Calibrated ScalingHeuristic for Bi-Mamba-2 MoE (Complete(d) MuonH WSD, Issues #628, #653, #655, #657, and #659)."""
 
 import math
 from dataclasses import dataclass
@@ -99,7 +99,9 @@ class ScalingHeuristic:
 
     Calibrated empirically across small-batch BO/grid sweeps (Issue #628),
     large-batch Adam beta2 sweeps at batch sizes 512, 1,024, and 2,048 (Issue #653),
-    and critical batch size sweeps across 10.3B, 41.2B, and 123.5B tokens (Issue #655):
+    critical batch size sweeps across 10.3B, 41.2B, and 123.5B tokens (Issue #655),
+    and multi-scale horizon/width/batch LR sweeps across 8B to 256B tokens and
+    widths 384 to 1,024 (Issue #659):
     - Architecture: E=256, k=4, d_ff=ceil((d/2)/32)*32, d_shared=d,
       L=round(d / (64 + 4*log2(d) - 9)), head_dim=64, expand=2, d_state=128,
       ngroups=1, d_conv=4, chunk_size=128, vocab_size=64,
@@ -110,7 +112,7 @@ class ScalingHeuristic:
                       * (tokens / bcrit_ref_tokens)^bcrit_tokens_exp / seq_len))
       batch_size = batch_size or min(uncapped_batch, cap_batch)
       muonh_lr = min(max_lr, lr_coeff * tokens^lr_tokens_exp * tpb^lr_tpb_exp * d^lr_dim_exp)
-               = min(max_lr, 0.532888 / sqrt(tokens / tpb))
+               = min(max_lr, 0.041114 * tokens^-0.299155 * tpb^0.5 * d^-0.306341)
       adam_lr = min(max_lr, adam_to_muon_ratio * muonh_lr)
       beta2 = clip(beta2_base^(tpb / beta2_ref_tpb), min_beta2, max_beta2)
       epsilon = epsilon_coeff * sqrt(tokens / tpb)
@@ -127,10 +129,10 @@ class ScalingHeuristic:
     vocab_size: int = VOCAB_SIZE
     init_scale_mult: float = 3.2170
 
-    lr_coeff: float = 0.532888
-    lr_tokens_exp: float = -0.5
+    lr_coeff: float = 0.041114
+    lr_tokens_exp: float = -0.299155
     lr_tpb_exp: float = 0.5
-    lr_dim_exp: float = 0.0
+    lr_dim_exp: float = -0.306341
     adam_to_muon_ratio: float = 1.2474
     epsilon_coeff: float = 8.6545e-9
     beta1: float = 0.9426
@@ -161,6 +163,10 @@ class ScalingHeuristic:
             raise ValueError(
                 f"lr_coeff must be positive and finite, got {self.lr_coeff!r}"
             )
+        for exp_name in ("lr_tokens_exp", "lr_tpb_exp", "lr_dim_exp"):
+            exp_val = getattr(self, exp_name)
+            if not _is_finite_real(exp_val):
+                raise ValueError(f"{exp_name} must be finite, got {exp_val!r}")
         if not math.isfinite(self.adam_to_muon_ratio) or self.adam_to_muon_ratio <= 0.0:
             raise ValueError(
                 "adam_to_muon_ratio must be positive and finite, got "
