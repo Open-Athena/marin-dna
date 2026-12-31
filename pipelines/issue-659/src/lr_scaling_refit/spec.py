@@ -56,6 +56,27 @@ WSM_TARGET_SNAPSHOTS = 20
 ADAM_RATIO_CELL_ID = "d768_t48b"
 
 
+# Pre-sweep post-#658 baseline LR parameters (preserved so Issue #659 manifest & analysis stay reproducible
+# after ScalingHeuristic defaults are updated).
+BASELINE_658_LR_COEFF = 0.532888
+BASELINE_658_LR_TOKENS_EXP = -0.5
+BASELINE_658_LR_TPB_EXP = 0.5
+BASELINE_658_LR_DIM_EXP = 0.0
+
+
+def baseline_658_heuristic(*, init_scale_mult: float | None = None) -> ScalingHeuristic:
+    """Return the pinned pre-sweep (#658) ScalingHeuristic baseline."""
+    kwargs: dict[str, Any] = {
+        "lr_coeff": BASELINE_658_LR_COEFF,
+        "lr_tokens_exp": BASELINE_658_LR_TOKENS_EXP,
+        "lr_tpb_exp": BASELINE_658_LR_TPB_EXP,
+        "lr_dim_exp": BASELINE_658_LR_DIM_EXP,
+    }
+    if init_scale_mult is not None:
+        kwargs["init_scale_mult"] = init_scale_mult
+    return ScalingHeuristic(**kwargs)
+
+
 class RunKind(StrEnum):
     """Category of run inside the Issue #659 sweep."""
 
@@ -462,7 +483,7 @@ class LrSweepRunSpec:
         return cls(**raw)
 
     def build_model_spec(self) -> BiMamba2MoeSpec:
-        heuristic = ScalingHeuristic(init_scale_mult=self.init_scale_mult)
+        heuristic = baseline_658_heuristic(init_scale_mult=self.init_scale_mult)
         return heuristic.build_model_spec(self.hidden_size)
 
     def build_optimizer_config(self) -> HyperballOptimizerConfig:
@@ -551,7 +572,7 @@ def build_cell_wsd_spec(
     enable_wandb: bool = True,
 ) -> LrSweepRunSpec:
     """Build one pinned WSD run spec from ScalingHeuristic.recommend."""
-    heuristic = ScalingHeuristic()
+    heuristic = baseline_658_heuristic()
     rec = heuristic.recommend(
         hidden_size=cell.hidden_size,
         tokens=cell.tokens,
@@ -821,7 +842,7 @@ def build_production_manifest(
 
     cell_adam = CELLS_BY_ID[ADAM_RATIO_CELL_ID]
     if adam_ratio_muonh_lr is None:
-        rec = ScalingHeuristic().recommend(
+        rec = baseline_658_heuristic().recommend(
             hidden_size=cell_adam.hidden_size,
             tokens=cell_adam.tokens,
             batch_size=cell_adam.batch_size_override,
@@ -848,7 +869,7 @@ def build_smoke_specs(
     enable_wandb: bool = True,
 ) -> dict[str, LrSweepRunSpec]:
     """Build Smoke A (WSD + 0.8T ckpt + LrDiag), Smoke B (0.8T->1.0T WSM branch), Smoke C (d=1024 EP=8)."""
-    heuristic = ScalingHeuristic()
+    heuristic = baseline_658_heuristic()
 
     # Smoke A: d=512, 16 H100s, mb=12, ga=2 (exact 512@64B layout, B=384), 50 steps (warmup=5, decay=10, decay_start=40)
     cell_512 = CELLS_BY_ID["d512_t64b"]

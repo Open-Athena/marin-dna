@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from marin_dna.models.bimamba_moe.scaling import DEFAULT_SEQ_LEN, ScalingHeuristic
+from marin_dna.models.bimamba_moe.scaling import DEFAULT_SEQ_LEN
 from scipy import stats
 
 from lr_scaling_refit.spec import (
@@ -18,6 +18,7 @@ from lr_scaling_refit.spec import (
     PRODUCTION_CELLS,
     WSM_MERGE_WINDOW_NAME,
     RunKind,
+    baseline_658_heuristic,
 )
 
 VAL_METRICS: tuple[str, ...] = (
@@ -212,7 +213,7 @@ def _build_cell_regression_rows(
     metric: str,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    heuristic = ScalingHeuristic()
+    heuristic = baseline_658_heuristic()
     for cell in PRODUCTION_CELLS:
         bowl = cell_bowls.get(cell.cell_id, {}).get(metric)
         if not bowl or not bowl.get("ok"):
@@ -299,7 +300,7 @@ def _fit_power_law_family(rows: list[dict[str, Any]], *, family: str) -> dict[st
         p_val = -0.50
         q_val = 0.0
     elif family == "active_629_fixed":
-        heuristic = ScalingHeuristic()
+        heuristic = baseline_658_heuristic()
         c0 = math.log(heuristic.lr_coeff)
         alpha_b = heuristic.lr_tpb_exp
         p_val = heuristic.lr_tokens_exp
@@ -456,7 +457,7 @@ def analyze_scaling_for_metric(
         "active_629_refit_c0",
         "active_629_fixed",
     )
-    heuristic = ScalingHeuristic()
+    heuristic = baseline_658_heuristic()
     hero_rec_by_d = {
         d: heuristic.recommend(hidden_size=d, tokens=HERO_TOKENS, seq_len=DEFAULT_SEQ_LEN)
         for d in HERO_WIDTHS
@@ -873,7 +874,7 @@ def analyze_sweep(receipts: list[dict[str, Any]]) -> dict[str, Any]:
                     }
                 )
         if nov_b.get("ok") and hom_b.get("ok"):
-            rec_h = ScalingHeuristic().recommend(
+            rec_h = baseline_658_heuristic().recommend(
                 hidden_size=cell.hidden_size,
                 tokens=cell.tokens,
                 batch_size=cell.batch_size_override,

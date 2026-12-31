@@ -13,12 +13,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from marin_dna.models.bimamba_moe.scaling import DEFAULT_SEQ_LEN, ScalingHeuristic
+from marin_dna.models.bimamba_moe.scaling import DEFAULT_SEQ_LEN
 from matplotlib import ticker
 from matplotlib.lines import Line2D
 
 from lr_scaling_refit.analysis import HERO_TOKENS, predict_with_ci
-from lr_scaling_refit.spec import PRODUCTION_CELLS
+from lr_scaling_refit.spec import PRODUCTION_CELLS, baseline_658_heuristic
 
 WIDTH_COLORS: dict[int, str] = {
     384: "#1f78b4",
@@ -40,7 +40,7 @@ def build_results_figure(
     *,
     out_svg: Path,
     out_png: Path | None = None,
-    metric: str = "val/novel_loss",
+    metric: str = "val/loss",
     selected_family: str | None = None,
 ) -> dict[str, Any]:
     """Render deterministic 2x2 results SVG overlaying measured outcomes onto pre-registered priors."""
@@ -146,12 +146,13 @@ def build_results_figure(
             )
 
     alpha_b = scaling["benchmarks"]["free_4p"]["params"]["alpha_B"]
-    alpha_b_half_ci = 0.5 * (alpha_b["ci95_high"] - alpha_b["ci95_low"])
     axA.text(
-        6.8,
+        6.7,
         1152,
-        f"Measured 4p batch slope:\nα_B = {alpha_b['value']:.3f} ± {alpha_b_half_ci:.3f}\n"
-        f"(√B target = 0.500)\nTotal compute: {analysis.get('total_gpu_hours', 0.0):.0f} GPU-h",
+        f"4p batch slope:\n"
+        f"α_B = {alpha_b['value']:.3f} (√B = 0.50)\n"
+        f"95% CI: {alpha_b['ci95_low']:.2f}–{alpha_b['ci95_high']:.2f}\n"
+        f"Compute: {analysis.get('total_gpu_hours', 0.0):,.0f} GPU-h",
         ha="left",
         va="top",
         fontsize=7.3,
@@ -244,19 +245,20 @@ def build_results_figure(
             xs_w, ys_w, marker="D", s=62, facecolors=col, edgecolors="#111111", lw=1.25, zorder=8
         )
         mid_idx = 1 if len(xs_w) > 1 else 0
+        y_pad = 0.045 * max(max_y_b, 8.0)
         if d_wsm == 768:
-            lbl_x, lbl_y, lbl_va = (
-                float(xs_w[mid_idx]) * 1.12,
-                float(ys_w[mid_idx]) + 0.42,
-                "bottom",
-            )
+            lbl_x = float(np.sqrt(xs_w[mid_idx] * xs_w[-1]))
+            lbl_y = float(max(ys_w[mid_idx], ys_w[-1])) + y_pad * 0.7
+            lbl_va = "bottom"
         else:
-            lbl_x, lbl_y, lbl_va = float(xs_w[mid_idx]) * 1.10, float(ys_w[mid_idx]) - 0.50, "top"
+            lbl_x = float(xs_w[mid_idx]) * 1.10
+            lbl_y = float(ys_w[mid_idx]) - y_pad
+            lbl_va = "top"
         axB.text(
             lbl_x,
             lbl_y,
             wsm_lbl,
-            ha="left",
+            ha="center" if d_wsm == 768 else "left",
             va=lbl_va,
             fontsize=7.1,
             fontweight="bold",
@@ -422,7 +424,7 @@ def build_results_figure(
     axD.plot(t_ext, y_mochi_prior, ls=":", color="#1f78b4", lw=1.4, alpha=0.40, zorder=2)
     axD.axhline(1.0, color="#d62728", lw=1.6, alpha=0.65, zorder=2)
 
-    heuristic = ScalingHeuristic()
+    heuristic = baseline_658_heuristic()
     y_refit = []
     y_refit_lo = []
     y_refit_hi = []
@@ -472,12 +474,24 @@ def build_results_figure(
 
     axD.axvline(HERO_TOKENS, color="#333333", ls=":", lw=1.2, zorder=2)
     h2048 = chosen_fit["hero_1e22_predictions"]["2048"]
+    alt_metric = "val/novel_loss" if metric == "val/loss" else "val/loss"
+    alt_fit = (
+        analysis.get("scaling_fits", {})
+        .get(alt_metric, {})
+        .get("benchmarks", {})
+        .get(selected_family)
+    )
+    alt_note = ""
+    if isinstance(alt_fit, dict) and "hero_1e22_predictions" in alt_fit:
+        alt_h = alt_fit["hero_1e22_predictions"]["2048"]
+        diff_pct = (alt_h["lr"] / h2048["lr"] - 1.0) * 100.0
+        alt_note = f"\n{alt_metric}: {alt_h['ratio_vs_active']:.2f}x ({diff_pct:+.1f}% diff)"
     axD.text(
         4.2e9,
         4.48,
         f"Selected ({selected_family}) at 4T, d=2,048:\n"
         f"{h2048['ratio_vs_active']:.2f}x active rule "
-        f"[{h2048['ratio_ci95_low']:.2f}x, {h2048['ratio_ci95_high']:.2f}x]",
+        f"[{h2048['ratio_ci95_low']:.2f}x, {h2048['ratio_ci95_high']:.2f}x]{alt_note}",
         ha="left",
         va="top",
         fontsize=7.3,
@@ -522,7 +536,7 @@ def build_results_figure(
     axD.legend(
         handles=d_handles,
         loc="upper left",
-        bbox_to_anchor=(0.015, 0.815),
+        bbox_to_anchor=(0.015, 0.770),
         frameon=True,
         facecolor="white",
         edgecolor="#cccccc",
@@ -649,7 +663,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--analysis-json", type=Path, required=True)
     parser.add_argument("--out-svg", type=Path, required=True)
     parser.add_argument("--out-png", type=Path, default=None)
-    parser.add_argument("--metric", default="val/novel_loss")
+    parser.add_argument("--metric", default="val/loss")
     parser.add_argument("--family", default=None)
     args = parser.parse_args(argv)
     analysis = json.loads(args.analysis_json.read_text(encoding="utf-8"))
