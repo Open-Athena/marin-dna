@@ -1,4 +1,4 @@
-"""Statistical IsoFLOPs analysis, holdout checks, residual diagnostics, and 1e22 projections."""
+"""Statistical IsoFLOPs analysis, pilot comparison, covariate diagnostics, and 1e22 projections."""
 
 from __future__ import annotations
 
@@ -34,6 +34,19 @@ HISTORICAL_SEED_SD_VAL_LOSS = 0.00061
 HISTORICAL_SEED_SD_NOVEL_POOLED = 0.00080
 HISTORICAL_GPU_NONDET_SD = 0.00045
 HERO_TARGET_FLOPS = 1.0e22
+
+# #660 LR calibration box boundaries.
+LR_BOX_MIN_WIDTH = 384
+LR_BOX_MAX_WIDTH = 1024
+LR_BOX_MIN_TOKENS = 8.0e9
+LR_BOX_MAX_TOKENS = 256.0e9
+
+LOW_STEP_WATCH: dict[str, frozenset[int]] = {
+    "1e18": frozenset({576, 640}),
+    "3e18": frozenset(),
+    "1e19": frozenset({704}),
+    "3e19": frozenset(),
+}
 
 HEADLINE_METRICS: tuple[str, ...] = (
     "val/loss",
@@ -279,7 +292,7 @@ def predict_power_law_loss(fit: dict[str, float], target_flops: float) -> float:
 
 
 def compute_odd64_parity_contrast(fits: list[ParabolaFit]) -> dict[str, Any]:
-    """Test 14-vs-14 odd-64 (d % 128 == 64) vs even-128 (d % 128 == 0) residual contrast."""
+    """Test odd-64 (d % 128 == 64) vs even-128 (d % 128 == 0) residual contrast."""
     odd_res: list[float] = []
     even_res: list[float] = []
     for fit in fits:
@@ -305,6 +318,234 @@ def compute_odd64_parity_contrast(fits: list[ParabolaFit]) -> dict[str, Any]:
         ),
         "welch_t_stat": float(t_res.statistic) if len(odd_arr) > 1 and len(even_arr) > 1 else None,
         "welch_p_value": float(t_res.pvalue) if len(odd_arr) > 1 and len(even_arr) > 1 else None,
+    }
+
+
+def analyze_structural_covariates(
+    *,
+    fits_by_budget: dict[str, dict[str, ParabolaFit]],
+    receipts: list[dict[str, Any]],
+    metric: str = "val/loss",
+) -> dict[str, Any]:
+    """Break out d/L sawtooth, odd-64 after controlling for d/L, low-step clamps, and 1e19 B_crit cap."""
+    by_key = {(str(r["budget_label"]), int(r["spec"]["hidden_size"])): r for r in receipts}
+    rows: list[dict[str, Any]] = []
+    for bl in ("1e18", "3e18", "1e19", "3e19"):
+        fit = fits_by_budget.get(bl, {}).get(metric)
+        if fit is None:
+            continue
+        for w, r_mnat in zip(fit.widths, fit.residuals_mnat, strict=True):
+            rec = by_key.get((bl, w))
+            if rec is None:
+                continue
+            s = rec["spec"]
+            layers = int(s["num_hidden_layers"])
+            rows.append(
+                {
+                    "budget": bl,
+                    "width": w,
+                    "layers": layers,
+                    "d_over_l": float(w) / float(layers),
+                    "is_odd64": 1.0 if (w % 128 == 64) else 0.0,
+                    "is_low_step_watch": w in LOW_STEP_WATCH.get(bl, frozenset()),
+                    "bcrit_capped": bool(s.get("bcrit_capped", False)),
+                    "steps": int(s["total_steps"]),
+                    "residual_mnat": float(r_mnat),
+                }
+            )
+    if len(rows) < 6:
+        return {}
+
+    y = np.asarray([r["residual_mnat"] for r in rows], dtype=np.float64)
+    dl = np.asarray([r["d_over_l"] for r in rows], dtype=np.float64)
+    odd = np.asarray([r["is_odd64"] for r in rows], dtype=np.float64)
+    n = len(rows)
+
+    # 1. Univariate linear regression on d/L aspect ratio.
+    lr_dl = stats.linregress(dl, y)
+    y_after_dl = y - (lr_dl.intercept + lr_dl.slope * dl)
+    # Effective remaining dof: sum(n_b - 3) minus 1 slope parameter for global d/L.
+    total_parabola_dof = sum(
+        fits_by_budget[bl][metric].dof
+        for bl in ("1e18", "3e18", "1e19", "3e19")
+        if bl in fits_by_budget and metric in fits_by_budget[bl]
+    )
+    raw_dof_sd = math.sqrt(float(np.sum(y**2)) / max(1, total_parabola_dof))
+    after_dl_dof_sd = math.sqrt(float(np.sum(y_after_dl**2)) / max(1, total_parabola_dof - 1))
+
+    # 2. Joint OLS: residual ~ intercept + beta_dl * (d/L) + beta_odd * is_odd64.
+    X = np.column_stack([np.ones(n), dl, odd])
+    beta, _, _, _ = np.linalg.lstsq(X, y, rcond=None)
+    resid_joint = y - X @ beta
+    dof_joint = max(1, n - 3)
+    s2 = float(np.sum(resid_joint**2)) / dof_joint
+    cov = s2 * np.linalg.inv(X.T @ X)
+    se = np.sqrt(np.diag(cov))
+    t_dl = float(beta[1] / se[1]) if se[1] > 0 else 0.0
+    t_odd = float(beta[2] / se[2]) if se[2] > 0 else 0.0
+    p_dl = float(2.0 * stats.t.sf(abs(t_dl), df=dof_joint))
+    p_odd = float(2.0 * stats.t.sf(abs(t_odd), df=dof_joint))
+    ss_tot = float(np.sum((y - np.mean(y)) ** 2))
+    joint_r2 = 1.0 - float(np.sum(resid_joint**2)) / ss_tot if ss_tot > 0 else 0.0
+    after_joint_dof_sd = math.sqrt(float(np.sum(resid_joint**2)) / max(1, total_parabola_dof - 2))
+
+    # 3. Low-step watch runs vs others.
+    ls_vals = [r["residual_mnat"] for r in rows if r["is_low_step_watch"]]
+    non_ls_vals = [r["residual_mnat"] for r in rows if not r["is_low_step_watch"]]
+
+    # 4. 1e19 B_crit cap transition (d=384,448 capped vs d=512..768 uncapped).
+    r_1e19_cap = [r["residual_mnat"] for r in rows if r["budget"] == "1e19" and r["bcrit_capped"]]
+    r_1e19_uncap = [
+        r["residual_mnat"] for r in rows if r["budget"] == "1e19" and not r["bcrit_capped"]
+    ]
+
+    return {
+        "n_points": n,
+        "pooled_parabola_dof": total_parabola_dof,
+        "pooled_dof_adj_sd_before_dl_mnat": raw_dof_sd,
+        "pooled_dof_adj_sd_after_dl_mnat": after_dl_dof_sd,
+        "d_over_l_univariate": {
+            "pearson_r": float(lr_dl.rvalue),
+            "r2": float(lr_dl.rvalue**2),
+            "slope_mnat_per_unit_d_over_l": float(lr_dl.slope),
+            "p_value": float(lr_dl.pvalue),
+            "d_over_l_range": [float(np.min(dl)), float(np.max(dl))],
+            "implied_16unit_tooth_swing_mnat": float(lr_dl.slope * 16.0),
+        },
+        "joint_dl_plus_odd64": {
+            "beta_d_over_l_mnat": float(beta[1]),
+            "se_d_over_l_mnat": float(se[1]),
+            "t_d_over_l": t_dl,
+            "p_d_over_l": p_dl,
+            "beta_odd64_mnat": float(beta[2]),
+            "se_odd64_mnat": float(se[2]),
+            "t_odd64": t_odd,
+            "p_odd64": p_odd,
+            "r2": joint_r2,
+            "pooled_dof_adj_sd_after_joint_mnat": after_joint_dof_sd,
+        },
+        "low_step_watch_runs": {
+            "count": len(ls_vals),
+            "mean_residual_mnat": float(np.mean(ls_vals)) if ls_vals else None,
+            "values_mnat": ls_vals,
+            "other_mean_residual_mnat": float(np.mean(non_ls_vals)) if non_ls_vals else None,
+        },
+        "budget_1e19_bcrit_transition": {
+            "capped_mean_mnat": float(np.mean(r_1e19_cap)) if r_1e19_cap else None,
+            "capped_values_mnat": r_1e19_cap,
+            "uncapped_mean_mnat": float(np.mean(r_1e19_uncap)) if r_1e19_uncap else None,
+            "uncapped_values_mnat": r_1e19_uncap,
+        },
+        "per_point": rows,
+    }
+
+
+def compare_against_pilot(
+    *,
+    fits_seed2026: dict[str, dict[str, ParabolaFit]],
+    fits_seed42: dict[str, dict[str, ParabolaFit]],
+    pilot_summary: dict[str, Any],
+    pilot_runs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Compare Reference sweep vs Pilot #643 on matched seed-42 frontier and full/inner residual SD."""
+    per_budget: dict[str, Any] = {}
+    for budget in PRODUCTION_BUDGETS:
+        bl = budget.label
+        C = budget.target_flops
+        if bl not in fits_seed2026 or bl not in fits_seed42:
+            continue
+        ref_w_set = set(fits_seed2026[bl]["val/loss"].widths)
+        ref_w_min, ref_w_max = min(ref_w_set), max(ref_w_set)
+
+        p_sub = sorted(
+            [r for r in pilot_runs if abs(float(r["spec"]["budget_flops"]) - C) / C < 0.05],
+            key=lambda r: int(r["spec"]["hidden_size"]),
+        )
+        p_inner = [r for r in p_sub if ref_w_min <= int(r["spec"]["hidden_size"]) <= ref_w_max]
+
+        p_fit_full_loss = fit_isoflop_parabola(
+            budget_label=bl,
+            target_flops=C,
+            metric="pilot_val/loss_full",
+            widths=[int(r["spec"]["hidden_size"]) for r in p_sub],
+            realized_tokens=[float(r["total_tokens"]) for r in p_sub],
+            losses=[float(r["primary_loss"]) for r in p_sub],
+        )
+        p_fit_inner_loss = (
+            fit_isoflop_parabola(
+                budget_label=bl,
+                target_flops=C,
+                metric="pilot_val/loss_inner",
+                widths=[int(r["spec"]["hidden_size"]) for r in p_inner],
+                realized_tokens=[float(r["total_tokens"]) for r in p_inner],
+                losses=[float(r["primary_loss"]) for r in p_inner],
+            )
+            if len(p_inner) >= 4
+            else None
+        )
+
+        # Matched eval_seed=42 frontier deltas (Reference seed-42 minus Pilot #643 seed-42).
+        p_loss_opt = float(pilot_summary["parabolas"]["primary_10_1_all"][bl]["loss_opt"])
+        p_novel_opt = float(pilot_summary["parabolas"]["tier_novel_all"][bl]["loss_opt"])
+        ref_s42_loss_opt = fits_seed42[bl]["val/loss"].l_opt
+        ref_s42_novel_pooled_opt = fits_seed42[bl]["val/10to1/tier/novel/pooled_loss"].l_opt
+
+        per_budget[bl] = {
+            "ref_n": fits_seed2026[bl]["val/loss"].n_points,
+            "ref_dof_sd_val_loss_mnat": fits_seed2026[bl]["val/loss"].dof_adj_residual_sd_mnat,
+            "pilot_full_n": p_fit_full_loss.n_points,
+            "pilot_full_widths": list(p_fit_full_loss.widths),
+            "pilot_full_dof_sd_val_loss_mnat": p_fit_full_loss.dof_adj_residual_sd_mnat,
+            "pilot_inner_n": p_fit_inner_loss.n_points if p_fit_inner_loss else len(p_inner),
+            "pilot_inner_widths": (
+                list(p_fit_inner_loss.widths)
+                if p_fit_inner_loss
+                else [int(r["spec"]["hidden_size"]) for r in p_inner]
+            ),
+            "pilot_inner_dof_sd_val_loss_mnat": (
+                p_fit_inner_loss.dof_adj_residual_sd_mnat if p_fit_inner_loss else None
+            ),
+            "pilot_seed42_val_loss_opt": p_loss_opt,
+            "ref_seed42_val_loss_opt": ref_s42_loss_opt,
+            "delta_val_loss_seed42_mnat": (ref_s42_loss_opt - p_loss_opt) * 1e3,
+            "pilot_seed42_tier_novel_opt": p_novel_opt,
+            "ref_seed42_tier_novel_pooled_opt": ref_s42_novel_pooled_opt,
+            "delta_tier_novel_seed42_mnat": (ref_s42_novel_pooled_opt - p_novel_opt) * 1e3,
+            "pilot_d_opt_all_b": float(
+                pilot_summary["parabolas"]["primary_10_1_all"][bl]["d_opt_tokens"]
+            )
+            / 1e9,
+            "pilot_d_opt_d128_b": float(
+                pilot_summary["parabolas"]["primary_10_1_d128"][bl]["d_opt_tokens"]
+            )
+            / 1e9,
+            "ref_d_opt_val_loss_b": fits_seed2026[bl]["val/loss"].d_opt_tokens / 1e9,
+        }
+
+    # Pilot #643 1e22 projections from its 1e18-3e19 and 6-point laws for shift comparison.
+    ext = pilot_summary.get("extrapolations", {})
+    pilot_1e22: dict[str, Any] = {}
+    for key in (
+        "primary_all_6pt",
+        "primary_all_1e18_3e19_to_1e20",
+        "primary_d128_1e18_3e19_to_1e20",
+    ):
+        law = ext.get(key, {}).get("D_law")
+        if isinstance(law, dict) and "A" in law and "alpha" in law:
+            d_1e22 = float(law["A"]) * (HERO_TARGET_FLOPS ** float(law["alpha"]))
+            pilot_1e22[key] = {
+                "alpha": float(law["alpha"]),
+                "d_opt_1e22_tokens": d_1e22,
+                "hero_inversion": invert_flops_per_token_to_width(
+                    target_flops=HERO_TARGET_FLOPS,
+                    d_opt_tokens=d_1e22,
+                ),
+            }
+
+    return {
+        "per_budget": per_budget,
+        "pilot_1e22_reference": pilot_1e22,
+        "pilot_matched_1e18_3e19_gpu_hours": 1245.0,
     }
 
 
@@ -348,6 +589,7 @@ def invert_flops_per_token_to_width(
         n_tot = int(fb.census.total_params)
         n_act = int(fb.census.active_params)
         n_eff = float(math.sqrt(float(n_tot) * float(n_act)))
+        exact_tokens = float(target_flops / fb.train_flops_per_token)
         return {
             "width": best_w,
             "num_layers": rec.model_spec.num_hidden_layers,
@@ -356,10 +598,8 @@ def invert_flops_per_token_to_width(
             "n_total_params": n_tot,
             "n_active_params": n_act,
             "n_eff_params": n_eff,
-            "tokens_at_exact_flops": float(target_flops / fb.train_flops_per_token),
-            "tokens_per_total_param": float(
-                (target_flops / fb.train_flops_per_token) / float(n_tot)
-            ),
+            "tokens_at_exact_flops": exact_tokens,
+            "tokens_per_total_param": float(exact_tokens / float(n_tot)),
             "recommended_batch_size": rec.train_config.batch_size,
             "recommended_steps": rec.train_config.num_steps,
             "recommended_muonh_lr": rec.train_config.muonh_lr,
@@ -389,10 +629,170 @@ def _extract_receipt_metric(
     return None
 
 
+def summarize_cooldown_and_boundary_diagnostics(
+    *,
+    receipts: list[dict[str, Any]],
+    fits_seed2026: dict[str, dict[str, ParabolaFit]],
+    fits_pre_cooldown: dict[str, dict[str, ParabolaFit]],
+    hero_projections: dict[str, Any],
+) -> dict[str, Any]:
+    """Summarize 0.8T->1.0T WSD cooldown gains, 0.8C scaling alignment, and boundary LR/stability."""
+    per_run_rows: list[dict[str, Any]] = []
+    for r in sorted(
+        receipts, key=lambda x: (float(x["spec"]["target_flops"]), int(x["spec"]["hidden_size"]))
+    ):
+        s = r["spec"]
+        w = int(s["hidden_size"])
+        tok = float(r["total_tokens"])
+        outside_box = (
+            w < LR_BOX_MIN_WIDTH
+            or w > LR_BOX_MAX_WIDTH
+            or tok < LR_BOX_MIN_TOKENS
+            or tok > LR_BOX_MAX_TOKENS
+        )
+        fv = r.get("final_val") or {}
+        pv = r.get("pre_cooldown_val") or {}
+        tel = r.get("telemetry") or {}
+        lrd = tel.get("lr_diagnostic") or {}
+        cd_val = (
+            (float(fv["val/loss"]) - float(pv["val/loss"])) * 1e3
+            if (fv.get("val/loss") is not None and pv.get("val/loss") is not None)
+            else None
+        )
+        cd_nov = (
+            (float(fv["val/novel_loss"]) - float(pv["val/novel_loss"])) * 1e3
+            if (fv.get("val/novel_loss") is not None and pv.get("val/novel_loss") is not None)
+            else None
+        )
+        per_run_rows.append(
+            {
+                "run_id": r["run_id"],
+                "budget_label": r["budget_label"],
+                "width": w,
+                "realized_tokens_b": tok / 1e9,
+                "outside_lr_box": outside_box,
+                "cooldown_gain_val_loss_mnat": cd_val,
+                "cooldown_gain_novel_loss_mnat": cd_nov,
+                "reproj_loss_penalty": lrd.get("reproj_loss_penalty"),
+                "norm_shrinkage": lrd.get("norm_shrinkage"),
+                "moe_bias_std_final": (tel.get("moe_bias_std") or {}).get("final"),
+                "activations_residual_rms_final": (tel.get("activations_residual_rms") or {}).get(
+                    "final"
+                ),
+                "logits_logsumexp_sq_final": (tel.get("logits_logsumexp_sq") or {}).get("final"),
+                "peak_mem_gb": tel.get("peak_mem_gb"),
+                "median_mfu_percent": tel.get("median_mfu_percent"),
+            }
+        )
+
+    # Check whether 0.8C optima sit on the 1.0C scaling curves.
+    alignment_0p8c: dict[str, Any] = {}
+    d_law_4 = hero_projections.get("tokens_val/loss", {}).get("fit_all4")
+    l_law_nov_4 = hero_projections.get("loss_val/novel_loss", {}).get("log_linear_all4")
+    for budget in PRODUCTION_BUDGETS:
+        bl = budget.label
+        if bl not in fits_pre_cooldown or bl not in fits_seed2026:
+            continue
+        c08 = 0.8 * budget.target_flops
+        entry: dict[str, Any] = {"c_0p8": c08}
+        if "val/loss" in fits_pre_cooldown[bl]:
+            pre_fit = fits_pre_cooldown[bl]["val/loss"]
+            fin_fit = fits_seed2026[bl]["val/loss"]
+            entry["pre_d_opt_b"] = pre_fit.d_opt_tokens / 1e9
+            entry["pre_l_opt_val_loss"] = pre_fit.l_opt
+            entry["cooldown_frontier_delta_val_loss_mnat"] = (fin_fit.l_opt - pre_fit.l_opt) * 1e3
+            if d_law_4 is not None:
+                pred_d08 = predict_power_law_tokens(d_law_4, c08)
+                entry["pred_1p0c_curve_d_at_0p8c_b"] = pred_d08 / 1e9
+                entry["d_0p8c_vs_1p0c_curve_pct"] = (pre_fit.d_opt_tokens / pred_d08 - 1.0) * 100.0
+        if "val/novel_loss" in fits_pre_cooldown[bl]:
+            pre_nov = fits_pre_cooldown[bl]["val/novel_loss"]
+            fin_nov = fits_seed2026[bl]["val/novel_loss"]
+            entry["pre_l_opt_novel_loss"] = pre_nov.l_opt
+            entry["cooldown_frontier_delta_novel_mnat"] = (fin_nov.l_opt - pre_nov.l_opt) * 1e3
+            if l_law_nov_4 is not None:
+                pred_l08 = predict_log_linear_loss(l_law_nov_4, c08)
+                entry["pred_1p0c_curve_novel_at_0p8c"] = pred_l08
+                entry["l_0p8c_minus_1p0c_curve_novel_mnat"] = (pre_nov.l_opt - pred_l08) * 1e3
+        alignment_0p8c[bl] = entry
+
+    pre_holdout: dict[str, Any] = {}
+    if all(bl in fits_pre_cooldown for bl in ("1e18", "3e18", "1e19", "3e19")):
+        pre_c3 = [0.8 * 1e18, 0.8 * 3e18, 0.8 * 1e19]
+        pre_c3e19 = 0.8 * 3e19
+        for metric in ("val/loss", "val/novel_loss"):
+            if all(metric in fits_pre_cooldown[bl] for bl in ("1e18", "3e18", "1e19", "3e19")):
+                d3 = [
+                    float(fits_pre_cooldown[bl][metric].d_opt_tokens)
+                    for bl in ("1e18", "3e18", "1e19")
+                ]
+                pl = fit_power_law_tokens(pre_c3, d3)
+                pred_d = float(predict_power_law_tokens(pl, pre_c3e19))
+                obs_d = float(fits_pre_cooldown["3e19"][metric].d_opt_tokens)
+                pre_holdout[f"tokens_{metric}"] = {
+                    "fit_0p8c_1e18_1e19": pl,
+                    "pred_0p8c_3e19_tokens": pred_d,
+                    "obs_0p8c_3e19_tokens": obs_d,
+                    "rel_error_pct": float((pred_d - obs_d) / obs_d * 100.0),
+                }
+
+    box_summary: dict[str, Any] = {}
+    for flag, label in ((False, "inside_660_box"), (True, "outside_660_box")):
+        sub = [x for x in per_run_rows if bool(x["outside_lr_box"]) == flag]
+        if not sub:
+            continue
+        rmss = [
+            float(x["activations_residual_rms_final"])
+            for x in sub
+            if x["activations_residual_rms_final"] is not None
+        ]
+        biases = [
+            float(x["moe_bias_std_final"]) for x in sub if x["moe_bias_std_final"] is not None
+        ]
+        lses = [
+            float(x["logits_logsumexp_sq_final"])
+            for x in sub
+            if x["logits_logsumexp_sq_final"] is not None
+        ]
+        reps = [
+            float(x["reproj_loss_penalty"]) * 1e3
+            for x in sub
+            if x["reproj_loss_penalty"] is not None
+        ]
+        shrs = [float(x["norm_shrinkage"]) for x in sub if x["norm_shrinkage"] is not None]
+        box_summary[label] = {
+            "count": len(sub),
+            "residual_rms_min_med_max": [min(rmss), float(np.median(rmss)), max(rmss)]
+            if rmss
+            else None,
+            "moe_bias_std_min_med_max": [min(biases), float(np.median(biases)), max(biases)]
+            if biases
+            else None,
+            "logits_logsumexp_sq_min_med_max": [min(lses), float(np.median(lses)), max(lses)]
+            if lses
+            else None,
+            "reproj_loss_penalty_mnat_min_med_max": [min(reps), float(np.median(reps)), max(reps)]
+            if reps
+            else None,
+            "reproj_count": len(reps),
+            "norm_shrinkage_min_med_max": [min(shrs), float(np.median(shrs)), max(shrs)]
+            if shrs
+            else None,
+        }
+
+    return {
+        "per_run_diagnostics": per_run_rows,
+        "alignment_0p8c_vs_1p0c_curve": alignment_0p8c,
+        "pre_cooldown_holdout_3e19": pre_holdout,
+        "calibration_box_summary": box_summary,
+    }
+
+
 def analyze_receipts(
     receipts: list[dict[str, Any]],
     *,
     pilot_summary: dict[str, Any] | None = None,
+    pilot_runs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run full Reference IsoFLOPs analysis over completed receipts."""
     completed = [r for r in receipts if r.get("status") == "completed" and not r.get("is_smoke")]
@@ -551,6 +951,17 @@ def analyze_receipts(
         ]
     )
 
+    structural_cov = analyze_structural_covariates(
+        fits_by_budget=fits_seed2026,
+        receipts=completed,
+        metric="val/loss",
+    )
+    structural_cov_novel = analyze_structural_covariates(
+        fits_by_budget=fits_seed2026,
+        receipts=completed,
+        metric="val/novel_loss",
+    )
+
     # Empirical seed-42 minus seed-2026 offsets across all completed runs.
     s42_offsets_loss: list[float] = []
     s42_offsets_novel_pooled: list[float] = []
@@ -579,21 +990,65 @@ def analyze_receipts(
         ),
     }
 
-    total_gpu_hours = float(
-        sum(
-            float(
-                r.get(
-                    "cumulative_gpu_hours",
-                    float(r.get("wall_seconds", 0.0)) * float(r.get("world_size", 0)) / 3600.0,
-                )
-            )
-            for r in completed
-        )
+    cooldown_and_boundary = summarize_cooldown_and_boundary_diagnostics(
+        receipts=completed,
+        fits_seed2026=fits_seed2026,
+        fits_pre_cooldown=fits_pre_cooldown,
+        hero_projections=hero_projections,
     )
+
+    pilot_comparison = (
+        compare_against_pilot(
+            fits_seed2026=fits_seed2026,
+            fits_seed42=fits_seed42,
+            pilot_summary=pilot_summary,
+            pilot_runs=pilot_runs,
+        )
+        if (pilot_summary is not None and pilot_runs is not None)
+        else None
+    )
+
+    def _run_gpu_hours(r: dict[str, Any]) -> float:
+        return float(
+            r.get(
+                "cumulative_gpu_hours",
+                float(r.get("wall_seconds", 0.0)) * float(r.get("world_size", 0)) / 3600.0,
+            )
+        )
+
+    per_budget_gpu_hours: dict[str, dict[str, Any]] = {}
+    for bl in ("1e18", "3e18", "1e19", "3e19"):
+        sub = [r for r in completed if r["spec"]["budget_label"] == bl]
+        if sub:
+            core_sub = [r for r in sub if not str(r.get("run_id", "")).startswith("ext-")]
+            ext_sub = [r for r in sub if str(r.get("run_id", "")).startswith("ext-")]
+            per_budget_gpu_hours[bl] = {
+                "n_runs": len(sub),
+                "total_gpu_hours": float(sum(_run_gpu_hours(r) for r in sub)),
+                "core_gpu_hours": float(sum(_run_gpu_hours(r) for r in core_sub)),
+                "extension_gpu_hours": float(sum(_run_gpu_hours(r) for r in ext_sub)),
+            }
+
+    total_gpu_hours = float(sum(_run_gpu_hours(r) for r in completed))
+
+    ext_runs = [r for r in completed if str(r.get("run_id", "")).startswith("ext-")]
+    core_only_sensitivity: dict[str, Any] | None = None
+    if ext_runs:
+        core_only_recs = [r for r in completed if not str(r.get("run_id", "")).startswith("ext-")]
+        core_res = analyze_receipts(core_only_recs)
+        core_only_sensitivity = {
+            "completed_runs": core_res["completed_runs"],
+            "total_realized_gpu_hours": core_res["total_realized_gpu_hours"],
+            "parabolas_3e18": core_res["parabolas_seed2026"].get("3e18"),
+            "holdout_3e19": core_res["holdout_3e19"],
+            "hero_1e22_projections": core_res["hero_1e22_projections"],
+            "odd64_parity_contrast": core_res["odd64_parity_contrast"],
+        }
 
     return {
         "completed_runs": len(completed),
         "total_realized_gpu_hours": total_gpu_hours,
+        "per_budget_gpu_hours": per_budget_gpu_hours,
         "historical_noise_baselines": {
             "val_loss_single_run_sd_mnat": HISTORICAL_SEED_SD_VAL_LOSS * 1e3,
             "novel_pooled_single_run_sd_mnat": HISTORICAL_SEED_SD_NOVEL_POOLED * 1e3,
@@ -618,27 +1073,42 @@ def analyze_receipts(
             "val/loss": odd64_val_loss,
             "val/novel_loss": odd64_novel,
         },
+        "structural_covariates": {
+            "val/loss": structural_cov,
+            "val/novel_loss": structural_cov_novel,
+        },
         "seed42_vs_seed2026_offset": seed_offset_summary,
-        "pilot_summary_loaded": pilot_summary is not None,
+        "cooldown_and_boundary_diagnostics": cooldown_and_boundary,
+        "pilot_comparison": pilot_comparison,
+        "core_only_sensitivity": core_only_sensitivity,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyze Issue #661 Reference IsoFLOPs receipts")
     parser.add_argument("--receipts-dir", type=Path, required=True)
-    parser.add_argument("--pilot-summary", type=Path, default=None)
+    parser.add_argument("--pilot-evidence-dir", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
 
     receipts = [
         json.loads(p.read_text(encoding="utf-8")) for p in sorted(args.receipts_dir.glob("*.json"))
     ]
-    pilot_summary = (
-        json.loads(args.pilot_summary.read_text(encoding="utf-8"))
-        if args.pilot_summary is not None and args.pilot_summary.is_file()
-        else None
+    pilot_summary = None
+    pilot_runs = None
+    if args.pilot_evidence_dir is not None and args.pilot_evidence_dir.is_dir():
+        ps_path = args.pilot_evidence_dir / "summary_metrics.json"
+        w1_dir = args.pilot_evidence_dir / "w1_unmodified"
+        if ps_path.is_file() and w1_dir.is_dir():
+            pilot_summary = json.loads(ps_path.read_text(encoding="utf-8"))
+            pilot_runs = [
+                json.loads(p.read_text(encoding="utf-8")) for p in sorted(w1_dir.glob("*.json"))
+            ]
+    analysis = analyze_receipts(
+        receipts,
+        pilot_summary=pilot_summary,
+        pilot_runs=pilot_runs,
     )
-    analysis = analyze_receipts(receipts, pilot_summary=pilot_summary)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(analysis, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote analysis to {args.out} ({analysis['completed_runs']} completed runs)")

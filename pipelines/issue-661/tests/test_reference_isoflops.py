@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -765,3 +766,155 @@ def test_wandb_verify_handles_none_step_and_backfills_telemetry(tmp_path: Path) 
     assert state_box["summary"]["moe/bias_std"] == pytest.approx(1.25)
     assert state_box["summary"]["activations/residual_rms"] == pytest.approx(12.4)
     assert state_box["summary"]["logits/logsumexp_sq"] == pytest.approx(45.7)
+
+
+def test_expanded_analysis_covariates_cooldown_core_sensitivity_and_pilot_comparison() -> None:
+    """Exercise structural covariates, cooldown/boundary diagnostics, core-only sensitivity, and pilot comparison."""
+    from reference_isoflops.analysis import analyze_receipts
+    from reference_isoflops.spec import build_endpoint_extension_spec, build_production_manifest
+
+    specs = build_production_manifest() + [
+        build_endpoint_extension_spec(budget_label="3e18", side="low")
+    ]
+    d_opt_true = {"1e18": 10e9, "3e18": 22e9, "1e19": 50e9, "3e19": 120e9}
+    l_opt_true = {"1e18": 1.172, "3e18": 1.158, "1e19": 1.132, "3e19": 1.097}
+    nov_opt_true = {"1e18": 1.184, "3e18": 1.172, "1e19": 1.159, "3e19": 1.147}
+
+    receipts: list[dict[str, Any]] = []
+    for sp in specs:
+        bl = sp.budget_label
+        toks = float(sp.realized_tokens)
+        dx = math.log10(toks / d_opt_true[bl])
+        dl = float(sp.hidden_size) / float(sp.num_hidden_layers)
+        # Inject exact +0.12 mnat per unit (d/L - 89.0) sawtooth plus -0.50 mnat odd-64 offset.
+        tooth = 0.00012 * (dl - 89.0) + (-0.00050 if sp.hidden_size % 128 == 64 else 0.0)
+        vl = l_opt_true[bl] + 0.025 * (dx**2) + tooth
+        vn = nov_opt_true[bl] + 0.020 * (dx**2) + 0.8 * tooth
+        vp = vn + 0.001
+        pre_dx = math.log10((0.8 * toks) / (0.8 * d_opt_true[bl]))
+        pre_vl = l_opt_true[bl] + 0.015 + 0.025 * (pre_dx**2)
+        pre_vn = nov_opt_true[bl] + 0.011 + 0.020 * (pre_dx**2)
+        receipts.append(
+            {
+                "run_id": sp.run_id,
+                "budget_label": bl,
+                "hidden_size": sp.hidden_size,
+                "status": "completed",
+                "is_smoke": False,
+                "spec": asdict(sp),
+                "total_tokens": sp.realized_tokens,
+                "wall_seconds": 600.0,
+                "world_size": sp.world_size,
+                "cumulative_gpu_hours": 10.0,
+                "final_val": {
+                    "val/loss": vl,
+                    "val/domain_loss": vl - 0.015,
+                    "val/novel_loss": vn,
+                    "val/homologous_loss": vl - 0.017,
+                    "val/10to1/tier/novel/pooled_loss": vp,
+                    "val/10to1/domain/prokaryotes/loss": vl - 0.04,
+                    "val/10to1/domain/eukaryotes/loss": vl + 0.03,
+                    "val/10to1/domain/viruses/loss": vl - 0.02,
+                },
+                "final_val_seed42": {
+                    "val/loss": vl + 0.00004,
+                    "val/10to1/tier/novel/pooled_loss": vp - 0.0006,
+                },
+                "pre_cooldown_val": {
+                    "val/loss": pre_vl,
+                    "val/novel_loss": pre_vn,
+                },
+                "lr_diagnostics": {
+                    "reproj_loss_penalty": 0.005,
+                    "norm_shrinkage": 0.05,
+                },
+                "stability": {
+                    "moe/bias_std": {"final": 1.0},
+                    "activations/residual_rms": {"final": 15.0},
+                    "logits/logsumexp_sq": {"final": 5.0},
+                },
+                "throughput": {
+                    "peak_mem_gb": 50.0,
+                    "median_mfu_percent": 10.0,
+                },
+            }
+        )
+
+    # Synthetic Pilot #643 evidence covering all 4 matched budgets + 1e20 anchor.
+    pilot_summary: dict[str, Any] = {
+        "parabolas": {
+            "primary_10_1_all": {},
+            "primary_10_1_d128": {},
+            "tier_novel_all": {},
+        }
+    }
+    pilot_runs: list[dict[str, Any]] = []
+    for bl, c_val, l_off in (
+        ("1e18", 1e18, 0.003),
+        ("3e18", 3e18, 0.004),
+        ("1e19", 1e19, 0.010),
+        ("3e19", 3e19, 0.020),
+    ):
+        pilot_summary["parabolas"]["primary_10_1_all"][bl] = {
+            "d_opt_tokens": d_opt_true[bl] * 0.85,
+            "loss_opt": l_opt_true[bl] + l_off,
+        }
+        pilot_summary["parabolas"]["primary_10_1_d128"][bl] = {
+            "d_opt_tokens": d_opt_true[bl] * 0.80,
+            "loss_opt": l_opt_true[bl] + l_off,
+        }
+        pilot_summary["parabolas"]["tier_novel_all"][bl] = {
+            "d_opt_tokens": d_opt_true[bl] * 0.85,
+            "loss_opt": nov_opt_true[bl] + 0.005,
+        }
+        for w in (256, 384, 512, 640, 768):
+            toks = c_val / (1.0e8 * ((w / 384.0) ** 3))
+            dx = math.log10(toks / (d_opt_true[bl] * 0.85))
+            pilot_runs.append(
+                {
+                    "spec": {"budget_flops": c_val, "hidden_size": w},
+                    "total_tokens": toks,
+                    "primary_loss": l_opt_true[bl] + l_off + 0.025 * (dx**2),
+                    "final_step": 15000,
+                }
+            )
+    pilot_summary["parabolas"]["primary_10_1_all"]["1e20"] = {
+        "d_opt_tokens": 1.76e11,
+        "loss_opt": 1.09,
+    }
+    pilot_summary["parabolas"]["primary_10_1_d128"]["1e20"] = {
+        "d_opt_tokens": 1.65e11,
+        "loss_opt": 1.09,
+    }
+
+    out = analyze_receipts(receipts, pilot_summary=pilot_summary, pilot_runs=pilot_runs)
+    assert out["completed_runs"] == 29
+    assert out["total_realized_gpu_hours"] == pytest.approx(290.0)
+    assert out["per_budget_gpu_hours"]["3e18"]["n_runs"] == 8
+    assert out["per_budget_gpu_hours"]["3e18"]["extension_gpu_hours"] == pytest.approx(10.0)
+
+    # Structural covariates recover positive d/L slope and negative odd-64 offset.
+    cov_vl = out["structural_covariates"]["val/loss"]
+    assert cov_vl["d_over_l_univariate"]["pearson_r"] > 0.5
+    assert cov_vl["joint_dl_plus_odd64"]["beta_d_over_l_mnat"] > 0.05
+    assert cov_vl["joint_dl_plus_odd64"]["beta_odd64_mnat"] < -0.2
+    assert cov_vl["joint_dl_plus_odd64"]["r2"] > 0.7
+
+    # Cooldown and boundary summary populated cleanly.
+    cbd = out["cooldown_and_boundary_diagnostics"]
+    assert "tokens_val/novel_loss" in cbd["pre_cooldown_holdout_3e19"]
+    assert cbd["calibration_box_summary"]["inside_660_box"]["count"] > 0
+    assert cbd["calibration_box_summary"]["outside_660_box"]["count"] > 0
+
+    # Core-only sensitivity excludes the single ext- run.
+    core_sens = out["core_only_sensitivity"]
+    assert core_sens is not None
+    assert core_sens["completed_runs"] == 28
+    assert core_sens["total_realized_gpu_hours"] == pytest.approx(280.0)
+
+    # Pilot comparison yields negative seed-42 deltas across all 4 budgets.
+    pc = out["pilot_comparison"]
+    assert pc is not None
+    for bl in ("1e18", "3e18", "1e19", "3e19"):
+        assert pc["per_budget"][bl]["delta_val_loss_seed42_mnat"] < 0.0
+        assert pc["per_budget"][bl]["delta_tier_novel_seed42_mnat"] < 0.0
