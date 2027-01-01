@@ -592,6 +592,27 @@
       "wandb_run_id": "mdna-exp661-c3e19-d832"
     },
     {
+      "expected_steps": 43833,
+      "missing_summary_keys": [],
+      "run_id": "ext-c1e19-d256",
+      "sampled_history_rows": 20,
+      "state": "finished",
+      "summary_metrics": {
+        "activations/residual_rms": 7.080642488282755,
+        "logits/logsumexp_sq": 5.167160352071126,
+        "moe/bias_std": 0.4644172787666321,
+        "val/10to1/tier/novel/pooled_loss": 1.1735993531927567,
+        "val/domain_loss": 1.1304216410818406,
+        "val/homologous_loss": 1.1288730381359595,
+        "val/loss": 1.1494176154778932,
+        "val/novel_loss": 1.1738006133174215
+      },
+      "summary_step": 43832,
+      "url": "https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/mdna-exp661-ext-c1e19-d256",
+      "verified": true,
+      "wandb_run_id": "mdna-exp661-ext-c1e19-d256"
+    },
+    {
       "expected_steps": 33799,
       "missing_summary_keys": [],
       "run_id": "ext-c1e19-d320",
@@ -676,6 +697,6 @@
       "wandb_run_id": "mdna-exp661-ext-c3e19-d384"
     }
   ],
-  "total_count": 32,
-  "verified_count": 32
+  "total_count": 33,
+  "verified_count": 33
 }

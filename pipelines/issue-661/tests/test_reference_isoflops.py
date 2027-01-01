@@ -1122,10 +1122,10 @@ def test_multi_epoch_sensitivity_compares_3e19_with_and_without_gt_300b() -> Non
         json.loads(rp.read_text(encoding="utf-8")) for rp in sorted(receipts_dir.glob("*.json"))
     ]
     out = analyze_receipts(receipts)
-    assert out["completed_runs"] == 32
+    assert out["completed_runs"] == 33
     ms = out["multi_epoch_sensitivity"]
     assert ms is not None
-    assert ms["single_epoch_completed_runs"] == 30
+    assert ms["single_epoch_completed_runs"] == 31
     assert [r["run_id"] for r in ms["multi_epoch_runs"]] == [
         "ext-c3e19-d320",
         "ext-c3e19-d384",

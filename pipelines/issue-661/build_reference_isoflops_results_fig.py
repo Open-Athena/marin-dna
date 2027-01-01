@@ -39,6 +39,7 @@ LOW_STEP_WATCH = {
 EXT_POINTS: set[tuple[str, int]] = {
     ("3e18", 256),
     ("1e19", 320),
+    ("1e19", 256),
     ("3e19", 384),
     ("3e19", 320),
 }
@@ -121,7 +122,7 @@ def build_figure() -> Path:
     axC, axD = axes[1, 0], axes[1, 1]
 
     # ==========================================================================
-    # PANEL A: Centered IsoFLOP Curves — Reference (32 Runs) vs. Pilot (#643)
+    # PANEL A: Centered IsoFLOP Curves — Reference (33 Runs) vs. Pilot (#643)
     # ==========================================================================
     pilot_res_by_bud: dict[str, list[tuple[int, float, int]]] = {}
     for bk, C in zip(BUD_KEYS, BUD_VALS):
@@ -227,7 +228,7 @@ def build_figure() -> Path:
     right_lbls = {
         "1e18": (27.58e9, 1.1765, "d=256"),
         "3e18": (82.73e9, 1.1638, "d=256 (ext)"),
-        "1e19": (141.76e9, 1.1308, "d=320 (ext)"),
+        "1e19": (275.77e9, 1.1500, "d=256 (ext)"),
         "3e19": (425.29e9, 1.1125, "d=320\n(1.42 ep)"),
     }
     for bk in BUD_KEYS:
@@ -1003,10 +1004,11 @@ def build_figure() -> Path:
     )
     tot_gh = analysis["total_realized_gpu_hours"]
     n_runs = analysis["completed_runs"]
+    n_ext = n_runs - 28
     fig.text(
         0.5,
         0.956,
-        f"{n_runs} WSD runs (28 core + 4 narrow extensions, {tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19",
+        f"{n_runs} WSD runs (28 core + {n_ext} narrow extensions, {tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19",
         ha="center",
         va="top",
         fontsize=8.6,

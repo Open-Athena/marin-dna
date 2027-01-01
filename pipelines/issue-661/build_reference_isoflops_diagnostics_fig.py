@@ -77,10 +77,19 @@ def build_figure() -> Path:
         else:
             axA.scatter([xv], [yv], s=44, color=col, edgecolors="black", lw=0.55, zorder=5)
 
+    r_1e19_384 = next(
+        p["residual_mnat"] for p in pts if p["budget"] == "1e19" and p["width"] == 384
+    )
+    r_3e19_384 = next(
+        p["residual_mnat"] for p in pts if p["budget"] == "3e19" and p["width"] == 384
+    )
+    r_1e19_320 = next(
+        p["residual_mnat"] for p in pts if p["budget"] == "1e19" and p["width"] == 320
+    )
     axA.annotate(
         "d=320 (L=4)\nd/L=80.0",
-        xy=(80.1, -1.95),
-        xytext=(83.4, -2.35),
+        xy=(80.12, r_1e19_320 + 0.12),
+        xytext=(83.4, -2.65),
         fontsize=6.6,
         color="#333333",
         ha="left",
@@ -88,9 +97,9 @@ def build_figure() -> Path:
         arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.8},
     )
     axA.annotate(
-        "d=384 (L=4, d/L=96)\n+3.3m (1e19), +4.2m (3e19)",
-        xy=(96.0, 4.02),
-        xytext=(91.3, 4.18),
+        f"d=384 (L=4, d/L=96)\n{r_1e19_384:+.1f}m (1e19), {r_3e19_384:+.1f}m (3e19)",
+        xy=(96.0, r_3e19_384 - 0.10),
+        xytext=(91.3, 4.22),
         fontsize=5.9,
         color="#b84a00",
         fontweight="bold",
@@ -123,7 +132,7 @@ def build_figure() -> Path:
     )
 
     axA.set_xlim(78.5, 97.5)
-    axA.set_ylim(-2.85, 4.85)
+    axA.set_ylim(-3.25, 4.95)
     axA.set_xlabel("Aspect Ratio d / L (hidden_size / layers)", fontsize=9.0)
     axA.set_ylabel("val/loss Parabola Residual (mnat)", fontsize=9.0)
     axA.set_title("A. Integer-Depth Aspect-Ratio Sawtooth", pad=7)
