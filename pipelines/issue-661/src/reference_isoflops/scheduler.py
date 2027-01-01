@@ -24,7 +24,7 @@ from reference_isoflops.submit import (
 
 log = logging.getLogger(__name__)
 
-_ACTIVE_STATE_FILTERS: tuple[str, ...] = ("running", "pending", "building")
+_ACTIVE_STATE_FILTERS: tuple[str, ...] = ("running", "pending", "building", "submitted")
 _ACTIVE_JOB_STATES: frozenset[str] = frozenset(
     {
         "JOB_STATE_RUNNING",
@@ -58,7 +58,15 @@ class ActiveJobRecord:
     cluster: str
     priority: str
     gpu_count: int
-    task_states: tuple[str, ...] = ()
+    task_state_counts: tuple[tuple[str, int], ...] = ()
+
+    @property
+    def building_tasks(self) -> int:
+        return sum(
+            cnt
+            for st, cnt in self.task_state_counts
+            if st.lower() in ("building", "task_state_building")
+        )
 
 
 @dataclass(frozen=True)
@@ -105,6 +113,51 @@ def _priority_from_band(band: str) -> str:
     if "SCAVENGER" in b:
         return "scavenger"
     return "batch"
+
+
+def parse_active_job_record(
+    *,
+    job_id: str,
+    state: str,
+    detail: dict[str, Any],
+) -> ActiveJobRecord:
+    """Parse exact multi-replica GPU count and task_state_counts from Iris get-job-status."""
+    job_obj = detail.get("job", {}) if isinstance(detail.get("job"), dict) else {}
+    req_obj = detail.get("request", {}) if isinstance(detail.get("request"), dict) else {}
+
+    def _extract_gpu_count(container: dict[str, Any]) -> int:
+        res = container.get("resources")
+        if not isinstance(res, dict):
+            return 0
+        dev = res.get("device")
+        if not isinstance(dev, dict):
+            return 0
+        gpu = dev.get("gpu")
+        if not isinstance(gpu, dict):
+            return 0
+        return int(gpu.get("count") or 0)
+
+    gpu_per_task = _extract_gpu_count(job_obj) or _extract_gpu_count(req_obj)
+    raw_task_count = int(job_obj.get("task_count") or 0)
+    raw_replicas = int(req_obj.get("replicas") or 0)
+    task_count = max(1, raw_task_count, raw_replicas)
+
+    raw_counts = job_obj.get("task_state_counts")
+    task_state_counts: list[tuple[str, int]] = []
+    if isinstance(raw_counts, dict):
+        for k, v in sorted(raw_counts.items()):
+            if isinstance(v, (int, float)) and int(v) > 0:
+                task_state_counts.append((str(k), int(v)))
+
+    band = str(req_obj.get("priority_band", ""))
+    return ActiveJobRecord(
+        job_id=job_id,
+        state=state,
+        cluster=str(job_obj.get("cluster", "")),
+        priority=_priority_from_band(band),
+        gpu_count=gpu_per_task * task_count,
+        task_state_counts=tuple(task_state_counts),
+    )
 
 
 def fetch_peer_capacities(
@@ -204,25 +257,7 @@ def fetch_active_user_jobs(
         job_id = str(entry["job_id"])
         state = str(entry["state"])
         detail = rpc_fn("get-job-status", {"job_id": job_id})
-        job_obj = detail.get("job", {})
-        req_obj = detail.get("request", {})
-        gpu_per_task = int(
-            job_obj.get("resources", {}).get("device", {}).get("gpu", {}).get("count", 0) or 0
-        )
-        task_count = max(1, int(job_obj.get("task_count", 1) or 1))
-        band = str(req_obj.get("priority_band", ""))
-        tasks_raw = list(job_obj.get("tasks", []))
-        task_states = tuple(str(t.get("state", "")) for t in tasks_raw if isinstance(t, dict))
-        active.append(
-            ActiveJobRecord(
-                job_id=job_id,
-                state=state,
-                cluster=str(job_obj.get("cluster", "")),
-                priority=_priority_from_band(band),
-                gpu_count=gpu_per_task * task_count,
-                task_states=task_states,
-            )
-        )
+        active.append(parse_active_job_record(job_id=job_id, state=state, detail=detail))
     return active
 
 
@@ -336,29 +371,47 @@ def plan_next_submissions(
     return plans
 
 
-def _load_scheduler_state(bus: BusClient) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
+def _load_scheduler_state(bus: BusClient) -> tuple[dict[str, int], dict[str, list[str]]]:
     raw = bus.read_json("scheduler_state.json") or {}
     attempts = {str(k): int(v) for k, v in raw.get("attempt_counts", {}).items()}
-    failed = {str(k): int(v) for k, v in raw.get("failed_attempts", {}).items()}
-    last_fail_seen = {str(k): int(v) for k, v in raw.get("last_failed_attempt_seen", {}).items()}
-    return attempts, failed, last_fail_seen
+    seen_failures = {
+        str(k): [str(tok) for tok in v]
+        for k, v in raw.get("seen_failure_ids", {}).items()
+        if isinstance(v, list)
+    }
+    return attempts, seen_failures
 
 
 def _save_scheduler_state(
     bus: BusClient,
     *,
     attempt_counts: dict[str, int],
-    failed_attempts: dict[str, int],
-    last_failed_attempt_seen: dict[str, int],
+    seen_failure_ids: dict[str, list[str]],
 ) -> None:
     bus.write_json(
         "scheduler_state.json",
         {
             "attempt_counts": attempt_counts,
-            "failed_attempts": failed_attempts,
-            "last_failed_attempt_seen": last_failed_attempt_seen,
+            "seen_failure_ids": seen_failure_ids,
         },
     )
+
+
+def _collect_distinct_failure_ids(
+    bus: BusClient,
+    *,
+    run_id: str,
+    existing_ids: set[str],
+) -> set[str]:
+    """Deduplicate failure records strictly by unique failure_id under runs/<run_id>/errors/."""
+    merged = set(existing_ids)
+    for rel in bus.list_json(f"runs/{run_id}/errors"):
+        payload = bus.read_json(rel)
+        if payload is None:
+            continue
+        fid = str(payload.get("failure_id") or rel)
+        merged.add(fid)
+    return merged
 
 
 def run_scheduler_once(
@@ -383,12 +436,15 @@ def run_scheduler_once(
         if raw is not None:
             specs.append(IsoFlopRunSpec.from_dict(raw))
 
-    attempt_counts, failed_attempts, last_failed_attempt_seen = _load_scheduler_state(bus)
+    attempt_counts, seen_failure_lists = _load_scheduler_state(bus)
+    seen_failure_sets: dict[str, set[str]] = {k: set(v) for k, v in seen_failure_lists.items()}
     state_dirty = False
+
+    active_jobs = fetch_active_user_jobs(user=user, rpc_fn=rpc_fn)
+    peers = fetch_peer_capacities(allowed_peers=allowed_peers, rpc_fn=rpc_fn)
 
     completed_ids: set[str] = set()
     diverged_ids: set[str] = set()
-    failed_capped_ids: set[str] = set()
     for rel in bus.list_json("results"):
         res = bus.read_json(rel)
         if res is None:
@@ -400,17 +456,29 @@ def run_scheduler_once(
         elif status == "diverged":
             diverged_ids.add(run_id)
         elif status == "failed":
-            cur_attempt = attempt_counts.get(run_id, 1)
-            if cur_attempt > last_failed_attempt_seen.get(run_id, 0):
-                failed_attempts[run_id] = failed_attempts.get(run_id, 0) + 1
-                last_failed_attempt_seen[run_id] = cur_attempt
+            # Legacy compatibility: deduplicate strictly by failure_id if present in results/.
+            fid = str(res.get("failure_id") or f"legacy:{rel}")
+            prev = seen_failure_sets.setdefault(run_id, set())
+            if fid not in prev:
+                prev.add(fid)
                 state_dirty = True
-            if failed_attempts.get(run_id, 0) >= max_failed_attempts:
-                failed_capped_ids.add(run_id)
+
+    failed_capped_ids: set[str] = set()
+    for spec in specs:
+        rid = spec.run_id
+        if rid in completed_ids or rid in diverged_ids:
+            continue
+        if _is_run_active(rid, active_jobs, user=user):
+            continue
+        prev = seen_failure_sets.get(rid, set())
+        updated = _collect_distinct_failure_ids(bus, run_id=rid, existing_ids=prev)
+        if updated != prev:
+            seen_failure_sets[rid] = updated
+            state_dirty = True
+        if len(updated) >= max_failed_attempts:
+            failed_capped_ids.add(rid)
 
     terminal_ids = completed_ids | diverged_ids | failed_capped_ids
-    active_jobs = fetch_active_user_jobs(user=user, rpc_fn=rpc_fn)
-    peers = fetch_peer_capacities(allowed_peers=allowed_peers, rpc_fn=rpc_fn)
 
     plans = plan_next_submissions(
         specs=specs,
@@ -468,8 +536,7 @@ def run_scheduler_once(
                     _save_scheduler_state(
                         bus,
                         attempt_counts=attempt_counts,
-                        failed_attempts=failed_attempts,
-                        last_failed_attempt_seen=last_failed_attempt_seen,
+                        seen_failure_ids={k: sorted(v) for k, v in seen_failure_sets.items()},
                     )
                     state_dirty = False
             submitted.append(entry)
@@ -478,8 +545,7 @@ def run_scheduler_once(
             _save_scheduler_state(
                 bus,
                 attempt_counts=attempt_counts,
-                failed_attempts=failed_attempts,
-                last_failed_attempt_seen=last_failed_attempt_seen,
+                seen_failure_ids={k: sorted(v) for k, v in seen_failure_sets.items()},
             )
 
     return {
@@ -494,9 +560,7 @@ def run_scheduler_once(
             j.gpu_count for j in active_jobs if j.priority == "interactive"
         ),
         "active_batch_gpus": sum(j.gpu_count for j in active_jobs if j.priority == "batch"),
-        "active_building_jobs": [
-            j.job_id for j in active_jobs if "TASK_STATE_BUILDING" in j.task_states
-        ],
+        "active_building_jobs": [j.job_id for j in active_jobs if j.building_tasks > 0],
         "planned_or_submitted": submitted,
     }
 

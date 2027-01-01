@@ -22,6 +22,7 @@ from collections import defaultdict
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pyarrow.parquet as pq
 import torch
@@ -71,6 +72,13 @@ from reference_isoflops.spec import BRIDGE_EVAL_SEED, IsoFlopRunSpec
 PREEMPT_EXIT_CODE = 75
 WANDB_FORGE_BASE_URL = "https://api.forge.coreweave.com"
 _REQUIRED_VAL_COLUMNS = ("window_id", "stratum", "text", "bp", "homology_tier")
+_REQUIRED_VAL_SUFFIXES = (
+    "loss",
+    "domain_loss",
+    "novel_loss",
+    "homologous_loss",
+    "10to1/tier/novel/pooled_loss",
+)
 _NON_DIVERGENCE_EXC_TYPES = (
     OSError,
     TimeoutError,
@@ -91,6 +99,13 @@ def classify_run_exception(exc: BaseException) -> str:
     if _DIVERGENCE_WORD_RE.search(str(exc)):
         return "diverged"
     return "failed"
+
+
+def build_failure_token() -> str:
+    """Build a filesystem/S3-safe unique failure token per distinct failed attempt."""
+    job_id = os.environ.get("IRIS_JOB_ID", "").strip().strip("/")
+    safe_job = re.sub(r"[^A-Za-z0-9._-]+", "_", job_id) if job_id else socket.gethostname()
+    return f"{safe_job}-{int(time.time())}-{uuid4().hex[:8]}"
 
 
 def ensure_python_include_path() -> None:
@@ -122,6 +137,21 @@ def read_jsonl_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def resolve_resume_start_step(
+    train_out: dict[str, Any] | None,
+    new_rows: list[dict[str, Any]],
+) -> int | None:
+    """Resolve resume start step from train_out or, on exception, from first logged new step."""
+    if isinstance(train_out, dict):
+        raw_start = train_out.get("start_step")
+        if isinstance(raw_start, int) and not isinstance(raw_start, bool):
+            return int(raw_start)
+    for row in new_rows:
+        if "step" in row:
+            return int(row["step"])
+    return None
+
+
 def merge_resumed_step_rows(
     pre_resume_rows: list[dict[str, Any]],
     new_rows: list[dict[str, Any]],
@@ -146,6 +176,14 @@ def _finite_float(val: Any) -> float | None:
     if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
         return float(val)
     return None
+
+
+def _is_non_finite_number(val: Any) -> bool:
+    return (
+        isinstance(val, (int, float))
+        and not isinstance(val, bool)
+        and not math.isfinite(float(val))
+    )
 
 
 def _metric_series(rows: list[dict[str, Any]], key: str) -> list[float]:
@@ -205,12 +243,16 @@ def summarize_telemetry(
         last_diag = dict(lr_diagnostics_out[-1])
         lr_diag_summary = {
             "window": last_diag.get("window_name"),
-            "target_step": last_diag.get("target_step"),
+            "step": int(last_diag["step"]) if last_diag.get("step") is not None else None,
             "reproj_loss_penalty": _finite_float(last_diag.get("reproj_loss_penalty")),
             "norm_shrinkage": _finite_float(last_diag.get("norm_shrinkage")),
-            "probe_loss_live": _finite_float(last_diag.get("probe_loss_live")),
-            "probe_loss_merged": _finite_float(last_diag.get("probe_loss_merged")),
-            "probe_loss_reproj": _finite_float(last_diag.get("probe_loss_reproj")),
+            "loss_noreproj": _finite_float(last_diag.get("loss_noreproj")),
+            "loss_reproj": _finite_float(last_diag.get("loss_reproj")),
+            "num_probe_windows": (
+                int(last_diag["num_probe_windows"])
+                if last_diag.get("num_probe_windows") is not None
+                else None
+            ),
             "count": len(lr_diagnostics_out),
         }
     else:
@@ -331,17 +373,84 @@ def extract_val_from_metrics_row(
     }
 
 
-def _all_finite_val(val_dict: dict[str, Any], prefix: str = "val") -> bool:
-    for suffix in (
-        "loss",
-        "domain_loss",
-        "novel_loss",
-        "homologous_loss",
-        "10to1/tier/novel/pooled_loss",
-    ):
+def _all_finite_val(val_dict: dict[str, Any] | None, prefix: str = "val") -> bool:
+    if not isinstance(val_dict, dict):
+        return False
+    for suffix in _REQUIRED_VAL_SUFFIXES:
         if _finite_float(val_dict.get(f"{prefix}/{suffix}")) is None:
             return False
     return True
+
+
+def _has_non_finite_val(val_dict: dict[str, Any] | None, prefix: str = "val") -> bool:
+    if not isinstance(val_dict, dict):
+        return False
+    for suffix in _REQUIRED_VAL_SUFFIXES:
+        if _is_non_finite_number(val_dict.get(f"{prefix}/{suffix}")):
+            return True
+    return False
+
+
+def classify_completion_status(
+    *,
+    completed_steps: int,
+    total_steps: int,
+    start_step: int,
+    decay_start_step: int,
+    non_finite_train_steps: int,
+    enable_validation: bool,
+    enable_pre_cooldown_eval: bool,
+    enable_seed42_bridge: bool,
+    final_val: dict[str, Any] | None,
+    pre_cooldown_val: dict[str, Any] | None,
+    final_val_seed42: dict[str, Any] | None,
+) -> tuple[str, bool]:
+    """Classify terminal vs retryable completion status cleanly without false divergence."""
+    val_ok = (not enable_validation) or _all_finite_val(final_val)
+    bridge_ok = (not enable_seed42_bridge) or _all_finite_val(final_val_seed42)
+
+    pre_missing_after_crash = False
+    if enable_pre_cooldown_eval:
+        if _all_finite_val(pre_cooldown_val):
+            pre_ok = True
+        elif start_step >= decay_start_step and pre_cooldown_val is None:
+            # Hard node crash (SIGKILL) past 0.8T before S3 persist; never discard a completed run.
+            pre_ok = True
+            pre_missing_after_crash = True
+        else:
+            pre_ok = False
+    else:
+        pre_ok = True
+
+    if non_finite_train_steps > 0 or _has_non_finite_val(final_val):
+        return "diverged", pre_missing_after_crash
+    if completed_steps != total_steps or not (val_ok and pre_ok and bridge_ok):
+        return "failed", pre_missing_after_crash
+    return "completed", pre_missing_after_crash
+
+
+def _recover_pre_cooldown_from_wandb(
+    *,
+    run_path: str,
+    api_key: str,
+    decay_start_step: int,
+) -> dict[str, Any] | None:
+    """Best-effort recovery of 0.8T pre-cooldown val metrics from W&B history after a hard crash."""
+    try:
+        import wandb
+
+        api = wandb.Api(api_key=api_key, overrides={"base_url": WANDB_FORGE_BASE_URL})
+        run = api.run(run_path)
+        target_step = decay_start_step - 1
+        for row in run.history(samples=2000, pandas=False):
+            step_val = row.get("_step")
+            if step_val is not None and int(step_val) == target_step and "val/loss" in row:
+                return extract_val_from_metrics_row(
+                    dict(row), completed_step=decay_start_step, prefix="val"
+                )
+    except Exception:  # noqa: BLE001 (wandb.errors.Error inherits Exception)
+        return None
+    return None
 
 
 def _cache_path_for_uri(uri: str, cache_dir: Path) -> Path:
@@ -757,12 +866,7 @@ def run_one_spec(
     finally:
         if rank == 0:
             new_rows = read_jsonl_rows(metrics_path) if metrics_path.is_file() else []
-            raw_start = train_out.get("start_step") if isinstance(train_out, dict) else None
-            resume_start = (
-                int(raw_start)
-                if isinstance(raw_start, int) and not isinstance(raw_start, bool)
-                else None
-            )
+            resume_start = resolve_resume_start_step(train_out, new_rows)
             merged = merge_resumed_step_rows(
                 pre_resume_rows,
                 new_rows,
@@ -877,6 +981,17 @@ def run_one_spec(
                         row, completed_step=spec.decay_start_step, prefix="val"
                     )
                     break
+        if (
+            pre_cooldown_val is None
+            and spec.enable_wandb
+            and wandb_api_key
+            and train_out.get("wandb_run_path")
+        ):
+            pre_cooldown_val = _recover_pre_cooldown_from_wandb(
+                run_path=str(train_out["wandb_run_path"]),
+                api_key=wandb_api_key,
+                decay_start_step=spec.decay_start_step,
+            )
 
     final_val = final_val_from_run
     if final_val is None and bridge_out is not None and "seed2026_reload_val" in bridge_out:
@@ -946,22 +1061,20 @@ def run_one_spec(
             wandb_check["error"] = f"{type(exc).__name__}: {exc}"
 
     completed_steps = int(train_out["final_step"])
-    val_ok = (not spec.enable_validation) or (final_val is not None and _all_finite_val(final_val))
-    pre_ok = (not spec.enable_pre_cooldown_eval) or (
-        pre_cooldown_val is not None and _all_finite_val(pre_cooldown_val)
+    start_step = int(train_out.get("start_step", 0))
+    status, pre_missing_after_crash = classify_completion_status(
+        completed_steps=completed_steps,
+        total_steps=spec.total_steps,
+        start_step=start_step,
+        decay_start_step=spec.decay_start_step,
+        non_finite_train_steps=int(telemetry.get("non_finite_train_loss_steps", 0)),
+        enable_validation=spec.enable_validation,
+        enable_pre_cooldown_eval=spec.enable_pre_cooldown_eval,
+        enable_seed42_bridge=spec.enable_seed42_bridge,
+        final_val=final_val,
+        pre_cooldown_val=pre_cooldown_val,
+        final_val_seed42=final_val_seed42,
     )
-    bridge_ok = (not spec.enable_seed42_bridge) or (
-        final_val_seed42 is not None and _all_finite_val(final_val_seed42)
-    )
-    non_finite_steps = int(telemetry.get("non_finite_train_loss_steps", 0))
-    if (
-        completed_steps != spec.total_steps
-        or non_finite_steps > 0
-        or not (val_ok and pre_ok and bridge_ok)
-    ):
-        status = "diverged" if (non_finite_steps > 0 or not val_ok) else "failed"
-    else:
-        status = "completed"
 
     receipt = {
         "run_id": spec.run_id,
@@ -969,6 +1082,7 @@ def run_one_spec(
         "run_kind": spec.run_kind,
         "is_smoke": spec.is_smoke,
         "status": status,
+        "pre_cooldown_missing_after_crash": pre_missing_after_crash,
         "hostname": socket.gethostname(),
         "gpu_type": gpu_type,
         "git_sha": git_sha,
@@ -978,7 +1092,7 @@ def run_one_spec(
         "train_wall_seconds": train_wall_seconds,
         "cumulative_gpu_hours": total_gpu_hours,
         "final_step": completed_steps,
-        "start_step": int(train_out.get("start_step", 0)),
+        "start_step": start_step,
         "loaded_checkpoint_step": train_out.get("loaded_checkpoint_step"),
         "total_tokens": int(train_out["total_tokens"]),
         "total_flops": float(train_out["total_flops"]),
@@ -993,6 +1107,20 @@ def run_one_spec(
         "spec": spec.to_dict(),
     }
     return (0 if status == "completed" else 1), receipt
+
+
+def write_receipt_to_bus(bus: BusClient, *, run_id: str, receipt: dict[str, Any]) -> str:
+    """Persist terminal (completed/diverged) receipts under results/, retryable failures under runs/*/errors/."""
+    status = str(receipt.get("status", "failed"))
+    if status in ("completed", "diverged"):
+        rel = f"results/{run_id}.json"
+        bus.write_json(rel, receipt)
+        return rel
+    failure_id = str(receipt.get("failure_id") or build_failure_token())
+    payload = {**receipt, "failure_id": failure_id}
+    rel = f"runs/{run_id}/errors/{failure_id}.json"
+    bus.write_json(rel, payload)
+    return rel
 
 
 def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
@@ -1026,13 +1154,13 @@ def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
             try:
                 rc, receipt = run_one_spec(spec, bus=bus, work_dir=work_dir)
                 if rank == 0 and receipt is not None:
-                    bus.write_json(f"results/{spec.run_id}.json", receipt)
+                    dest_rel = write_receipt_to_bus(bus, run_id=spec.run_id, receipt=receipt)
                     fv = receipt.get("final_val") or {}
                     fv42 = receipt.get("final_val_seed42") or {}
                     tel = receipt.get("telemetry") or {}
                     print(
                         f"[reference_isoflops] {receipt['status'].upper()} {spec.run_id} "
-                        f"wall={receipt['wall_seconds']:.1f}s "
+                        f"dest={dest_rel} wall={receipt['wall_seconds']:.1f}s "
                         f"val/loss={fv.get('val/loss')} val/novel_loss={fv.get('val/novel_loss')} "
                         f"s42/loss={fv42.get('val/loss')} "
                         f"peak_gb={tel.get('peak_mem_gb')} mfu={tel.get('median_mfu_percent')}",
@@ -1060,13 +1188,14 @@ def execute_bus_specs(*, bus_root: str, spec_rel_paths: list[str]) -> int:
                         "run_kind": spec.run_kind,
                         "is_smoke": spec.is_smoke,
                         "status": err_status,
+                        "failure_id": build_failure_token(),
                         "reason": msg,
                         "hostname": socket.gethostname(),
                         "world_size": world_size,
                         "spec": spec.to_dict(),
                     }
                     try:
-                        bus.write_json(f"results/{spec.run_id}.json", err_receipt)
+                        write_receipt_to_bus(bus, run_id=spec.run_id, receipt=err_receipt)
                     except (OSError, RuntimeError, ValueError) as write_exc:
                         print(
                             f"[reference_isoflops] WARNING failed writing error receipt: {write_exc}",

@@ -117,7 +117,7 @@ class CoreWeaveS3Session:
         payload = json.loads(raw[brace:])
 
         if self._creds_path is None:
-            fd, name = tempfile.mkstemp(prefix="marin_cw_exp659_", suffix=".ini")
+            fd, name = tempfile.mkstemp(prefix="marin_cw_exp661_", suffix=".ini")
             os.close(fd)
             self._creds_path = Path(name)
             os.chmod(self._creds_path, 0o600)

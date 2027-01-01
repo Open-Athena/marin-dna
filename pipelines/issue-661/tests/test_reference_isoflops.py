@@ -227,6 +227,13 @@ def test_submit_argv_enforces_openbao_exec_and_gang_flags() -> None:
         in argv[-1]
     )
 
+    cpu_argv = build_cpu_verify_argv(
+        job_name="mdna-exp661-wb",
+        bus_root="s3://marin-us-east-08a/tmp/ttl=7d/mdna-exp661/bus-prod",
+        target_cluster="cw-rno2a",
+    )
+    assert "--enable-extra-resources" in cpu_argv
+
     with pytest.raises(ValueError, match="CPU-capable peer"):
         build_cpu_verify_argv(
             job_name="mdna-exp661-wb",
@@ -366,3 +373,395 @@ def test_build_train_run_config_succeeds_for_all_prod_and_smoke_specs(tmp_path: 
         assert cfg.optimizer.adam_lr == pytest.approx(spec.adam_lr)
         assert cfg.optimizer.momentum == pytest.approx(spec.muon_momentum)
         assert cfg.optimizer.beta2 == pytest.approx(0.98)
+
+
+def test_parse_active_job_record_4_replica_real_iris_schema() -> None:
+    from reference_isoflops.scheduler import _ACTIVE_STATE_FILTERS, parse_active_job_record
+
+    assert "submitted" in _ACTIVE_STATE_FILTERS
+
+    # Grounded directly in live Iris get-job-status for 4-replica 32-GPU smoke-a job.
+    live_detail: dict[str, Any] = {
+        "job": {
+            "cluster": "cw-us-west-01a",
+            "state": "JOB_STATE_RUNNING",
+            "task_count": 4,
+            "task_state_counts": {"building": 1, "running": 3},
+            "resources": {
+                "cpu_millicores": 32000,
+                "device": {"gpu": {"variant": "H100", "count": 8}},
+            },
+        },
+        "request": {
+            "replicas": 4,
+            "priority_band": "PRIORITY_BAND_INTERACTIVE",
+            "resources": {
+                "cpu_millicores": 32000,
+                "device": {"gpu": {"variant": "H100", "count": 8}},
+            },
+        },
+    }
+    rec = parse_active_job_record(
+        job_id="/eczech/mdna-exp661-smoke-a-d832-ep1-r2",
+        state="JOB_STATE_RUNNING",
+        detail=live_detail,
+    )
+    assert rec.gpu_count == 32
+    assert rec.priority == "interactive"
+    assert rec.building_tasks == 1
+
+    # Fallback when job.task_count and job.resources are empty during early submission.
+    early_detail: dict[str, Any] = {
+        "job": {"cluster": "cw-us-west-01a", "state": "JOB_STATE_SUBMITTED", "task_count": 0},
+        "request": {
+            "replicas": 4,
+            "priority_band": "PRIORITY_BAND_BATCH",
+            "resources": {"device": {"gpu": {"variant": "H100", "count": 8}}},
+        },
+    }
+    early = parse_active_job_record(
+        job_id="/eczech/mdna-exp661-c3e19-d448-a1",
+        state="JOB_STATE_SUBMITTED",
+        detail=early_detail,
+    )
+    assert early.gpu_count == 32
+    assert early.priority == "batch"
+
+
+def test_scheduler_failure_retry_active_preemption_no_double_count(tmp_path: Path) -> None:
+    from reference_isoflops.runner import write_receipt_to_bus
+    from reference_isoflops.s3_bus import BusClient
+    from reference_isoflops.scheduler import run_scheduler_once
+
+    bus = BusClient(str(tmp_path))
+    spec = build_production_manifest()[0]  # c1e18-d256 (8g)
+    bus.write_json(f"specs/{spec.run_id}.json", spec.to_dict())
+
+    peers_payload = {
+        "peers": [
+            {
+                "peer_id": "cw-us-west-01a",
+                "reachable": True,
+                "backends": [
+                    {
+                        "availability": {
+                            "total_amounts": {"h100": 312},
+                            "amounts": {"h100": 64},
+                            "held_by_band": [],
+                        }
+                    }
+                ],
+            }
+        ]
+    }
+    active_job_id: list[str] = []
+
+    def _rpc(method: str, payload: dict[str, Any] | None) -> dict[str, Any]:
+        if method == "list-peers":
+            return peers_payload
+        if method == "list-jobs":
+            sf = (payload or {}).get("query", {}).get("state_filter")
+            if sf == "running" and active_job_id:
+                return {
+                    "jobs": [{"job_id": active_job_id[0], "state": "JOB_STATE_RUNNING"}],
+                    "has_more": False,
+                }
+            return {"jobs": [], "has_more": False}
+        if method == "get-job-status":
+            return {
+                "job": {
+                    "cluster": "cw-us-west-01a",
+                    "task_count": 1,
+                    "task_state_counts": {"running": 1},
+                    "resources": {"device": {"gpu": {"count": 8}}},
+                },
+                "request": {"replicas": 1, "priority_band": "PRIORITY_BAND_BATCH"},
+            }
+        raise AssertionError(f"Unexpected RPC {method}")
+
+    # Attempt 1 fails -> stored under runs/<run_id>/errors/, NOT results/.
+    dest = write_receipt_to_bus(
+        bus,
+        run_id=spec.run_id,
+        receipt={"run_id": spec.run_id, "status": "failed", "failure_id": "fail-attempt-1"},
+    )
+    assert dest.startswith(f"runs/{spec.run_id}/errors/")
+    assert not bus.exists(f"results/{spec.run_id}.json")
+
+    # Poll 1: sees 1 distinct failure (< max_failed_attempts=2), submits Attempt 1->2.
+    s1 = run_scheduler_once(
+        bus=bus,
+        batch_max_gpus=64,
+        max_failed_attempts=2,
+        rpc_fn=_rpc,
+        submit_fn=lambda _argv: 0,
+    )
+    assert s1["failed_capped_count"] == 0
+    assert len(s1["planned_or_submitted"]) == 1
+
+    # Poll 2: Attempt 2 is active -> MUST NOT double-count Attempt 1 failure or resubmit.
+    active_job_id.append(f"/eczech/{s1['planned_or_submitted'][0]['job_name']}")
+    s2 = run_scheduler_once(
+        bus=bus,
+        batch_max_gpus=64,
+        max_failed_attempts=2,
+        rpc_fn=_rpc,
+        submit_fn=lambda _argv: 0,
+    )
+    assert s2["failed_capped_count"] == 0
+    assert s2["planned_or_submitted"] == []
+
+    # Attempt 2 preempts cleanly (exit 75 -> no new error file), becomes inactive.
+    active_job_id.clear()
+    s3 = run_scheduler_once(
+        bus=bus,
+        batch_max_gpus=64,
+        max_failed_attempts=2,
+        rpc_fn=_rpc,
+        submit_fn=lambda _argv: 0,
+    )
+    assert s3["failed_capped_count"] == 0
+    assert len(s3["planned_or_submitted"]) == 1
+
+    # A second DISTINCT failure caps the run cleanly.
+    write_receipt_to_bus(
+        bus,
+        run_id=spec.run_id,
+        receipt={"run_id": spec.run_id, "status": "failed", "failure_id": "fail-attempt-2"},
+    )
+    s4 = run_scheduler_once(
+        bus=bus,
+        batch_max_gpus=64,
+        max_failed_attempts=2,
+        rpc_fn=_rpc,
+        submit_fn=lambda _argv: 0,
+    )
+    assert s4["failed_capped_count"] == 1
+    assert s4["failed_capped_runs"] == [spec.run_id]
+    assert s4["planned_or_submitted"] == []
+
+
+def test_runner_crash_recovery_edge_cases() -> None:
+    from reference_isoflops.runner import (
+        classify_completion_status,
+        resolve_resume_start_step,
+        summarize_telemetry,
+    )
+
+    good_val = {
+        "val/loss": 1.15,
+        "val/domain_loss": 1.16,
+        "val/novel_loss": 1.18,
+        "val/homologous_loss": 1.14,
+        "val/10to1/tier/novel/pooled_loss": 1.17,
+    }
+
+    # (a) Hard crash past decay_start_step with missing pre_cooldown_val still completes cleanly.
+    status, pre_missing = classify_completion_status(
+        completed_steps=100,
+        total_steps=100,
+        start_step=85,
+        decay_start_step=80,
+        non_finite_train_steps=0,
+        enable_validation=True,
+        enable_pre_cooldown_eval=True,
+        enable_seed42_bridge=True,
+        final_val=good_val,
+        pre_cooldown_val=None,
+        final_val_seed42=good_val,
+    )
+    assert status == "completed"
+    assert pre_missing is True
+
+    # Missing pre_cooldown_val when starting BEFORE decay_start_step is retryable failed.
+    status_early, _ = classify_completion_status(
+        completed_steps=100,
+        total_steps=100,
+        start_step=0,
+        decay_start_step=80,
+        non_finite_train_steps=0,
+        enable_validation=True,
+        enable_pre_cooldown_eval=True,
+        enable_seed42_bridge=True,
+        final_val=good_val,
+        pre_cooldown_val=None,
+        final_val_seed42=good_val,
+    )
+    assert status_early == "failed"
+
+    # (b) Missing final_val (None) without NaN is retryable "failed", NEVER terminal "diverged".
+    status_miss, _ = classify_completion_status(
+        completed_steps=100,
+        total_steps=100,
+        start_step=0,
+        decay_start_step=80,
+        non_finite_train_steps=0,
+        enable_validation=True,
+        enable_pre_cooldown_eval=True,
+        enable_seed42_bridge=False,
+        final_val=None,
+        pre_cooldown_val=good_val,
+        final_val_seed42=None,
+    )
+    assert status_miss == "failed"
+
+    # Actual NaN in final_val IS terminal "diverged".
+    status_nan, _ = classify_completion_status(
+        completed_steps=100,
+        total_steps=100,
+        start_step=0,
+        decay_start_step=80,
+        non_finite_train_steps=0,
+        enable_validation=True,
+        enable_pre_cooldown_eval=False,
+        enable_seed42_bridge=False,
+        final_val={**good_val, "val/loss": float("nan")},
+        pre_cooldown_val=None,
+        final_val_seed42=None,
+    )
+    assert status_nan == "diverged"
+
+    # (c) Exception during resumed run_training (train_out=None) falls back to new_rows[0]["step"].
+    r_start = resolve_resume_start_step(None, [{"step": 50, "train/loss": 1.3}])
+    assert r_start == 50
+    merged = merge_resumed_step_rows(
+        [{"step": 49, "v": 1}, {"step": 50, "v": 999}, {"step": 51, "v": 999}],
+        [{"step": 50, "v": 2}],
+        resume_start_step=r_start,
+    )
+    assert merged == [{"step": 49, "v": 1}, {"step": 50, "v": 2}]
+
+    # (d) PassiveLrDiagnosticResult exact keys and throughput/duration parsed cleanly.
+    tel = summarize_telemetry(
+        [
+            {"step": 0, "throughput/duration": 0.5, "train/loss": 2.0},
+            {"step": 1, "throughput/duration": 0.4, "train/loss": 1.8},
+            {"step": 2, "throughput/duration": 0.25, "train/loss": 1.5},
+        ],
+        total_steps=3,
+        warmup_steps=1,
+        lr_diagnostics_out=[
+            {
+                "step": 2,
+                "window_name": "lr_diag_wsd",
+                "reproj_loss_penalty": 0.001,
+                "norm_shrinkage": 0.002,
+                "loss_noreproj": 1.41,
+                "loss_reproj": 1.411,
+                "num_probe_windows": 2048,
+            }
+        ],
+    )
+    assert tel["median_step_ms"] == pytest.approx(250.0)
+    assert tel["lr_diagnostic"]["step"] == 2
+    assert tel["lr_diagnostic"]["loss_noreproj"] == pytest.approx(1.41)
+    assert tel["lr_diagnostic"]["loss_reproj"] == pytest.approx(1.411)
+    assert tel["lr_diagnostic"]["num_probe_windows"] == 2048
+
+
+def test_wandb_verify_handles_none_step_and_backfills_telemetry(tmp_path: Path) -> None:
+    from reference_isoflops.s3_bus import BusClient
+    from reference_isoflops.wandb_verify import verify_and_optionally_backfill
+
+    bus = BusClient(str(tmp_path))
+    run_id = "c1e18-d256"
+    wb_id = f"mdna-exp661-{run_id}"
+    bus.write_json(
+        f"results/{run_id}.json",
+        {
+            "run_id": run_id,
+            "status": "completed",
+            "is_smoke": False,
+            "wandb": {"run_id": wb_id},
+            "final_val": {
+                "val/loss": 1.15,
+                "val/domain_loss": 1.16,
+                "val/novel_loss": 1.18,
+                "val/homologous_loss": 1.14,
+                "val/10to1/tier/novel/pooled_loss": 1.17,
+            },
+            "telemetry": {
+                "moe_bias_std": {"final": 1.2},
+                "activations_residual_rms": {"final": 12.3},
+                "logits_logsumexp_sq": {"final": 45.6},
+            },
+            "spec": {"total_steps": 10, "wandb_run_id": wb_id, "enable_validation": True},
+        },
+    )
+    bus.write_text(
+        f"runs/{run_id}/metrics.jsonl",
+        '{"step": 9, "moe/bias_std": 1.25, "activations/residual_rms": 12.4, "logits/logsumexp_sq": 45.7}\n',
+    )
+
+    # First pass: _step is None (crashed/empty summary) -> must not crash int(None).
+    # Second pass (after backfill): summary populated and verified.
+    state_box: dict[str, Any] = {
+        "summary": {"_step": None, "val/loss": 1.15},
+        "state": "finished",
+    }
+
+    class _FakeRun:
+        def __init__(self) -> None:
+            self.url = f"https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/{wb_id}"
+
+        @property
+        def state(self) -> str:
+            return str(state_box["state"])
+
+        @property
+        def summary(self) -> dict[str, Any]:
+            return state_box["summary"]
+
+        def history(self, **_kwargs: Any) -> list[dict[str, Any]]:
+            return [{"_step": 9}]
+
+    class _FakeActiveRun:
+        def __init__(self) -> None:
+            self.summary = state_box["summary"]
+
+        def log(self, payload: dict[str, Any], step: int) -> None:
+            self.summary["_step"] = step
+            self.summary.update(payload)
+
+        def finish(self, exit_code: int = 0) -> None:
+            assert exit_code == 0
+
+    class _FakeWandb:
+        class Settings:
+            def __init__(self, **_kwargs: Any) -> None:
+                pass
+
+        class Api:
+            def __init__(self, **_kwargs: Any) -> None:
+                pass
+
+            def run(self, _path: str) -> _FakeRun:
+                return _FakeRun()
+
+        @staticmethod
+        def init(**_kwargs: Any) -> _FakeActiveRun:
+            return _FakeActiveRun()
+
+    # Without backfill: _step=None handled cleanly, verified=False.
+    res_no_bf = verify_and_optionally_backfill(
+        bus=bus, api_key="dummy", backfill=False, wandb_module=_FakeWandb
+    )
+    assert res_no_bf["all_verified"] is False
+    assert res_no_bf["runs"][0]["summary_step"] == -1
+
+    # Now simulate _step == 9 already logged, but telemetry keys missing from summary!
+    state_box["summary"] = {
+        "_step": 9,
+        "val/loss": 1.15,
+        "val/domain_loss": 1.16,
+        "val/novel_loss": 1.18,
+        "val/homologous_loss": 1.14,
+        "val/10to1/tier/novel/pooled_loss": 1.17,
+    }
+    res_bf = verify_and_optionally_backfill(
+        bus=bus, api_key="dummy", backfill=True, wandb_module=_FakeWandb
+    )
+    assert res_bf["all_verified"] is True
+    assert state_box["summary"]["moe/bias_std"] == pytest.approx(1.25)
+    assert state_box["summary"]["activations/residual_rms"] == pytest.approx(12.4)
+    assert state_box["summary"]["logits/logsumexp_sq"] == pytest.approx(45.7)

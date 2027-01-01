@@ -26,6 +26,12 @@ REQUIRED_SUMMARY_KEYS: tuple[str, ...] = (
     "logits/logsumexp_sq",
 )
 
+_TELEMETRY_FALLBACK_MAP: dict[str, tuple[str, str]] = {
+    "moe/bias_std": ("moe_bias_std", "final"),
+    "activations/residual_rms": ("activations_residual_rms", "final"),
+    "logits/logsumexp_sq": ("logits_logsumexp_sq", "final"),
+}
+
 
 def _is_finite_number(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
@@ -49,7 +55,8 @@ def _read_run_status(
         return (f"missing:{type(exc).__name__}", -1, 0, default_url, {})
     state = str(run.state)
     summary = dict(run.summary)
-    summary_step = int(summary.get("_step", -1))
+    raw_step = summary.get("_step")
+    summary_step = int(raw_step) if raw_step is not None else -1
     try:
         sampled_rows = len(list(run.history(samples=20, pandas=False)))
     except Exception:  # noqa: BLE001 (wandb.errors.Error inherits Exception)
@@ -62,6 +69,26 @@ def _read_run_status(
     return state, summary_step, sampled_rows, str(run.url), metrics
 
 
+def _resolve_backfill_summary_value(
+    key: str,
+    *,
+    val_src: dict[str, Any],
+    telemetry_src: dict[str, Any],
+    jsonl_rows: list[dict[str, Any]],
+) -> float | None:
+    if _is_finite_number(val_src.get(key)):
+        return float(val_src[key])
+    for row in reversed(jsonl_rows):
+        if _is_finite_number(row.get(key)):
+            return float(row[key])
+    if key in _TELEMETRY_FALLBACK_MAP:
+        sec, subkey = _TELEMETRY_FALLBACK_MAP[key]
+        block = telemetry_src.get(sec)
+        if isinstance(block, dict) and _is_finite_number(block.get(subkey)):
+            return float(block[subkey])
+    return None
+
+
 def verify_and_optionally_backfill(
     *,
     bus: BusClient,
@@ -70,11 +97,15 @@ def verify_and_optionally_backfill(
     project: str = WANDB_PROJECT,
     backfill: bool = False,
     include_smoke: bool = False,
+    wandb_module: Any = None,
 ) -> dict[str, Any]:
     """Verify every completed Issue #661 run on CoreWeave W&B; optionally backfill missing keys."""
     os.environ["WANDB_BASE_URL"] = WANDB_FORGE_BASE_URL
     os.environ["WANDB_API_KEY"] = api_key
-    import wandb as wandb_mod
+    if wandb_module is None:
+        import wandb as wandb_mod
+    else:
+        wandb_mod = wandb_module
 
     api = wandb_mod.Api(api_key=api_key, overrides={"base_url": WANDB_FORGE_BASE_URL})
     records: list[dict[str, Any]] = []
@@ -136,12 +167,20 @@ def verify_and_optionally_backfill(
                         if payload:
                             wb_run.log(payload, step=step)
                     val_src = res.get("final_val") or {}
+                    tel_src = res.get("telemetry") or {}
                     for key in missing_keys:
-                        if _is_finite_number(val_src.get(key)):
-                            wb_run.summary[key] = float(val_src[key])
+                        val_fill = _resolve_backfill_summary_value(
+                            key,
+                            val_src=val_src,
+                            telemetry_src=tel_src,
+                            jsonl_rows=jsonl_rows,
+                        )
+                        if val_fill is not None:
+                            wb_run.summary[key] = val_fill
                 finally:
                     wb_run.finish(exit_code=0)
-                time.sleep(5.0)
+                if wandb_module is None:
+                    time.sleep(5.0)
                 state, summary_step, sampled_rows, url, metrics = _read_run_status(
                     api, run_path, default_url, required_keys
                 )
