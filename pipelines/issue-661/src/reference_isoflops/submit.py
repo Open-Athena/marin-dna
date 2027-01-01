@@ -24,6 +24,7 @@ from reference_isoflops.spec import (
     PINNED_TMP_ROOT,
     IsoFlopRunSpec,
     build_endpoint_extension_spec,
+    build_narrow_width_extension_specs,
     build_production_manifest,
     build_smoke_a_specs,
     build_smoke_b_spec,
@@ -455,14 +456,24 @@ def main(argv: list[str] | None = None) -> int:
     p_stage.add_argument("--d832-ga", type=int, default=None)
     p_stage.add_argument("--d832-ac", action="store_true")
 
-    p_ext = sub.add_parser("stage-extension", help="Stage one adjacent stride-64 extension run")
+    p_ext = sub.add_parser("stage-extension", help="Stage one stride-64 extension run")
     p_ext.add_argument("--bus-root", default=PINNED_PROD_BUS_ROOT)
     p_ext.add_argument("--tmp-root", default=PINNED_TMP_ROOT)
     p_ext.add_argument("--budget", required=True)
     p_ext.add_argument("--side", choices=("low", "high"), required=True)
+    p_ext.add_argument("--width", type=int, default=None)
+    p_ext.add_argument("--allow-multi-epoch", action="store_true")
+    p_ext.add_argument("--timeout-seconds", type=int, default=None)
     p_ext.add_argument("--ep", type=int, default=None)
     p_ext.add_argument("--mb", type=int, default=None)
     p_ext.add_argument("--ga", type=int, default=None)
+
+    p_narrow = sub.add_parser(
+        "stage-narrow-extensions",
+        help="Stage the three approved narrower-width extension runs (1e19 d=320, 3e19 d=384/320)",
+    )
+    p_narrow.add_argument("--bus-root", default=PINNED_PROD_BUS_ROOT)
+    p_narrow.add_argument("--tmp-root", default=PINNED_TMP_ROOT)
 
     p_smoke = sub.add_parser("stage-smoke", help="Stage Smoke A (d=832 EP1/EP8) and Smoke B (e2e)")
     p_smoke.add_argument("--bus-root", default=PINNED_SMOKE_BUS_ROOT)
@@ -562,6 +573,9 @@ def main(argv: list[str] | None = None) -> int:
             spec = build_endpoint_extension_spec(
                 budget_label=args.budget,
                 side=args.side,
+                width_override=args.width,
+                allow_multi_epoch=args.allow_multi_epoch,
+                timeout_seconds_override=args.timeout_seconds,
                 ep_override=args.ep,
                 microbatch_override=args.mb,
                 grad_accum_override=args.ga,
@@ -570,6 +584,15 @@ def main(argv: list[str] | None = None) -> int:
             rels = stage_specs_to_bus(bus, [spec])
             print(f"Staged extension spec {rels[0]} to {bus.root}")
             print(format_manifest_table([spec]))
+            return 0
+
+        if args.cmd == "stage-narrow-extensions":
+            specs = build_narrow_width_extension_specs(tmp_root=args.tmp_root)
+            rels = stage_specs_to_bus(bus, specs)
+            print(f"Staged {len(rels)} narrow-width extension specs to {bus.root}:")
+            for rel in rels:
+                print(f"  {rel}")
+            print(format_manifest_table(specs))
             return 0
 
         if args.cmd == "stage-smoke":

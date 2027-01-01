@@ -7,10 +7,16 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from marin_dna.models.bimamba_moe.scaling import ScalingHeuristic
+from marin_dna.training.data import (
+    ParquetShardInfo,
+    PrefetchingParquetLoader,
+    SequentialParquetSampler,
+)
 
 from reference_isoflops.analysis import (
     compute_odd64_parity_contrast,
@@ -36,7 +42,9 @@ from reference_isoflops.scheduler import (
 )
 from reference_isoflops.spec import (
     BRIDGE_EVAL_SEED,
+    IsoFlopRunSpec,
     build_endpoint_extension_spec,
+    build_narrow_width_extension_specs,
     build_production_manifest,
     build_smoke_a_specs,
     build_smoke_b_spec,
@@ -946,3 +954,148 @@ def test_expanded_analysis_covariates_cooldown_core_sensitivity_and_pilot_compar
     for bl in ("1e18", "3e18", "1e19", "3e19"):
         assert pc["per_budget"][bl]["delta_val_loss_seed42_mnat"] < 0.0
         assert pc["per_budget"][bl]["delta_tier_novel_seed42_mnat"] < 0.0
+
+
+def test_narrow_width_extension_specs_allowlist_and_roundtrip() -> None:
+    specs = build_narrow_width_extension_specs()
+    assert [s.run_id for s in specs] == [
+        "ext-c1e19-d320",
+        "ext-c3e19-d384",
+        "ext-c3e19-d320",
+    ]
+    by_id = {s.run_id: s for s in specs}
+
+    s1 = by_id["ext-c1e19-d320"]
+    assert (s1.hidden_size, s1.num_hidden_layers, s1.moe_intermediate_size) == (320, 4, 160)
+    assert (s1.global_batch_size, s1.total_steps) == (512, 33799)
+    assert (s1.world_size, s1.microbatch_size, s1.grad_accum_steps, s1.ep) == (16, 16, 2, 1)
+    assert s1.allow_multi_epoch is False
+    assert s1.wandb_run_id == "mdna-exp661-ext-c1e19-d320"
+
+    s2 = by_id["ext-c3e19-d384"]
+    assert (s2.hidden_size, s2.num_hidden_layers, s2.moe_intermediate_size) == (384, 4, 192)
+    assert (s2.global_batch_size, s2.total_steps) == (896, 42178)
+    assert (s2.world_size, s2.microbatch_size, s2.grad_accum_steps, s2.ep) == (32, 14, 2, 1)
+    assert s2.allow_multi_epoch is True
+    assert s2.realized_tokens > 300_000_000_000
+    assert s2.wandb_run_id == "mdna-exp661-ext-c3e19-d384"
+
+    s3 = by_id["ext-c3e19-d320"]
+    assert (s3.hidden_size, s3.num_hidden_layers, s3.moe_intermediate_size) == (320, 4, 160)
+    assert (s3.global_batch_size, s3.total_steps) == (1024, 50699)
+    assert (s3.world_size, s3.microbatch_size, s3.grad_accum_steps, s3.ep) == (32, 16, 2, 1)
+    assert s3.allow_multi_epoch is True
+    assert s3.realized_tokens > 400_000_000_000
+    assert s3.wandb_run_id == "mdna-exp661-ext-c3e19-d320"
+
+    # JSON roundtrip preserves multi-epoch opt-in, while legacy dicts omit it safely.
+    for s in specs:
+        assert IsoFlopRunSpec.from_dict(s.to_dict()) == s
+    legacy_dict = s1.to_dict()
+    legacy_dict.pop("allow_multi_epoch")
+    assert IsoFlopRunSpec.from_dict(legacy_dict).allow_multi_epoch is False
+
+    # Unapproved multi-epoch widths are rejected even with allow_multi_epoch=True.
+    with pytest.raises(ValueError, match="below d=448"):
+        build_endpoint_extension_spec(
+            budget_label="3e19",
+            side="low",
+            width_override=256,
+            allow_multi_epoch=True,
+        )
+
+
+def test_multi_epoch_wrap_and_resume_parity_across_boundary(tmp_path: Path) -> None:
+    seq_len = 64
+    bases = np.array(list("ACGTacgt"))
+    rng = np.random.default_rng(123)
+    shards: list[ParquetShardInfo] = []
+    for sid, counts_list in {"stratum_a": [5, 7], "stratum_b": [4, 4], "stratum_c": [6]}.items():
+        sdir = tmp_path / "data" / f"stratum={sid}"
+        sdir.mkdir(parents=True)
+        wid = 0
+        for part_i, n_win in enumerate(counts_list):
+            seqs = ["".join(rng.choice(bases, size=seq_len)) for _ in range(n_win)]
+            tbl = pa.table(
+                {
+                    "stratum": pa.array([sid] * n_win, type=pa.string()),
+                    "window_id": pa.array(list(range(wid, wid + n_win)), type=pa.int64()),
+                    "text": pa.array(seqs, type=pa.string()),
+                }
+            )
+            shard_path = sdir / f"part-{part_i:05d}.parquet"
+            pq.write_table(tbl, shard_path, row_group_size=3)
+            shards.append(
+                ParquetShardInfo(
+                    uri=str(shard_path),
+                    stratum=sid,
+                    windows=n_win,
+                    tokens=n_win * seq_len,
+                    size_bytes=shard_path.stat().st_size,
+                    window_id_start=wid,
+                    window_id_end=wid + n_win,
+                    row_groups=pq.ParquetFile(shard_path).num_row_groups,
+                )
+            )
+            wid += n_win
+
+    gbs = 4
+    total_steps = 15  # 60 slots across 26 windows (2.31 epochs; mid-step wrap at step 6)
+    indices = [0, 1, 2, 3]
+    sync = SequentialParquetSampler(
+        shards, global_batch_size=gbs, seed=42, seq_len=seq_len, validate_schema=False
+    )
+    ref_batches = []
+    ref_asgns = []
+    try:
+        for st in range(total_steps):
+            batch, _sh, _st, asgns = sync.sample_batch_with_meta(st, indices)
+            ref_batches.append(batch)
+            ref_asgns.append(asgns)
+    finally:
+        sync.close()
+
+    # Exact mid-step wrap at step 6 (slots 24..27) and epoch-2 at step 13 (slots 52..55).
+    assert [a.epoch for a in ref_asgns[6]] == [0, 0, 1, 1]
+    assert [a.epoch for a in ref_asgns[13]] == [2, 2, 2, 2]
+    flat = [a for step_a in ref_asgns for a in step_a]
+    assert [(a.stratum, a.window_id) for a in flat[:26]] == [
+        (a.stratum, a.window_id) for a in flat[26:52]
+    ]
+
+    # Repeated epoch-1 windows receive fresh deterministic MLM masks and mixed RC draws.
+    distinct_masks = sum(
+        1
+        for s0 in range(26)
+        if not np.array_equal(
+            ref_batches[s0 // gbs].labels[s0 % gbs],
+            ref_batches[(s0 + 26) // gbs].labels[(s0 + 26) % gbs],
+        )
+    )
+    assert distinct_masks == 26
+
+    # Resuming right before, on, and after the epoch boundary matches continuous stream bitwise.
+    cache_dir = tmp_path / "cache"
+    for start_st in (0, 5, 6, 7):
+        with PrefetchingParquetLoader(
+            shards,
+            start_step=start_st,
+            end_step=total_steps,
+            global_batch_size=gbs,
+            sample_indices=indices,
+            seed=42,
+            seq_len=seq_len,
+            validate_schema=False,
+            num_workers=2,
+            prefetch_steps=4,
+            local_cache_dir=cache_dir,
+            local_cache_max_bytes=1024,
+            use_subprocess=False,
+        ) as loader:
+            for st in range(start_st, total_steps):
+                got = loader.next_batch(st)
+                exp = ref_batches[st]
+                assert np.array_equal(got.input_ids, exp.input_ids)
+                assert np.array_equal(got.labels, exp.labels)
+                assert np.array_equal(got.is_rc, exp.is_rc)
+                assert loader.last_assignments == ref_asgns[st]

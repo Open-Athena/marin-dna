@@ -45,6 +45,12 @@ MAX_GRAD_NORM = 1.0
 WIDTH_STRIDE = 64
 SINGLE_EPOCH_MAX_TOKENS = 300.0e9
 MIN_ALLOWED_WIDTH_3E19 = 448
+APPROVED_MULTI_EPOCH_EXTENSIONS: frozenset[tuple[str, int]] = frozenset(
+    {
+        ("3e19", 384),
+        ("3e19", 320),
+    }
+)
 
 # Proven H100 80GB HBM ceilings at seq_len=8192, activation_checkpointing=False, EP=1.
 # Calibrated from #658/#659 measurements (d=384 mb=12 19.4GB, d=512 mb=12 40.3GB,
@@ -269,6 +275,7 @@ class IsoFlopRunSpec:
     timeout_seconds: int
     is_smoke: bool = False
     require_pinned_export: bool = False
+    allow_multi_epoch: bool = False
 
     def __post_init__(self) -> None:
         if self.hidden_size % WIDTH_STRIDE != 0:
@@ -280,12 +287,21 @@ class IsoFlopRunSpec:
                 f"{self.run_id}: global_batch_size={self.global_batch_size} != "
                 f"world_size({self.world_size}) * mb({self.microbatch_size}) * ga({self.grad_accum_steps})"
             )
-        if not self.is_smoke and self.realized_tokens > int(SINGLE_EPOCH_MAX_TOKENS):
+        approved_multi_epoch = (
+            self.allow_multi_epoch
+            and (self.budget_label, self.hidden_size) in APPROVED_MULTI_EPOCH_EXTENSIONS
+        )
+        if (
+            not self.is_smoke
+            and not approved_multi_epoch
+            and self.realized_tokens > int(SINGLE_EPOCH_MAX_TOKENS)
+        ):
             raise ValueError(
                 f"{self.run_id}: realized_tokens={self.realized_tokens} exceeds single-epoch 300B limit"
             )
         if (
             not self.is_smoke
+            and not approved_multi_epoch
             and self.budget_label == "3e19"
             and self.hidden_size < MIN_ALLOWED_WIDTH_3E19
         ):
@@ -414,6 +430,8 @@ def _build_recommended_run_spec(
     val_prefix: str = PINNED_VAL_PREFIX,
     enable_wandb: bool = True,
     run_id_suffix: str = "",
+    allow_multi_epoch: bool = False,
+    timeout_seconds_override: int | None = None,
 ) -> IsoFlopRunSpec:
     heuristic = ScalingHeuristic()
     rec = heuristic.recommend(hidden_size=hidden_size, target_flops=budget.target_flops)
@@ -505,8 +523,13 @@ def _build_recommended_run_spec(
         wandb_project=WANDB_PROJECT,
         wandb_run_id=f"{WANDB_RUN_PREFIX}{run_id}",
         schedule_tier=budget.schedule_tier,
-        timeout_seconds=budget.timeout_seconds,
+        timeout_seconds=(
+            timeout_seconds_override
+            if timeout_seconds_override is not None
+            else budget.timeout_seconds
+        ),
         is_smoke=False,
+        allow_multi_epoch=allow_multi_epoch,
     )
 
 
@@ -548,6 +571,9 @@ def build_endpoint_extension_spec(
     *,
     budget_label: str,
     side: str,
+    width_override: int | None = None,
+    allow_multi_epoch: bool = False,
+    timeout_seconds_override: int | None = None,
     ep_override: int | None = None,
     microbatch_override: int | None = None,
     grad_accum_override: int | None = None,
@@ -556,23 +582,41 @@ def build_endpoint_extension_spec(
     val_prefix: str = PINNED_VAL_PREFIX,
     enable_wandb: bool = True,
 ) -> IsoFlopRunSpec:
-    """Build at most one adjacent stride-64 endpoint extension run for a budget side."""
+    """Build a stride-64 endpoint extension run for a budget side."""
     if budget_label not in BUDGET_BY_LABEL:
         raise ValueError(f"Unknown budget label {budget_label!r}")
     if side not in ("low", "high"):
         raise ValueError(f"side must be 'low' or 'high', got {side!r}")
     budget = BUDGET_BY_LABEL[budget_label]
-    width = budget.widths[0] - WIDTH_STRIDE if side == "low" else budget.widths[-1] + WIDTH_STRIDE
+    if width_override is not None:
+        width = int(width_override)
+        if width % WIDTH_STRIDE != 0:
+            raise ValueError(f"Extension width must be a multiple of {WIDTH_STRIDE}, got {width}")
+        if side == "low" and width >= budget.widths[0]:
+            raise ValueError(
+                f"Low extension width {width} must be < {budget_label} min core width {budget.widths[0]}"
+            )
+        if side == "high" and width <= budget.widths[-1]:
+            raise ValueError(
+                f"High extension width {width} must be > {budget_label} max core width {budget.widths[-1]}"
+            )
+    else:
+        width = (
+            budget.widths[0] - WIDTH_STRIDE if side == "low" else budget.widths[-1] + WIDTH_STRIDE
+        )
     if width < WIDTH_STRIDE:
         raise ValueError(f"Cannot extend {budget_label} low to invalid width {width}")
-    if budget_label == "3e19" and width < MIN_ALLOWED_WIDTH_3E19:
+    approved_multi_epoch = (
+        allow_multi_epoch and (budget_label, width) in APPROVED_MULTI_EPOCH_EXTENSIONS
+    )
+    if not approved_multi_epoch and budget_label == "3e19" and width < MIN_ALLOWED_WIDTH_3E19:
         raise ValueError(
             f"Refusing 3e19 low extension to d={width}: spec forbids extending 3e19 below "
             f"d={MIN_ALLOWED_WIDTH_3E19} (>300B tokens)"
         )
     rec = ScalingHeuristic().recommend(hidden_size=width, target_flops=budget.target_flops)
     realized = rec.train_config.num_steps * rec.train_config.batch_size * rec.train_config.seq_len
-    if realized > int(SINGLE_EPOCH_MAX_TOKENS):
+    if not approved_multi_epoch and realized > int(SINGLE_EPOCH_MAX_TOKENS):
         raise ValueError(
             f"Refusing {budget_label} {side} extension d={width}: realized tokens "
             f"({realized / 1e9:.2f}B) exceed single-epoch 300B cap"
@@ -588,7 +632,57 @@ def build_endpoint_extension_spec(
         data_prefix=data_prefix,
         val_prefix=val_prefix,
         enable_wandb=enable_wandb,
+        allow_multi_epoch=approved_multi_epoch,
+        timeout_seconds_override=timeout_seconds_override,
     )
+
+
+def build_narrow_width_extension_specs(
+    *,
+    tmp_root: str = PINNED_TMP_ROOT,
+    data_prefix: str = PINNED_DATA_PREFIX,
+    val_prefix: str = PINNED_VAL_PREFIX,
+    enable_wandb: bool = True,
+) -> list[IsoFlopRunSpec]:
+    """Build the three approved narrower-width extension runs for 1e19 and 3e19."""
+    return [
+        build_endpoint_extension_spec(
+            budget_label="1e19",
+            side="low",
+            width_override=320,
+            allow_multi_epoch=False,
+            timeout_seconds_override=28800,
+            ep_override=1,
+            tmp_root=tmp_root,
+            data_prefix=data_prefix,
+            val_prefix=val_prefix,
+            enable_wandb=enable_wandb,
+        ),
+        build_endpoint_extension_spec(
+            budget_label="3e19",
+            side="low",
+            width_override=384,
+            allow_multi_epoch=True,
+            timeout_seconds_override=36000,
+            ep_override=1,
+            tmp_root=tmp_root,
+            data_prefix=data_prefix,
+            val_prefix=val_prefix,
+            enable_wandb=enable_wandb,
+        ),
+        build_endpoint_extension_spec(
+            budget_label="3e19",
+            side="low",
+            width_override=320,
+            allow_multi_epoch=True,
+            timeout_seconds_override=43200,
+            ep_override=1,
+            tmp_root=tmp_root,
+            data_prefix=data_prefix,
+            val_prefix=val_prefix,
+            enable_wandb=enable_wandb,
+        ),
+    ]
 
 
 def build_smoke_a_specs(
