@@ -812,28 +812,32 @@ def test_expanded_analysis_covariates_cooldown_core_sensitivity_and_pilot_compar
                     "val/novel_loss": vn,
                     "val/homologous_loss": vl - 0.017,
                     "val/10to1/tier/novel/pooled_loss": vp,
-                    "val/10to1/domain/prokaryotes/loss": vl - 0.04,
-                    "val/10to1/domain/eukaryotes/loss": vl + 0.03,
-                    "val/10to1/domain/viruses/loss": vl - 0.02,
+                    "per_domain_10to1": {
+                        "prokaryotes": {"combined": vl - 0.04},
+                        "eukaryotes": {"combined": vl + 0.03},
+                        "viruses": {"combined": vl - 0.02},
+                    },
                 },
                 "final_val_seed42": {
                     "val/loss": vl + 0.00004,
                     "val/10to1/tier/novel/pooled_loss": vp - 0.0006,
                 },
+                "bridge_meta": {
+                    "seed42_minus_seed2026_val_loss_mnat": 0.04,
+                    "seed42_minus_seed2026_novel_pooled_mnat": -0.60,
+                },
                 "pre_cooldown_val": {
                     "val/loss": pre_vl,
                     "val/novel_loss": pre_vn,
                 },
-                "lr_diagnostics": {
-                    "reproj_loss_penalty": 0.005,
-                    "norm_shrinkage": 0.05,
-                },
-                "stability": {
-                    "moe/bias_std": {"final": 1.0},
-                    "activations/residual_rms": {"final": 15.0},
-                    "logits/logsumexp_sq": {"final": 5.0},
-                },
-                "throughput": {
+                "telemetry": {
+                    "lr_diagnostic": {
+                        "reproj_loss_penalty": 0.005,
+                        "norm_shrinkage": 0.05,
+                    },
+                    "moe_bias_std": {"final": 1.0},
+                    "activations_residual_rms": {"final": 15.0},
+                    "logits_logsumexp_sq": {"final": 5.0},
                     "peak_mem_gb": 50.0,
                     "median_mfu_percent": 10.0,
                 },
@@ -893,18 +897,42 @@ def test_expanded_analysis_covariates_cooldown_core_sensitivity_and_pilot_compar
     assert out["per_budget_gpu_hours"]["3e18"]["n_runs"] == 8
     assert out["per_budget_gpu_hours"]["3e18"]["extension_gpu_hours"] == pytest.approx(10.0)
 
-    # Structural covariates recover positive d/L slope and negative odd-64 offset.
+    # Structural covariates recover positive d/L slope, negative odd-64 offset, and parabola-adjusted eff_dof.
     cov_vl = out["structural_covariates"]["val/loss"]
+    assert cov_vl["pooled_parabola_dof"] == 17
+    assert cov_vl["d_over_l_univariate"]["eff_dof"] == 16
     assert cov_vl["d_over_l_univariate"]["pearson_r"] > 0.5
+    assert cov_vl["d_over_l_univariate"]["se_slope_mnat"] > 0.0
+    assert 0.0 <= cov_vl["d_over_l_univariate"]["p_value"] < 0.05
+    assert cov_vl["joint_dl_plus_odd64"]["eff_dof"] == 15
     assert cov_vl["joint_dl_plus_odd64"]["beta_d_over_l_mnat"] > 0.05
     assert cov_vl["joint_dl_plus_odd64"]["beta_odd64_mnat"] < -0.2
+    assert 0.0 <= cov_vl["joint_dl_plus_odd64"]["p_d_over_l"] < 0.05
+    assert 0.0 <= cov_vl["joint_dl_plus_odd64"]["p_odd64"] < 0.05
     assert cov_vl["joint_dl_plus_odd64"]["r2"] > 0.7
 
-    # Cooldown and boundary summary populated cleanly.
+    # Per-domain optima and seed-42 bridge offset populated cleanly from real receipt schema.
+    for bl in ("1e18", "3e18", "1e19", "3e19"):
+        for dom in ("prokaryotes", "eukaryotes", "viruses"):
+            assert dom in out["per_domain_optima"][bl]
+            assert out["per_domain_optima"][bl][dom]["d_opt_tokens"] > 0.0
+            assert out["per_domain_optima"][bl][dom]["l_opt"] > 0.5
+    seed_off = out["seed42_vs_seed2026_offset"]
+    assert seed_off["n_runs"] == 29
+    assert seed_off["val_loss_mean_mnat"] == pytest.approx(0.04)
+    assert seed_off["novel_pooled_mean_mnat"] == pytest.approx(-0.60)
+
+    # Cooldown and boundary summary populated with concrete non-null telemetry values.
     cbd = out["cooldown_and_boundary_diagnostics"]
     assert "tokens_val/novel_loss" in cbd["pre_cooldown_holdout_3e19"]
-    assert cbd["calibration_box_summary"]["inside_660_box"]["count"] > 0
-    assert cbd["calibration_box_summary"]["outside_660_box"]["count"] > 0
+    in_box = cbd["calibration_box_summary"]["inside_660_box"]
+    out_box = cbd["calibration_box_summary"]["outside_660_box"]
+    assert in_box["count"] > 0 and out_box["count"] > 0
+    assert in_box["reproj_count"] == in_box["count"]
+    assert out_box["reproj_count"] == out_box["count"]
+    assert in_box["reproj_loss_penalty_mnat_min_med_max"] == pytest.approx([5.0, 5.0, 5.0])
+    assert in_box["residual_rms_min_med_max"] == pytest.approx([15.0, 15.0, 15.0])
+    assert out_box["moe_bias_std_min_med_max"] == pytest.approx([1.0, 1.0, 1.0])
 
     # Core-only sensitivity excludes the single ext- run.
     core_sens = out["core_only_sensitivity"]

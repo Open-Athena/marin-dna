@@ -361,7 +361,7 @@ def analyze_structural_covariates(
     odd = np.asarray([r["is_odd64"] for r in rows], dtype=np.float64)
     n = len(rows)
 
-    # 1. Univariate linear regression on d/L aspect ratio.
+    # 1. Univariate linear regression on d/L aspect ratio using parabola-adjusted eff_dof.
     lr_dl = stats.linregress(dl, y)
     y_after_dl = y - (lr_dl.intercept + lr_dl.slope * dl)
     # Effective remaining dof: sum(n_b - 3) minus 1 slope parameter for global d/L.
@@ -370,24 +370,30 @@ def analyze_structural_covariates(
         for bl in ("1e18", "3e18", "1e19", "3e19")
         if bl in fits_by_budget and metric in fits_by_budget[bl]
     )
+    eff_dof_dl = max(1, total_parabola_dof - 1)
     raw_dof_sd = math.sqrt(float(np.sum(y**2)) / max(1, total_parabola_dof))
-    after_dl_dof_sd = math.sqrt(float(np.sum(y_after_dl**2)) / max(1, total_parabola_dof - 1))
+    rss_dl = float(np.sum(y_after_dl**2))
+    after_dl_dof_sd = math.sqrt(rss_dl / eff_dof_dl)
+    sxx_dl = float(np.sum((dl - float(np.mean(dl))) ** 2))
+    se_dl_uni = math.sqrt((rss_dl / eff_dof_dl) / sxx_dl) if sxx_dl > 0 else 0.0
+    t_dl_uni = float(lr_dl.slope / se_dl_uni) if se_dl_uni > 0 else 0.0
+    p_dl_uni = float(2.0 * stats.t.sf(abs(t_dl_uni), df=eff_dof_dl))
 
     # 2. Joint OLS: residual ~ intercept + beta_dl * (d/L) + beta_odd * is_odd64.
     X = np.column_stack([np.ones(n), dl, odd])
     beta, _, _, _ = np.linalg.lstsq(X, y, rcond=None)
     resid_joint = y - X @ beta
-    dof_joint = max(1, n - 3)
-    s2 = float(np.sum(resid_joint**2)) / dof_joint
+    eff_dof_joint = max(1, total_parabola_dof - 2)
+    s2 = float(np.sum(resid_joint**2)) / eff_dof_joint
     cov = s2 * np.linalg.inv(X.T @ X)
     se = np.sqrt(np.diag(cov))
     t_dl = float(beta[1] / se[1]) if se[1] > 0 else 0.0
     t_odd = float(beta[2] / se[2]) if se[2] > 0 else 0.0
-    p_dl = float(2.0 * stats.t.sf(abs(t_dl), df=dof_joint))
-    p_odd = float(2.0 * stats.t.sf(abs(t_odd), df=dof_joint))
+    p_dl = float(2.0 * stats.t.sf(abs(t_dl), df=eff_dof_joint))
+    p_odd = float(2.0 * stats.t.sf(abs(t_odd), df=eff_dof_joint))
     ss_tot = float(np.sum((y - np.mean(y)) ** 2))
     joint_r2 = 1.0 - float(np.sum(resid_joint**2)) / ss_tot if ss_tot > 0 else 0.0
-    after_joint_dof_sd = math.sqrt(float(np.sum(resid_joint**2)) / max(1, total_parabola_dof - 2))
+    after_joint_dof_sd = math.sqrt(float(np.sum(resid_joint**2)) / eff_dof_joint)
 
     # 3. Low-step watch runs vs others.
     ls_vals = [r["residual_mnat"] for r in rows if r["is_low_step_watch"]]
@@ -408,11 +414,15 @@ def analyze_structural_covariates(
             "pearson_r": float(lr_dl.rvalue),
             "r2": float(lr_dl.rvalue**2),
             "slope_mnat_per_unit_d_over_l": float(lr_dl.slope),
-            "p_value": float(lr_dl.pvalue),
+            "se_slope_mnat": se_dl_uni,
+            "t_stat": t_dl_uni,
+            "eff_dof": eff_dof_dl,
+            "p_value": p_dl_uni,
             "d_over_l_range": [float(np.min(dl)), float(np.max(dl))],
             "implied_16unit_tooth_swing_mnat": float(lr_dl.slope * 16.0),
         },
         "joint_dl_plus_odd64": {
+            "eff_dof": eff_dof_joint,
             "beta_d_over_l_mnat": float(beta[1]),
             "se_d_over_l_mnat": float(se[1]),
             "t_d_over_l": t_dl,

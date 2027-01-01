@@ -57,16 +57,12 @@ def _git_ls_tree(ref: str, rel_dir: str) -> list[str]:
 
 
 def load_pilot_data(pilot_dir: Path | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    candidates = [
-        p for p in (pilot_dir, Path("/tmp/pilot_642_evidence"), HERE / "pilot_642_evidence") if p
-    ]
-    for cand in candidates:
-        if (cand / "summary_metrics.json").is_file() and (cand / "w1_unmodified").is_dir():
-            summary = json.loads((cand / "summary_metrics.json").read_text())
-            runs = [
-                json.loads(f.read_text()) for f in sorted((cand / "w1_unmodified").glob("*.json"))
-            ]
-            return summary, runs
+    if pilot_dir is not None and (pilot_dir / "summary_metrics.json").is_file():
+        summary = json.loads((pilot_dir / "summary_metrics.json").read_text())
+        runs = [
+            json.loads(f.read_text()) for f in sorted((pilot_dir / "w1_unmodified").glob("*.json"))
+        ]
+        return summary, runs
 
     for ref in ("origin/archive-issue-642", "refs/archive/issue-642"):
         try:
@@ -76,6 +72,14 @@ def load_pilot_data(pilot_dir: Path | None) -> tuple[dict[str, Any], list[dict[s
             return summary, runs
         except subprocess.CalledProcessError:
             continue
+
+    for cand in (HERE / "pilot_642_evidence", Path("/tmp/pilot_642_evidence")):
+        if (cand / "summary_metrics.json").is_file() and (cand / "w1_unmodified").is_dir():
+            summary = json.loads((cand / "summary_metrics.json").read_text())
+            runs = [
+                json.loads(f.read_text()) for f in sorted((cand / "w1_unmodified").glob("*.json"))
+            ]
+            return summary, runs
     raise FileNotFoundError(
         "Pilot #643 evidence not found. Pass directory as argv[2] or fetch origin/archive-issue-642."
     )
@@ -388,12 +392,17 @@ def build_figure() -> Path:
         color="#555555",
         style="italic",
     )
+    sc_vl = analysis["structural_covariates"]["val/loss"]
+    odd_vl = analysis["odd64_parity_contrast"]["val/loss"]
+    ls_mean = sc_vl["low_step_watch_runs"]["mean_residual_mnat"]
+    odd_diff = odd_vl["odd_minus_even_mnat"]
+    dl_r = sc_vl["d_over_l_univariate"]["pearson_r"]
     axB.text(
         0.022,
         0.968,
         "Left: #643 pilot (faded) | Right: Reference\n"
-        "Blue rings: low-step watch (mean −0.09m)\n"
-        "Odd-64 − even-128: −0.81m (d/L r=+0.58)",
+        f"Blue rings: low-step watch (mean {ls_mean:+.2f}m)\n"
+        f"Odd-64 − even-128: {odd_diff:+.2f}m (d/L r={dl_r:+.2f})",
         transform=axB.transAxes,
         ha="left",
         va="top",
@@ -533,9 +542,15 @@ def build_figure() -> Path:
     axC.axvline(3e19, color="#d95f02", ls=":", lw=1.1, alpha=0.72, zorder=1)
     axC.axvline(1e22, color="#333333", ls=":", lw=1.1, alpha=0.72, zorder=1)
 
+    w1e22_vl = analysis["hero_1e22_projections"]["tokens_val/loss"]["hero_1e22"][
+        "nearest_stride64"
+    ]["width"]
+    w1e22_vn = analysis["hero_1e22_projections"]["tokens_val/novel_loss"]["hero_1e22"][
+        "nearest_stride64"
+    ]["width"]
     axC.annotate(
-        f"Held-out 3e19\nval/loss: 152.9B ({h_vl['rel_error_pct']:+.1f}%)\n"
-        f"novel: 94.8B ({h_vn['rel_error_pct']:+.1f}%)",
+        f"Held-out 3e19\nval/loss: {r_D_vl[3]:.1f}B ({h_vl['rel_error_pct']:+.1f}%)\n"
+        f"novel: {r_D_vn[3]:.1f}B ({h_vn['rel_error_pct']:+.1f}%)",
         xy=(3e19, r_D_vl[3] * 1.15),
         xytext=(1.7e19, 1250),
         fontsize=6.7,
@@ -553,7 +568,7 @@ def build_figure() -> Path:
     )
 
     axC.annotate(
-        "Pilot 1e20\n(176B, #643)",
+        f"Pilot 1e20\n({p_D_1e20:.0f}B, #643)",
         xy=(1e20, p_D_1e20),
         xytext=(6.2e20, 40),
         fontsize=6.7,
@@ -564,7 +579,7 @@ def build_figure() -> Path:
     )
 
     axC.annotate(
-        "11.2T (d=832)",
+        f"{d1e22_vl / 1e3:.1f}T (d={w1e22_vl})",
         xy=(1e22, d1e22_vl),
         xytext=(2.2e21, 17500),
         ha="center",
@@ -575,7 +590,7 @@ def build_figure() -> Path:
         arrowprops={"arrowstyle": "->", "color": "#2b2d42", "lw": 0.85},
     )
     axC.annotate(
-        "5.5T (d=1088)",
+        f"{d1e22_vn / 1e3:.1f}T (d={w1e22_vn})",
         xy=(1e22, d1e22_vn),
         xytext=(4.2e21, 1350),
         ha="center",
@@ -784,12 +799,15 @@ def build_figure() -> Path:
     )
 
     l1e22_ll = analysis["hero_1e22_projections"]["loss_val/novel_loss"]["pred_1e22_log_linear"]
+    nov_deltas = [pc_pb[k]["delta_tier_novel_seed42_mnat"] for k in BUD_KEYS]
+    nov_d_small = max(nov_deltas)
+    nov_d_large = min(nov_deltas)
     axD.text(
         4.3e18,
         1.1955,
         f"val/novel_loss holdout: {h_ln['error_mnat']:+.2f} mnat ({h_ln['fit_1e18_1e19']['slope_mnat_per_decade']:.1f}m/dec)\n"
         f"Flat tier/novel holdout: {h_lp['error_mnat']:+.2f} mnat (#643: −2.11m)\n"
-        f"Matched seed-42 novel ΔL*: −2.6 to −6.2m | 1e22: {l1e22_ll:.4f}",
+        f"Matched seed-42 novel ΔL*: {nov_d_small:.1f} to {nov_d_large:.1f}m | 1e22: {l1e22_ll:.4f}",
         ha="left",
         va="top",
         fontsize=6.5,

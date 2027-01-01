@@ -100,13 +100,14 @@ def build_figure() -> Path:
 
     dl_u = sc["d_over_l_univariate"]
     jt = sc["joint_dl_plus_odd64"]
+    raw_sd = sc["pooled_dof_adj_sd_before_dl_mnat"]
     axA.text(
         0.024,
         0.965,
         f"d/L slope: +{dl_u['slope_mnat_per_unit_d_over_l']:.3f} m/unit\n"
-        f"r = +{dl_u['pearson_r']:.2f} (p = {dl_u['p_value']:.1e})\n"
+        f"r = +{dl_u['pearson_r']:.2f} (p = {dl_u['p_value']:.3f}, df={dl_u['eff_dof']})\n"
         f"16-unit tooth: +{dl_u['implied_16unit_tooth_swing_mnat']:.2f}m\n"
-        f"d/L+odd64 R²={jt['r2']:.2f} (1.21→{jt['pooled_dof_adj_sd_after_joint_mnat']:.2f}m)",
+        f"d/L+odd64 R²={jt['r2']:.2f} ({raw_sd:.2f}→{jt['pooled_dof_adj_sd_after_joint_mnat']:.2f}m)",
         transform=axA.transAxes,
         ha="left",
         va="top",
@@ -172,9 +173,12 @@ def build_figure() -> Path:
         },
     )
 
+    sub3e19 = [x for x in diags if x["budget_label"] == "3e19"]
+    max_cool_vn = max(-x["cooldown_gain_novel_loss_mnat"] for x in sub3e19)
+    min_cool_vn = min(-x["cooldown_gain_novel_loss_mnat"] for x in sub3e19)
     axB.annotate(
-        "3e19 novel slope: 14.4m vs. 11.4m\n(pulls 1.0T D* right)",
-        xy=(185.0, 14.2),
+        f"3e19 novel slope: {max_cool_vn:.1f}m vs. {min_cool_vn:.1f}m\n(pulls 1.0T D* right)",
+        xy=(185.0, max_cool_vn - 0.2),
         xytext=(72.0, 9.75),
         fontsize=6.3,
         fontweight="bold",
@@ -230,19 +234,46 @@ def build_figure() -> Path:
                 [tok_b], [rep_m], s=98, facecolors="none", edgecolors="#b01c1c", lw=1.35, zorder=6
             )
 
+    n_total = len(diags)
+    n_probe = sum(1 for x in diags if x["reproj_loss_penalty"] is not None)
+    high_rmss = [
+        float(x["activations_residual_rms_final"])
+        for x in diags
+        if float(x["activations_residual_rms_final"]) > 150.0
+    ]
+    vl_opt_widths = {
+        bk: int(analysis["parabolas_seed2026"][bk]["val/loss"]["discrete_min_width"])
+        for bk in BUD_KEYS
+    }
+    opt_and_3e19_rms = [
+        float(x["activations_residual_rms_final"])
+        for x in diags
+        if x["budget_label"] == "3e19" or x["width"] == vl_opt_widths[x["budget_label"]]
+    ]
+    top_rep = max(
+        (x for x in diags if x["reproj_loss_penalty"] is not None),
+        key=lambda x: x["reproj_loss_penalty"],
+    )
+    top_rep_steps = int(
+        next(
+            p["steps"]
+            for p in analysis["structural_covariates"]["val/loss"]["per_point"]
+            if p["budget"] == top_rep["budget_label"] and p["width"] == top_rep["width"]
+        )
+    )
     axC.text(
         0.03,
         0.96,
-        "25/29 runs with in-memory LR probe\n"
-        "(4 resumed mid-window skipped probe)\n"
+        f"{n_probe}/{n_total} runs with in-memory LR probe\n"
+        f"({n_total - n_probe} resumed mid-window skipped probe)\n"
         "Circles = inside #660 box (8B–256B)\n"
         "Triangles = outside #660 box\n"
-        "Red rings = residual_rms 170–802\n"
-        "(all optimal & 3e19 runs calm: 6–31)",
+        f"Red rings = residual_rms {min(high_rmss):.0f}–{max(high_rmss):.0f}\n"
+        f"(val/loss optima & 3e19: {min(opt_and_3e19_rms):.1f}–{max(opt_and_3e19_rms):.1f})",
         transform=axC.transAxes,
         ha="left",
         va="top",
-        fontsize=6.4,
+        fontsize=6.3,
         color="#222222",
         bbox={
             "boxstyle": "round,pad=0.18",
@@ -253,8 +284,10 @@ def build_figure() -> Path:
     )
 
     axC.annotate(
-        "3e19 d=448\n(+26.9 mnat,\n35.9k steps)",
-        xy=(188.4, 26.92),
+        f"{top_rep['budget_label']} d={top_rep['width']}\n"
+        f"({top_rep['reproj_loss_penalty'] * 1e3:+.1f} mnat,\n"
+        f"{top_rep_steps / 1e3:.1f}k steps)",
+        xy=(top_rep["realized_tokens_b"], top_rep["reproj_loss_penalty"] * 1e3),
         xytext=(52.0, 25.5),
         fontsize=6.5,
         fontweight="bold",
