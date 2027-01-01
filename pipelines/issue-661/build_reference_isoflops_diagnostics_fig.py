@@ -79,8 +79,8 @@ def build_figure() -> Path:
 
     axA.annotate(
         "d=320 (L=4)\nd/L=80.0",
-        xy=(80.0, -1.65),
-        xytext=(83.4, -2.02),
+        xy=(80.1, -1.95),
+        xytext=(83.4, -2.35),
         fontsize=6.6,
         color="#333333",
         ha="left",
@@ -88,14 +88,15 @@ def build_figure() -> Path:
         arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.8},
     )
     axA.annotate(
-        "Shallow tooth d/L=96\n(d=384, 576, 768)",
-        xy=(95.6, 1.50),
-        xytext=(92.4, 2.15),
-        fontsize=6.4,
-        color="#333333",
+        "d=384 (L=4, d/L=96)\n+3.3m (1e19), +4.2m (3e19)",
+        xy=(96.0, 4.02),
+        xytext=(91.3, 4.18),
+        fontsize=5.9,
+        color="#b84a00",
+        fontweight="bold",
         ha="center",
         va="center",
-        arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.8},
+        arrowprops={"arrowstyle": "->", "color": "#d95f02", "lw": 0.85},
     )
 
     dl_u = sc["d_over_l_univariate"]
@@ -122,7 +123,7 @@ def build_figure() -> Path:
     )
 
     axA.set_xlim(78.5, 97.5)
-    axA.set_ylim(-2.55, 2.55)
+    axA.set_ylim(-2.85, 4.85)
     axA.set_xlabel("Aspect Ratio d / L (hidden_size / layers)", fontsize=9.0)
     axA.set_ylabel("val/loss Parabola Residual (mnat)", fontsize=9.0)
     axA.set_title("A. Integer-Depth Aspect-Ratio Sawtooth", pad=7)
@@ -176,11 +177,22 @@ def build_figure() -> Path:
     sub3e19 = [x for x in diags if x["budget_label"] == "3e19"]
     max_cool_vn = max(-x["cooldown_gain_novel_loss_mnat"] for x in sub3e19)
     min_cool_vn = min(-x["cooldown_gain_novel_loss_mnat"] for x in sub3e19)
+    axB.axvline(300.0, color="#7b1fa2", ls=":", lw=1.0, alpha=0.65, zorder=1)
+    axB.text(
+        285.0,
+        26.6,
+        "300B\n(1 ep)",
+        ha="right",
+        va="top",
+        fontsize=6.1,
+        color="#7b1fa2",
+        style="italic",
+    )
     axB.annotate(
-        f"3e19 novel slope: {max_cool_vn:.1f}m vs. {min_cool_vn:.1f}m\n(pulls 1.0T D* right)",
-        xy=(185.0, max_cool_vn - 0.2),
-        xytext=(72.0, 9.75),
-        fontsize=6.3,
+        f"3e19 novel: {min_cool_vn:.1f}m→{max_cool_vn:.1f}m\n(plateaus past 188B)",
+        xy=(188.4, max_cool_vn - 0.25),
+        xytext=(155.0, 9.65),
+        fontsize=6.2,
         fontweight="bold",
         color="#b84a00",
         ha="center",
@@ -195,10 +207,10 @@ def build_figure() -> Path:
     )
 
     axB.set_xscale("log")
-    axB.set_xlim(1.8, 250)
+    axB.set_xlim(1.8, 560)
     axB.set_ylim(8.5, 27.2)
-    axB.set_xticks([2, 5, 10, 30, 100, 200])
-    axB.set_xticklabels(["2B", "5B", "10B", "30B", "100B", "200B"], fontsize=8.2)
+    axB.set_xticks([2, 5, 10, 30, 100, 300])
+    axB.set_xticklabels(["2B", "5B", "10B", "30B", "100B", "300B"], fontsize=8.2)
     axB.xaxis.set_minor_locator(ticker.NullLocator())
     axB.set_xlabel("Realized Training Tokens (log scale)", fontsize=9.0)
     axB.set_ylabel("WSD 0.8T → 1.0T Loss Drop (mnat)", fontsize=9.0)
@@ -209,6 +221,8 @@ def build_figure() -> Path:
     # ==========================================================================
     axC.axvspan(1.8, 8.0, color="#b01c1c", alpha=0.07, zorder=0)
     axC.axvline(8.0, color="#b01c1c", ls=":", lw=1.0, alpha=0.7, zorder=1)
+    axC.axvspan(256.0, 580.0, color="#7b1fa2", alpha=0.06, zorder=0)
+    axC.axvline(256.0, color="#7b1fa2", ls=":", lw=1.0, alpha=0.7, zorder=1)
     axC.axhline(0.0, color="#555555", ls=":", lw=0.9, zorder=1)
 
     for x in diags:
@@ -288,8 +302,8 @@ def build_figure() -> Path:
         f"({top_rep['reproj_loss_penalty'] * 1e3:+.1f} mnat,\n"
         f"{top_rep_steps / 1e3:.1f}k steps)",
         xy=(top_rep["realized_tokens_b"], top_rep["reproj_loss_penalty"] * 1e3),
-        xytext=(52.0, 25.5),
-        fontsize=6.5,
+        xytext=(120.0, 112.0),
+        fontsize=6.3,
         fontweight="bold",
         color="#b84a00",
         ha="center",
@@ -303,19 +317,33 @@ def build_figure() -> Path:
         "<8B\noutside\n#660 box",
         ha="left",
         va="center",
-        fontsize=6.4,
+        fontsize=6.2,
         color="#8a1818",
+        style="italic",
+    )
+    axC.text(
+        275.0,
+        6.5,
+        ">256B\noutside\n#660 box",
+        ha="left",
+        va="center",
+        fontsize=6.1,
+        color="#7b1fa2",
         style="italic",
     )
 
     axC.set_xscale("log")
-    axC.set_xlim(1.8, 250)
-    axC.set_ylim(-2.2, 29.8)
-    axC.set_xticks([2, 5, 10, 30, 100, 200])
-    axC.set_xticklabels(["2B", "5B", "10B", "30B", "100B", "200B"], fontsize=8.2)
+    axC.set_yscale("symlog", linthresh=25.0, linscale=1.6)
+    axC.set_xlim(1.8, 580)
+    axC.set_ylim(-2.5, 165.0)
+    axC.set_xticks([2, 5, 10, 30, 100, 300])
+    axC.set_xticklabels(["2B", "5B", "10B", "30B", "100B", "300B"], fontsize=8.2)
+    axC.set_yticks([0, 5, 10, 20, 30, 60, 120])
+    axC.set_yticklabels(["0", "5", "10", "20", "30", "60", "120"], fontsize=8.2)
     axC.xaxis.set_minor_locator(ticker.NullLocator())
+    axC.yaxis.set_minor_locator(ticker.NullLocator())
     axC.set_xlabel("Realized Training Tokens (log scale)", fontsize=9.0)
-    axC.set_ylabel("Passive LR reproj_loss_penalty (mnat)", fontsize=9.0)
+    axC.set_ylabel("Passive LR reproj_loss_penalty (mnat, symlog)", fontsize=8.8)
     axC.set_title("C. LR Probe & Boundary Stability", pad=7)
 
     # Shared legend at top

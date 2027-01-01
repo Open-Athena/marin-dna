@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import asdict
 from pathlib import Path
@@ -19,6 +20,7 @@ from marin_dna.training.data import (
 )
 
 from reference_isoflops.analysis import (
+    analyze_receipts,
     compute_odd64_parity_contrast,
     fit_isoflop_parabola,
     fit_log_linear_loss,
@@ -1099,3 +1101,26 @@ def test_multi_epoch_wrap_and_resume_parity_across_boundary(tmp_path: Path) -> N
                 assert np.array_equal(got.labels, exp.labels)
                 assert np.array_equal(got.is_rc, exp.is_rc)
                 assert loader.last_assignments == ref_asgns[st]
+
+
+def test_multi_epoch_sensitivity_compares_3e19_with_and_without_gt_300b() -> None:
+    receipts_dir = Path(__file__).resolve().parents[1] / "evidence" / "run_receipts"
+    receipts = [
+        json.loads(rp.read_text(encoding="utf-8")) for rp in sorted(receipts_dir.glob("*.json"))
+    ]
+    out = analyze_receipts(receipts)
+    assert out["completed_runs"] == 32
+    ms = out["multi_epoch_sensitivity"]
+    assert ms is not None
+    assert ms["single_epoch_completed_runs"] == 30
+    assert [r["run_id"] for r in ms["multi_epoch_runs"]] == [
+        "ext-c3e19-d320",
+        "ext-c3e19-d384",
+    ]
+    cmp_vl = ms["parabolas_3e19_comparison"]["val/loss"]
+    assert cmp_vl["with_multi_epoch"]["n_points"] == 9
+    assert cmp_vl["without_multi_epoch"]["n_points"] == 7
+    cmp_vn = ms["parabolas_3e19_comparison"]["val/novel_loss"]
+    assert cmp_vn["with_multi_epoch"]["n_points"] == 9
+    assert cmp_vn["without_multi_epoch"]["n_points"] == 7
+    assert abs(cmp_vn["delta_l_opt_mnat"]) < 1.0

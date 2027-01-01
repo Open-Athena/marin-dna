@@ -1050,9 +1050,81 @@ def analyze_receipts(
             "completed_runs": core_res["completed_runs"],
             "total_realized_gpu_hours": core_res["total_realized_gpu_hours"],
             "parabolas_3e18": core_res["parabolas_seed2026"].get("3e18"),
+            "parabolas_seed2026": core_res["parabolas_seed2026"],
             "holdout_3e19": core_res["holdout_3e19"],
             "hero_1e22_projections": core_res["hero_1e22_projections"],
             "odd64_parity_contrast": core_res["odd64_parity_contrast"],
+        }
+
+    multi_epoch_runs = [
+        r for r in completed if float(r.get("total_tokens", 0.0)) > SINGLE_EPOCH_MAX_TOKENS
+    ]
+    multi_epoch_sensitivity: dict[str, Any] | None = None
+    if multi_epoch_runs:
+        single_epoch_recs = [
+            r for r in completed if float(r.get("total_tokens", 0.0)) <= SINGLE_EPOCH_MAX_TOKENS
+        ]
+        se_res = analyze_receipts(
+            single_epoch_recs,
+            pilot_summary=pilot_summary,
+            pilot_runs=pilot_runs,
+        )
+        parabola_3e19_cmp: dict[str, Any] = {}
+        se_3e19 = se_res["parabolas_seed2026"].get("3e19", {})
+        cur_3e19 = fits_seed2026.get("3e19", {})
+        for metric in HEADLINE_METRICS:
+            if metric in cur_3e19 and metric in se_3e19:
+                w_fit = asdict(cur_3e19[metric])
+                wo_fit = se_3e19[metric]
+                d_with = float(w_fit["d_opt_tokens"])
+                d_without = float(wo_fit["d_opt_tokens"])
+                l_with = float(w_fit["l_opt"])
+                l_without = float(wo_fit["l_opt"])
+                sd_with = float(w_fit["dof_adj_residual_sd_mnat"])
+                sd_without = float(wo_fit["dof_adj_residual_sd_mnat"])
+                parabola_3e19_cmp[metric] = {
+                    "with_multi_epoch": {
+                        "n_points": int(w_fit["n_points"]),
+                        "d_opt_tokens": d_with,
+                        "l_opt": l_with,
+                        "dof_adj_residual_sd_mnat": sd_with,
+                    },
+                    "without_multi_epoch": {
+                        "n_points": int(wo_fit["n_points"]),
+                        "d_opt_tokens": d_without,
+                        "l_opt": l_without,
+                        "dof_adj_residual_sd_mnat": sd_without,
+                    },
+                    "delta_d_opt_pct": float(100.0 * (d_with - d_without) / d_without),
+                    "delta_l_opt_mnat": float((l_with - l_without) * 1e3),
+                    "delta_dof_sd_mnat": float(sd_with - sd_without),
+                }
+        multi_epoch_sensitivity = {
+            "multi_epoch_runs": [
+                {
+                    "run_id": str(r.get("run_id", "")),
+                    "budget_label": str(r["spec"]["budget_label"]),
+                    "hidden_size": int(r["spec"]["hidden_size"]),
+                    "total_tokens": float(r["total_tokens"]),
+                    "epochs_300b": float(r["total_tokens"]) / SINGLE_EPOCH_MAX_TOKENS,
+                    "val_loss": _extract_receipt_metric(r.get("final_val"), "val/loss"),
+                    "val_novel_loss": _extract_receipt_metric(r.get("final_val"), "val/novel_loss"),
+                }
+                for r in sorted(
+                    multi_epoch_runs,
+                    key=lambda x: (str(x["spec"]["budget_label"]), int(x["spec"]["hidden_size"])),
+                )
+            ],
+            "single_epoch_completed_runs": se_res["completed_runs"],
+            "single_epoch_total_gpu_hours": se_res["total_realized_gpu_hours"],
+            "parabolas_3e19_comparison": parabola_3e19_cmp,
+            "holdout_3e19_without_multi_epoch": se_res["holdout_3e19"],
+            "hero_1e22_without_multi_epoch": se_res["hero_1e22_projections"],
+            "pre_cooldown_0p8T_3e19_without_multi_epoch": se_res["parabolas_pre_cooldown_0p8T"].get(
+                "3e19"
+            ),
+            "odd64_parity_without_multi_epoch": se_res["odd64_parity_contrast"],
+            "structural_covariates_without_multi_epoch": se_res["structural_covariates"],
         }
 
     return {
@@ -1091,6 +1163,7 @@ def analyze_receipts(
         "cooldown_and_boundary_diagnostics": cooldown_and_boundary,
         "pilot_comparison": pilot_comparison,
         "core_only_sensitivity": core_only_sensitivity,
+        "multi_epoch_sensitivity": multi_epoch_sensitivity,
     }
 
 

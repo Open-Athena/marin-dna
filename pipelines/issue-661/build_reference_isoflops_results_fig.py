@@ -36,6 +36,16 @@ LOW_STEP_WATCH = {
     "1e19": {704},
     "3e19": set(),
 }
+EXT_POINTS: set[tuple[str, int]] = {
+    ("3e18", 256),
+    ("1e19", 320),
+    ("3e19", 384),
+    ("3e19", 320),
+}
+MULTI_EPOCH_POINTS: set[tuple[str, int]] = {
+    ("3e19", 384),
+    ("3e19", 320),
+}
 
 
 def _git_show_json(ref: str, rel_path: str) -> Any:
@@ -111,7 +121,7 @@ def build_figure() -> Path:
     axC, axD = axes[1, 0], axes[1, 1]
 
     # ==========================================================================
-    # PANEL A: Centered IsoFLOP Curves — Reference (29 Runs) vs. Pilot (#643)
+    # PANEL A: Centered IsoFLOP Curves — Reference (32 Runs) vs. Pilot (#643)
     # ==========================================================================
     pilot_res_by_bud: dict[str, list[tuple[int, float, int]]] = {}
     for bk, C in zip(BUD_KEYS, BUD_VALS):
@@ -150,8 +160,29 @@ def build_figure() -> Path:
         axA.plot(10**x_grid_r, np.polyval(coeffs_r, x_grid_r), "-", color=col, lw=2.15, zorder=4)
 
         for d, t, y in zip(ds_r, ts_r, ys_r):
-            is_ext = bk == "3e18" and d == 256
-            if is_ext:
+            is_ext = (bk, d) in EXT_POINTS
+            is_multi = (bk, d) in MULTI_EPOCH_POINTS
+            if is_multi:
+                axA.scatter(
+                    [t],
+                    [y],
+                    s=58,
+                    marker="D",
+                    color=col,
+                    edgecolors="#7b1fa2",
+                    lw=1.6,
+                    zorder=7,
+                )
+                axA.scatter(
+                    [t],
+                    [y],
+                    s=112,
+                    facecolors="none",
+                    edgecolors="#7b1fa2",
+                    lw=1.2,
+                    zorder=8,
+                )
+            elif is_ext:
                 axA.scatter(
                     [t],
                     [y],
@@ -195,9 +226,9 @@ def build_figure() -> Path:
     }
     right_lbls = {
         "1e18": (27.58e9, 1.1765, "d=256"),
-        "3e18": (82.73e9, 1.1635, "d=256 (ext)"),
-        "1e19": (103.20e9, 1.1370, "d=384"),
-        "3e19": (188.42e9, 1.0985, "d=448"),
+        "3e18": (82.73e9, 1.1638, "d=256 (ext)"),
+        "1e19": (141.76e9, 1.1308, "d=320 (ext)"),
+        "3e19": (425.29e9, 1.1125, "d=320\n(1.42 ep)"),
     }
     for bk in BUD_KEYS:
         col = BUD_COLS[bk]
@@ -249,8 +280,19 @@ def build_figure() -> Path:
         },
     )
 
+    axA.axvline(3e11, color="#7b1fa2", ls=":", lw=1.0, alpha=0.65, zorder=1)
+    axA.text(
+        2.85e11,
+        1.195,
+        "300B\n(1 ep)",
+        ha="right",
+        va="top",
+        fontsize=6.3,
+        color="#7b1fa2",
+        style="italic",
+    )
     axA.set_xscale("log")
-    axA.set_xlim(0.95e9, 6.2e11)
+    axA.set_xlim(0.95e9, 1.08e12)
     axA.set_ylim(1.087, 1.199)
     axA.set_xticks([1e9, 3e9, 1e10, 3e10, 1e11, 3e11])
     axA.set_xticklabels(["1B", "3B", "10B", "30B", "100B", "300B"], fontsize=8.4)
@@ -312,8 +354,29 @@ def build_figure() -> Path:
         jx_r = np.linspace(0.07, 0.30, len(r_ds))
         for xoff, d, r_m in zip(jx_r, r_ds, r_ms):
             is_odd = d % 128 == 64
-            is_ext = bk == "3e18" and d == 256
-            if is_ext:
+            is_ext = (bk, d) in EXT_POINTS
+            is_multi = (bk, d) in MULTI_EPOCH_POINTS
+            if is_multi:
+                axB.scatter(
+                    [idx + xoff],
+                    [r_m],
+                    s=50,
+                    marker="D",
+                    color=col,
+                    edgecolors="#7b1fa2",
+                    lw=1.5,
+                    zorder=6,
+                )
+                axB.scatter(
+                    [idx + xoff],
+                    [r_m],
+                    s=96,
+                    facecolors="none",
+                    edgecolors="#7b1fa2",
+                    lw=1.15,
+                    zorder=7,
+                )
+            elif is_ext:
                 axB.scatter(
                     [idx + xoff],
                     [r_m],
@@ -373,7 +436,7 @@ def build_figure() -> Path:
     axB.annotate(
         "Pilot pow2 spikes\n(+4 to +6m, red rings)",
         xy=(2.71, 6.18),
-        xytext=(2.18, 4.75),
+        xytext=(1.95, 5.55),
         fontsize=6.6,
         color="#b01c1c",
         fontweight="bold",
@@ -401,7 +464,7 @@ def build_figure() -> Path:
         0.022,
         0.968,
         "Left: #643 pilot (faded) | Right: Reference\n"
-        f"Blue rings: low-step watch (mean {ls_mean:+.2f}m)\n"
+        f"Blue rings: min-batch / step-dip runs (mean {ls_mean:+.2f}m)\n"
         f"Odd-64 − even-128: {odd_diff:+.2f}m (d/L r={dl_r:+.2f})",
         transform=axB.transAxes,
         ha="left",
@@ -592,7 +655,7 @@ def build_figure() -> Path:
     axC.annotate(
         f"{d1e22_vn / 1e3:.1f}T (d={w1e22_vn})",
         xy=(1e22, d1e22_vn),
-        xytext=(4.2e21, 1350),
+        xytext=(3.2e21, 820),
         ha="center",
         va="center",
         fontsize=6.8,
@@ -875,10 +938,22 @@ def build_figure() -> Path:
             marker="D",
             color="#0f7a5c",
             ls="none",
-            markersize=5.8,
+            markersize=5.6,
             markerfacecolor="#0f7a5c",
             markeredgecolor="black",
-            label="3e18 d=256 extension",
+            label="Narrow extension (≤300B)",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="D",
+            color="#d95f02",
+            ls="none",
+            markersize=5.8,
+            markerfacecolor="#d95f02",
+            markeredgecolor="#7b1fa2",
+            markeredgewidth=1.6,
+            label=">300B multi-epoch ext",
         ),
         Line2D(
             [0], [0], color="#666666", ls="--", lw=1.4, alpha=0.65, label="Real #643 pilot baseline"
@@ -889,7 +964,7 @@ def build_figure() -> Path:
             marker="*",
             color="#333333",
             ls="none",
-            markersize=8.8,
+            markersize=8.6,
             markerfacecolor="#e68a00",
             markeredgecolor="black",
             label="Fitted interior minimum",
@@ -899,14 +974,14 @@ def build_figure() -> Path:
         handles=shared_handles,
         loc="upper center",
         bbox_to_anchor=(0.51, 0.930),
-        ncol=5,
+        ncol=6,
         frameon=True,
         facecolor="#fcfcfc",
         edgecolor="#dddddd",
-        fontsize=7.5,
-        handlelength=1.7,
-        columnspacing=0.85,
-        handletextpad=0.38,
+        fontsize=7.1,
+        handlelength=1.5,
+        columnspacing=0.72,
+        handletextpad=0.34,
     )
 
     fig.suptitle(
@@ -916,10 +991,11 @@ def build_figure() -> Path:
         y=0.986,
     )
     tot_gh = analysis["total_realized_gpu_hours"]
+    n_runs = analysis["completed_runs"]
     fig.text(
         0.5,
         0.956,
-        f"29 WSD runs (28 core + 1 triggered 3e18 d=256 extension, {tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19",
+        f"{n_runs} WSD runs (28 core + 4 narrow extensions, {tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19",
         ha="center",
         va="top",
         fontsize=8.6,
@@ -928,7 +1004,7 @@ def build_figure() -> Path:
     fig.text(
         0.5,
         0.010,
-        "Historical seed-noise bands (Panel B: ±1.23m, Panel D: ±1.60m) are #643 WSM+bf16 baselines (not re-estimated). All 29 runs verified on OpenBao W&B.",
+        f"Historical seed-noise bands (Panel B: ±1.23m, Panel D: ±1.60m) are #643 WSM+bf16 baselines (not re-estimated). All {n_runs} runs verified on OpenBao W&B.",
         ha="center",
         va="bottom",
         fontsize=7.4,
