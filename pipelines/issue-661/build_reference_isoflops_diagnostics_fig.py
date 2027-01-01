@@ -230,8 +230,8 @@ def build_figure() -> Path:
     # ==========================================================================
     axC.axvspan(1.8, 8.0, color="#b01c1c", alpha=0.07, zorder=0)
     axC.axvline(8.0, color="#b01c1c", ls=":", lw=1.0, alpha=0.7, zorder=1)
-    axC.axvspan(256.0, 580.0, color="#7b1fa2", alpha=0.06, zorder=0)
-    axC.axvline(256.0, color="#7b1fa2", ls=":", lw=1.0, alpha=0.7, zorder=1)
+    axC.axvspan(300.0, 580.0, color="#7b1fa2", alpha=0.075, zorder=0)
+    axC.axvline(300.0, color="#7b1fa2", ls=":", lw=1.15, alpha=0.80, zorder=1)
     axC.axhline(0.0, color="#555555", ls=":", lw=0.9, zorder=1)
 
     for x in diags:
@@ -285,18 +285,18 @@ def build_figure() -> Path:
         )
     )
     axC.text(
-        0.03,
-        0.96,
-        f"{n_probe}/{n_total} runs with in-memory LR probe\n"
-        f"({n_total - n_probe} resumed mid-window skipped probe)\n"
-        "Circles = inside #660 box (8B–256B)\n"
-        "Triangles = outside #660 box\n"
-        f"Red rings = residual_rms {min(high_rmss):.0f}–{max(high_rmss):.0f}\n"
-        f"(val/loss optima & 3e19: {min(opt_and_3e19_rms):.1f}–{max(opt_and_3e19_rms):.1f})",
+        0.025,
+        0.965,
+        f"{n_probe}/{n_total} runs w/ LR probe\n"
+        f"({n_total - n_probe} resumed skipped probe)\n"
+        "Circles: inside #660 box\n"
+        "Triangles: outside #660 box\n"
+        f"Red rings: RMS {min(high_rmss):.0f}–{max(high_rmss):.0f}\n"
+        f"(optima/3e19: {min(opt_and_3e19_rms):.1f}–{max(opt_and_3e19_rms):.1f})",
         transform=axC.transAxes,
         ha="left",
         va="top",
-        fontsize=6.3,
+        fontsize=5.9,
         color="#222222",
         bbox={
             "boxstyle": "round,pad=0.18",
@@ -306,19 +306,44 @@ def build_figure() -> Path:
         },
     )
 
-    axC.annotate(
-        f"{top_rep['budget_label']} d={top_rep['width']}\n"
-        f"({top_rep['reproj_loss_penalty'] * 1e3:+.1f} mnat,\n"
-        f"{top_rep_steps / 1e3:.1f}k steps)",
-        xy=(top_rep["realized_tokens_b"], top_rep["reproj_loss_penalty"] * 1e3),
-        xytext=(120.0, 112.0),
-        fontsize=6.3,
-        fontweight="bold",
-        color="#b84a00",
-        ha="center",
-        va="center",
-        arrowprops={"arrowstyle": "->", "color": "#d95f02", "lw": 0.9},
+    axC.scatter(
+        [top_rep["realized_tokens_b"]],
+        [top_rep["reproj_loss_penalty"] * 1e3],
+        s=112,
+        facecolors="none",
+        edgecolors="#7b1fa2",
+        lw=1.45,
+        zorder=7,
     )
+    axC.annotate(
+        f"{top_rep['budget_label']} d={top_rep['width']} ({top_rep['reproj_loss_penalty'] * 1e3:+.1f} mnat)\n"
+        f"Only probe in Epoch 2 (1.13 ep)",
+        xy=(top_rep["realized_tokens_b"] * 0.90, top_rep["reproj_loss_penalty"] * 1e3),
+        xytext=(255.0, 118.0),
+        fontsize=6.1,
+        fontweight="bold",
+        color="#7b1fa2",
+        ha="right",
+        va="center",
+        bbox={"boxstyle": "round,pad=0.18", "facecolor": "#faf5fc", "edgecolor": "#7b1fa2", "alpha": 0.95},
+        arrowprops={"arrowstyle": "->", "color": "#7b1fa2", "lw": 1.05},
+    )
+    d384_3e19 = next(
+        (x for x in diags if x["budget_label"] == "3e19" and x["width"] == 384 and x["reproj_loss_penalty"] is not None),
+        None,
+    )
+    if d384_3e19 is not None:
+        axC.annotate(
+            f"3e19 d=384 ({d384_3e19['reproj_loss_penalty'] * 1e3:+.1f} mnat)\nProbe still Epoch 1 (0.83 ep)",
+            xy=(d384_3e19["realized_tokens_b"] * 0.93, d384_3e19["reproj_loss_penalty"] * 1e3 + 2.0),
+            xytext=(175.0, 54.0),
+            fontsize=6.0,
+            fontweight="bold",
+            color="#b84a00",
+            ha="right",
+            va="center",
+            arrowprops={"arrowstyle": "->", "color": "#d95f02", "lw": 0.9},
+        )
 
     axC.text(
         2.05,
@@ -331,9 +356,9 @@ def build_figure() -> Path:
         style="italic",
     )
     axC.text(
-        275.0,
+        320.0,
         6.5,
-        ">256B\noutside\n#660 box",
+        ">300B\n(Epoch 2)",
         ha="left",
         va="center",
         fontsize=6.1,

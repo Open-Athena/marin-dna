@@ -382,13 +382,35 @@ def build_figure() -> Path:
     axB.annotate(
         "Pilot pow2 spikes\n(+4 to +6m, red rings)",
         xy=(2.76, 6.22),
-        xytext=(1.95, 5.55),
-        fontsize=6.6,
+        xytext=(1.92, 5.55),
+        fontsize=6.5,
         color="#b01c1c",
         fontweight="bold",
         ha="center",
         va="center",
         arrowprops={"arrowstyle": "->", "color": "#b01c1c", "lw": 0.9},
+    )
+    axB.annotate(
+        "Shallow d/L=96\n(d=384, L=4)",
+        xy=(3.155, 4.28),
+        xytext=(3.17, 5.80),
+        fontsize=6.3,
+        color="#b84a00",
+        fontweight="bold",
+        ha="center",
+        va="center",
+        arrowprops={"arrowstyle": "->", "color": "#d95f02", "lw": 0.9},
+    )
+    axB.annotate(
+        "Deep d/L=80 (d=320)",
+        xy=(2.155, -2.92),
+        xytext=(1.55, -4.25),
+        fontsize=6.3,
+        color="#0f7a5c",
+        fontweight="bold",
+        ha="center",
+        va="center",
+        arrowprops={"arrowstyle": "->", "color": "#0f7a5c", "lw": 0.9},
     )
 
     axB.text(
