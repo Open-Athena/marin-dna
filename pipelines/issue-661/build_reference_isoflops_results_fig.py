@@ -161,40 +161,7 @@ def build_figure() -> Path:
         axA.plot(10**x_grid_r, np.polyval(coeffs_r, x_grid_r), "-", color=col, lw=2.15, zorder=4)
 
         for d, t, y in zip(ds_r, ts_r, ys_r):
-            is_ext = (bk, d) in EXT_POINTS
-            is_multi = (bk, d) in MULTI_EPOCH_POINTS
-            if is_multi:
-                axA.scatter(
-                    [t],
-                    [y],
-                    s=58,
-                    marker="D",
-                    color=col,
-                    edgecolors="#7b1fa2",
-                    lw=1.6,
-                    zorder=7,
-                )
-                axA.scatter(
-                    [t],
-                    [y],
-                    s=112,
-                    facecolors="none",
-                    edgecolors="#7b1fa2",
-                    lw=1.2,
-                    zorder=8,
-                )
-            elif is_ext:
-                axA.scatter(
-                    [t],
-                    [y],
-                    s=54,
-                    marker="D",
-                    color=col,
-                    edgecolors="black",
-                    lw=1.0,
-                    zorder=7,
-                )
-            elif d % 128 == 0:
+            if d % 128 == 0:
                 axA.scatter([t], [y], s=40, color=col, edgecolors="white", lw=0.6, zorder=6)
             else:
                 axA.scatter(
@@ -227,9 +194,9 @@ def build_figure() -> Path:
     }
     right_lbls = {
         "1e18": (27.58e9, 1.1765, "d=256"),
-        "3e18": (82.73e9, 1.1638, "d=256 (ext)"),
-        "1e19": (275.77e9, 1.1500, "d=256 (ext)"),
-        "3e19": (425.29e9, 1.1125, "d=320\n(1.42 ep)"),
+        "3e18": (82.73e9, 1.1638, "d=256"),
+        "1e19": (275.77e9, 1.1500, "d=256"),
+        "3e19": (425.29e9, 1.1125, "d=320"),
     }
     for bk in BUD_KEYS:
         col = BUD_COLS[bk]
@@ -355,40 +322,7 @@ def build_figure() -> Path:
         jx_r = np.linspace(0.145, 0.235, len(r_ds))
         for xoff, d, r_m in zip(jx_r, r_ds, r_ms):
             is_odd = d % 128 == 64
-            is_ext = (bk, d) in EXT_POINTS
-            is_multi = (bk, d) in MULTI_EPOCH_POINTS
-            if is_multi:
-                axB.scatter(
-                    [idx + xoff],
-                    [r_m],
-                    s=50,
-                    marker="D",
-                    color=col,
-                    edgecolors="#7b1fa2",
-                    lw=1.5,
-                    zorder=6,
-                )
-                axB.scatter(
-                    [idx + xoff],
-                    [r_m],
-                    s=96,
-                    facecolors="none",
-                    edgecolors="#7b1fa2",
-                    lw=1.15,
-                    zorder=7,
-                )
-            elif is_ext:
-                axB.scatter(
-                    [idx + xoff],
-                    [r_m],
-                    s=48,
-                    marker="D",
-                    color=col,
-                    edgecolors="black",
-                    lw=0.9,
-                    zorder=6,
-                )
-            elif is_odd:
+            if is_odd:
                 axB.scatter(
                     [idx + xoff],
                     [r_m],
@@ -723,7 +657,7 @@ def build_figure() -> Path:
         "1e22\nhero",
         ha="right",
         va="bottom",
-        fontsize=7.1,
+        fontsize=7.6,
         fontweight="bold",
         color="#333333",
     )
@@ -945,29 +879,6 @@ def build_figure() -> Path:
             label="Reference: odd-64 (exact d_ff)",
         ),
         Line2D(
-            [0],
-            [0],
-            marker="D",
-            color="#0f7a5c",
-            ls="none",
-            markersize=5.6,
-            markerfacecolor="#0f7a5c",
-            markeredgecolor="black",
-            label="Narrow extension (≤300B)",
-        ),
-        Line2D(
-            [0],
-            [0],
-            marker="D",
-            color="#d95f02",
-            ls="none",
-            markersize=5.8,
-            markerfacecolor="#d95f02",
-            markeredgecolor="#7b1fa2",
-            markeredgewidth=1.6,
-            label=">300B multi-epoch ext",
-        ),
-        Line2D(
             [0], [0], color="#666666", ls="--", lw=1.4, alpha=0.65, label="Real #643 pilot baseline"
         ),
         Line2D(
@@ -986,7 +897,7 @@ def build_figure() -> Path:
         handles=shared_handles,
         loc="upper center",
         bbox_to_anchor=(0.51, 0.930),
-        ncol=6,
+        ncol=4,
         frameon=True,
         facecolor="#fcfcfc",
         edgecolor="#dddddd",
@@ -1008,7 +919,7 @@ def build_figure() -> Path:
     fig.text(
         0.5,
         0.956,
-        f"{n_runs} WSD runs (28 core + {n_ext} narrow extensions, {tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19",
+        f"{n_runs} WSD runs ({tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19",
         ha="center",
         va="top",
         fontsize=8.6,
