@@ -464,13 +464,14 @@ def main(argv: list[str] | None = None) -> int:
     p_ext.add_argument("--width", type=int, default=None)
     p_ext.add_argument("--allow-multi-epoch", action="store_true")
     p_ext.add_argument("--timeout-seconds", type=int, default=None)
+    p_ext.add_argument("--world-size", type=int, default=None)
     p_ext.add_argument("--ep", type=int, default=None)
     p_ext.add_argument("--mb", type=int, default=None)
     p_ext.add_argument("--ga", type=int, default=None)
 
     p_narrow = sub.add_parser(
         "stage-narrow-extensions",
-        help="Stage the three approved narrower-width extension runs (1e19 d=320, 3e19 d=384/320)",
+        help="Stage the four approved narrower-width extension runs (1e19 d=320/256, 3e19 d=384/320)",
     )
     p_narrow.add_argument("--bus-root", default=PINNED_PROD_BUS_ROOT)
     p_narrow.add_argument("--tmp-root", default=PINNED_TMP_ROOT)
@@ -576,6 +577,7 @@ def main(argv: list[str] | None = None) -> int:
                 width_override=args.width,
                 allow_multi_epoch=args.allow_multi_epoch,
                 timeout_seconds_override=args.timeout_seconds,
+                world_size_override=args.world_size,
                 ep_override=args.ep,
                 microbatch_override=args.mb,
                 grad_accum_override=args.ga,

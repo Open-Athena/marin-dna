@@ -962,6 +962,7 @@ def test_narrow_width_extension_specs_allowlist_and_roundtrip() -> None:
     specs = build_narrow_width_extension_specs()
     assert [s.run_id for s in specs] == [
         "ext-c1e19-d320",
+        "ext-c1e19-d256",
         "ext-c3e19-d384",
         "ext-c3e19-d320",
     ]
@@ -973,6 +974,18 @@ def test_narrow_width_extension_specs_allowlist_and_roundtrip() -> None:
     assert (s1.world_size, s1.microbatch_size, s1.grad_accum_steps, s1.ep) == (16, 16, 2, 1)
     assert s1.allow_multi_epoch is False
     assert s1.wandb_run_id == "mdna-exp661-ext-c1e19-d320"
+
+    s1b = by_id["ext-c1e19-d256"]
+    assert (s1b.hidden_size, s1b.num_hidden_layers, s1b.moe_intermediate_size) == (256, 3, 128)
+    assert (s1b.global_batch_size, s1b.total_steps) == (768, 43833)
+    assert (s1b.world_size, s1b.microbatch_size, s1b.grad_accum_steps, s1b.ep) == (32, 24, 1, 1)
+    assert s1b.bcrit_capped is True
+    assert s1b.allow_multi_epoch is False
+    assert s1b.realized_tokens == 275_773_390_848
+    assert s1b.realized_tokens <= 300_000_000_000
+    assert s1b.muonh_lr == pytest.approx(0.007130583374125437)
+    assert s1b.adam_lr == pytest.approx(0.00889468970088407)
+    assert s1b.wandb_run_id == "mdna-exp661-ext-c1e19-d256"
 
     s2 = by_id["ext-c3e19-d384"]
     assert (s2.hidden_size, s2.num_hidden_layers, s2.moe_intermediate_size) == (384, 4, 192)

@@ -421,6 +421,7 @@ def _build_recommended_run_spec(
     budget: BudgetDefinition,
     hidden_size: int,
     run_kind: RunKind,
+    world_size_override: int | None = None,
     ep_override: int | None = None,
     microbatch_override: int | None = None,
     grad_accum_override: int | None = None,
@@ -441,10 +442,14 @@ def _build_recommended_run_spec(
     assert tc.decay_steps is not None
 
     ep = ep_override if ep_override is not None else (1 if hidden_size <= 768 else 8)
-    world_size = choose_world_size(
-        budget.label,
-        hidden_size=hidden_size,
-        global_batch_size=tc.batch_size,
+    world_size = (
+        world_size_override
+        if world_size_override is not None
+        else choose_world_size(
+            budget.label,
+            hidden_size=hidden_size,
+            global_batch_size=tc.batch_size,
+        )
     )
     if microbatch_override is not None and grad_accum_override is not None:
         mb, ga = microbatch_override, grad_accum_override
@@ -574,6 +579,7 @@ def build_endpoint_extension_spec(
     width_override: int | None = None,
     allow_multi_epoch: bool = False,
     timeout_seconds_override: int | None = None,
+    world_size_override: int | None = None,
     ep_override: int | None = None,
     microbatch_override: int | None = None,
     grad_accum_override: int | None = None,
@@ -625,6 +631,7 @@ def build_endpoint_extension_spec(
         budget=budget,
         hidden_size=width,
         run_kind=RunKind.ENDPOINT_EXT,
+        world_size_override=world_size_override,
         ep_override=ep_override,
         microbatch_override=microbatch_override,
         grad_accum_override=grad_accum_override,
@@ -644,7 +651,7 @@ def build_narrow_width_extension_specs(
     val_prefix: str = PINNED_VAL_PREFIX,
     enable_wandb: bool = True,
 ) -> list[IsoFlopRunSpec]:
-    """Build the three approved narrower-width extension runs for 1e19 and 3e19."""
+    """Build the four approved narrower-width extension runs for 1e19 and 3e19."""
     return [
         build_endpoint_extension_spec(
             budget_label="1e19",
@@ -653,6 +660,21 @@ def build_narrow_width_extension_specs(
             allow_multi_epoch=False,
             timeout_seconds_override=28800,
             ep_override=1,
+            tmp_root=tmp_root,
+            data_prefix=data_prefix,
+            val_prefix=val_prefix,
+            enable_wandb=enable_wandb,
+        ),
+        build_endpoint_extension_spec(
+            budget_label="1e19",
+            side="low",
+            width_override=256,
+            allow_multi_epoch=False,
+            timeout_seconds_override=28800,
+            world_size_override=32,
+            ep_override=1,
+            microbatch_override=24,
+            grad_accum_override=1,
             tmp_root=tmp_root,
             data_prefix=data_prefix,
             val_prefix=val_prefix,
