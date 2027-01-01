@@ -311,7 +311,7 @@ def build_figure() -> Path:
     for idx, bk in enumerate(BUD_KEYS):
         col = BUD_COLS[bk]
         p_pts = pilot_res_by_bud[bk]
-        jx_p = np.linspace(-0.29, -0.07, len(p_pts))
+        jx_p = np.linspace(-0.235, -0.145, len(p_pts))
         for xoff, (d, r_m, st) in zip(jx_p, p_pts):
             is_odd = d % 128 == 64
             is_low_step = st < 9500 and r_m > 2.0
@@ -351,7 +351,7 @@ def build_figure() -> Path:
         rfit = analysis["parabolas_seed2026"][bk]["val/loss"]
         r_ds = [int(w) for w in rfit["widths"]]
         r_ms = [float(v) for v in rfit["residuals_mnat"]]
-        jx_r = np.linspace(0.07, 0.30, len(r_ds))
+        jx_r = np.linspace(0.145, 0.235, len(r_ds))
         for xoff, d, r_m in zip(jx_r, r_ds, r_ms):
             is_odd = d % 128 == 64
             is_ext = (bk, d) in EXT_POINTS
@@ -418,24 +418,35 @@ def build_figure() -> Path:
                     zorder=7,
                 )
 
+        axB.axvline(idx, color="#ececec", ls="--", lw=0.75, zorder=0)
         if idx < 3:
-            axB.axvline(idx + 0.5, color="#dddddd", ls="-", lw=0.8, zorder=0)
+            axB.axvline(idx + 0.5, color="#d8d8d8", ls="-", lw=0.85, zorder=0)
 
         p_sd = pc_pb[bk]["pilot_full_dof_sd_val_loss_mnat"]
         r_sd = pc_pb[bk]["ref_dof_sd_val_loss_mnat"]
         axB.text(
-            idx,
-            -5.65,
-            f"Pilot {p_sd:.1f}m\nRef {r_sd:.2f}m",
+            idx - 0.19,
+            -5.95,
+            f"Pilot\n{p_sd:.1f}m",
             ha="center",
             va="bottom",
-            fontsize=6.7,
-            color="#333333",
+            fontsize=6.3,
+            color="#666666",
+        )
+        axB.text(
+            idx + 0.19,
+            -5.95,
+            f"Ref\n{r_sd:.2f}m",
+            ha="center",
+            va="bottom",
+            fontsize=6.3,
+            fontweight="bold",
+            color="#222222",
         )
 
     axB.annotate(
         "Pilot pow2 spikes\n(+4 to +6m, red rings)",
-        xy=(2.71, 6.18),
+        xy=(2.76, 6.22),
         xytext=(1.95, 5.55),
         fontsize=6.6,
         color="#b01c1c",
@@ -480,7 +491,7 @@ def build_figure() -> Path:
     )
 
     axB.set_xlim(-0.48, 3.50)
-    axB.set_ylim(-5.85, 7.05)
+    axB.set_ylim(-6.15, 7.05)
     axB.set_xticks([0, 1, 2, 3])
     axB.set_xticklabels(BUD_KEYS, fontsize=8.5, fontweight="bold")
     axB.set_xlabel("Compute Budget C (FLOPs)", fontsize=9.2)
