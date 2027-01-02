@@ -14,7 +14,6 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 import numpy as np
 from matplotlib.lines import Line2D
-from scipy.optimize import minimize
 
 HERE = Path(__file__).resolve().parent
 OUT_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "assets"
@@ -32,38 +31,6 @@ def _linfit(xs: list[float], ys: list[float]) -> tuple[float, float]:
     ym = sum(ys) / len(ys)
     b = sum((x - xm) * (y - ym) for x, y in zip(xs, ys, strict=True)) / sum((x - xm) ** 2 for x in xs)
     return ym - b * xm, b
-
-
-def _fit_chinchilla_novel(analysis: dict, by_d: dict[int, dict]) -> tuple[float, float, float, float, float]:
-    fpts, ds, ls = [], [], []
-    for bk in BUD_KEYS:
-        pb = analysis["parabolas_seed2026"][bk]["val/novel_loss"]
-        for w, tok, loss in zip(pb["widths"], pb["realized_tokens"], pb["losses"], strict=True):
-            fpts.append(by_d[int(w)]["train_flops_per_token"] / 1e8)
-            ds.append(float(tok) / 1e10)
-            ls.append(float(loss))
-    fpts_a = np.array(fpts)
-    ds_a = np.array(ds)
-    ls_a = np.array(ls)
-
-    def obj(params: np.ndarray) -> float:
-        E, logA, alpha, logB, beta = params
-        pred = E + np.exp(logA) * (fpts_a ** (-alpha)) + np.exp(logB) * (ds_a ** (-beta))
-        return float(np.sum((ls_a - pred) ** 2))
-
-    best = None
-    for E0 in (0.95, 1.05, 1.08):
-        res = minimize(
-            obj,
-            [E0, math.log(0.1), 0.3, math.log(0.1), 0.2],
-            bounds=[(0.5, 1.14), (-10.0, 2.0), (0.01, 1.0), (-10.0, 2.0), (0.01, 1.0)],
-            method="L-BFGS-B",
-        )
-        if best is None or res.fun < best.fun:
-            best = res
-    assert best is not None
-    E, logA, alpha, logB, beta = [float(v) for v in best.x]
-    return E, math.exp(logA), alpha, math.exp(logB), beta
 
 
 def _fmt_tok(tok: float) -> str:
@@ -88,7 +55,7 @@ def build_figure() -> Path:
             "grid.linestyle": "-",
             "grid.linewidth": 0.55,
             "svg.fonttype": "path",
-            "svg.hashsalt": "mdna-issue-661-overtraining-v1",
+            "svg.hashsalt": "mdna-issue-661-overtraining-v2",
         }
     )
 
@@ -105,10 +72,12 @@ def build_figure() -> Path:
     a_d, b_d = _linfit(xs_c, ys_d)
     a_l, b_l = _linfit(xs_c, ys_l)
 
-    # Pooled symmetric quadratic curvature on val/novel_loss across all 33 runs
+    # Purely empirical 33-run val/novel_loss bowl curvature, per-budget range, and cubic bootstrap 95% CI
     all_log_m, all_ex = [], []
+    per_bud_curv = []
     for bk in BUD_KEYS:
         pb = analysis["parabolas_seed2026"][bk]["val/novel_loss"]
+        per_bud_curv.append(float(pb["coeff_a"]) * 1e3)
         d_opt = float(pb["d_opt_tokens"])
         l_opt = float(pb["l_opt"])
         for tok, loss in zip(pb["realized_tokens"], pb["losses"], strict=True):
@@ -118,14 +87,30 @@ def build_figure() -> Path:
     ex_arr = np.array(all_ex)
     a_quad_mnat = float(np.sum(log_m_arr**2 * ex_arr) / np.sum(log_m_arr**4))  # ~20.92 mnat/dec^2
     a_quad_nats = a_quad_mnat / 1e3
+    a_min_bud, a_max_bud = min(per_bud_curv), max(per_bud_curv)
 
-    # Chinchilla parametric fit on val/novel_loss for structural uncertainty band at 1e22
-    E_ch, A_ch, alpha_ch, B_ch, beta_ch = _fit_chinchilla_novel(analysis, by_d)
+    m_grid = np.logspace(math.log10(0.25), math.log10(8.5), 240)
+    lm_grid = np.log10(m_grid)
+    ex_quad = a_quad_mnat * (lm_grid**2)
 
-    fig, (axA, axB, axC) = plt.subplots(1, 3, figsize=(15.4, 4.95), dpi=180, gridspec_kw={"width_ratios": [1.12, 0.92, 1.24]})
+    rng = np.random.default_rng(42)
+    boot_cub = np.empty((3000, len(m_grid)), dtype=np.float64)
+    for i in range(3000):
+        idx = rng.integers(0, len(log_m_arr), size=len(log_m_arr))
+        xb, yb = log_m_arr[idx], ex_arr[idx]
+        X3 = np.column_stack([xb**2, xb**3])
+        c3, *_ = np.linalg.lstsq(X3, yb, rcond=None)
+        boot_cub[i] = c3[0] * (lm_grid**2) + c3[1] * (lm_grid**3)
+    ci_lo, ci_hi = np.percentile(boot_cub, [2.5, 97.5], axis=0)
+    env_lo = np.minimum(ci_lo, a_min_bud * (lm_grid**2))
+    env_hi = np.maximum(ci_hi, a_max_bud * (lm_grid**2))
+
+    fig, (axA, axB, axC) = plt.subplots(
+        1, 3, figsize=(15.4, 4.95), dpi=180, gridspec_kw={"width_ratios": [1.12, 0.92, 1.24]}
+    )
 
     # ==========================================================================
-    # PANEL A: Overtraining Cost & Empirical Reliability Horizon
+    # PANEL A: Overtraining Cost & Empirical Reliability Horizon (Zero Parametric Assumptions)
     # ==========================================================================
     axA.axvspan(1.0, 2.0, color="#1b7837", alpha=0.075, zorder=0)
     axA.axvspan(2.0, 4.0, color="#e68a00", alpha=0.075, zorder=0)
@@ -134,33 +119,20 @@ def build_figure() -> Path:
     axA.axvline(2.0, color="#1b7837", ls="--", lw=0.95, alpha=0.75, zorder=1)
     axA.axvline(4.0, color="#b01c1c", ls="--", lw=0.95, alpha=0.75, zorder=1)
 
-    m_grid = np.logspace(math.log10(0.25), math.log10(8.5), 240)
-    ex_quad = a_quad_mnat * (np.log10(m_grid) ** 2)
-
-    # Chinchilla excess curve at C = 1e22 (lower bound of structural spread)
-    c_u22 = 1e22 / 1e18
-    du_opt22 = ((B_ch * beta_ch) / (A_ch * alpha_ch) * (c_u22**alpha_ch)) ** (1.0 / (alpha_ch + beta_ch))
-    l_opt22 = E_ch + A_ch * (c_u22 ** (-alpha_ch)) * (du_opt22**alpha_ch) + B_ch * (du_opt22 ** (-beta_ch))
-    du_grid = du_opt22 * m_grid
-    ex_ch22 = (E_ch + A_ch * (c_u22 ** (-alpha_ch)) * (du_grid**alpha_ch) + B_ch * (du_grid ** (-beta_ch)) - l_opt22) * 1e3
-
-    # Also 3e19 overall val/loss steepened parabola (56.9 mnat/dec^2)
     a_val_3e19 = float(analysis["parabolas_seed2026"]["3e19"]["val/loss"]["coeff_a"]) * 1e3
-    ex_val_3e19 = a_val_3e19 * (np.log10(m_grid) ** 2)
+    ex_val_3e19 = a_val_3e19 * (lm_grid**2)
 
-    # Plot structural model spread band for M >= 1
     mask_r = m_grid >= 1.0
     axA.fill_between(
         m_grid[mask_r],
-        ex_ch22[mask_r],
-        ex_quad[mask_r],
+        env_lo[mask_r],
+        env_hi[mask_r],
         color="#0f7a5c",
-        alpha=0.16,
+        alpha=0.18,
         zorder=2,
-        label="1e22 model spread (quad vs. Chinchilla)",
+        label="Empirical envelope (4-budget range + cubic 95% CI)",
     )
 
-    # Scatter all 33 measured val/novel_loss runs
     for bk in BUD_KEYS:
         pb = analysis["parabolas_seed2026"][bk]["val/novel_loss"]
         d_opt = float(pb["d_opt_tokens"])
@@ -172,13 +144,12 @@ def build_figure() -> Path:
     axA.plot(m_grid, ex_quad, "-", color="#0f7a5c", lw=2.25, zorder=5, label=f"val/novel_loss pooled (~{a_quad_mnat:.1f}m/dec²)")
     axA.plot(m_grid, ex_val_3e19, "--", color="#2b2d42", lw=1.75, zorder=4, label=f"val/loss at 3e19 ({a_val_3e19:.0f}m/dec², 3× steeper)")
 
-    # Highlight M=2x anchor
     ex_at_2 = a_quad_mnat * (math.log10(2.0) ** 2)
     axA.scatter([2.0], [ex_at_2], s=58, color="#0f7a5c", edgecolors="black", lw=1.0, zorder=6)
     axA.annotate(
-        "2× tokens (~9× fixed-model)\n+1.9 mnat (~1.2× compute)\nspread ≤1.3m at 1e22",
+        "2× budget opt (~9× model opt)\n+1.9 mnat (~1.2× compute)\n4-budget range: 1.6–2.1m",
         xy=(2.0, ex_at_2),
-        xytext=(0.95, 8.5),
+        xytext=(0.95, 8.6),
         ha="center",
         va="center",
         fontsize=6.1,
@@ -188,19 +159,17 @@ def build_figure() -> Path:
         arrowprops={"arrowstyle": "->", "color": "#0f7a5c", "lw": 1.0, "connectionstyle": "arc3,rad=0.12"},
     )
 
-    # Zone headers at top of Panel A
     axA.text(1.41, 21.8, "Reliable\n(≤2×)", ha="center", va="top", fontsize=6.4, fontweight="bold", color="#1b7837")
     axA.text(2.83, 21.8, "Cautionary\n(2–4×)", ha="center", va="top", fontsize=6.4, fontweight="bold", color="#b86b00")
     axA.text(6.1, 21.8, "Unreliable\n(>4×)", ha="center", va="top", fontsize=6.4, fontweight="bold", color="#b01c1c")
 
-    # Point out spread widening at M=6x
     axA.annotate(
-        "Only 3 tiny runs\n(d=256–320);\nspread >5–11m",
-        xy=(5.6, 10.5),
+        "Only 3 tiny runs\n(d=256–320); no data\n>6.9×, CI >5.5m",
+        xy=(6.0, 11.4),
         xytext=(4.35, 3.0),
         ha="left",
         va="center",
-        fontsize=6.1,
+        fontsize=6.0,
         color="#8a1818",
         bbox={"boxstyle": "round,pad=0.16", "facecolor": "#fff5f5", "edgecolor": "#c0392b", "alpha": 0.94},
         arrowprops={"arrowstyle": "->", "color": "#b01c1c", "lw": 0.9},
@@ -212,11 +181,11 @@ def build_figure() -> Path:
     axA.set_xticks([0.25, 0.5, 1.0, 2.0, 4.0, 8.0])
     axA.set_xticklabels(["0.25×", "0.5×", "1×", "2×", "4×", "8×"], fontsize=8.0)
     axA.xaxis.set_minor_locator(ticker.NullLocator())
-    axA.set_xlabel("Tokens Relative to IsoFLOP Min D*(C)  [log scale]", fontsize=8.8)
+    axA.set_xlabel("Tokens / Budget Optimum D*(C)  [fixed compute]", fontsize=8.5)
     axA.set_ylabel("Excess Loss Above IsoFLOP Min (mnat)", fontsize=8.8)
     axA.set_title("A. Overtraining Cost & Reliability Horizon", pad=30)
 
-    # Secondary top x-axis showing fixed-model overtraining k = M^(1/(1-b_d)) for M >= 1
+    # Top x-axis: exact plain-English parallel to bottom x-axis
     axA_top = axA.twiny()
     axA_top.set_xscale("log")
     axA_top.set_xlim(axA.get_xlim())
@@ -228,10 +197,10 @@ def build_figure() -> Path:
     axA_top.set_xticks(top_ms)
     axA_top.set_xticklabels([f"{k:.0f}×" for k in top_ks], fontsize=7.2, color="#555555")
     axA_top.xaxis.set_minor_locator(ticker.NullLocator())
-    axA_top.set_xlabel("Fixed-Model Overtraining k = D / D*_opt(N)", fontsize=7.2, color="#555555", labelpad=4)
+    axA_top.set_xlabel("Tokens / Model Optimum  [fixed size]", fontsize=7.4, color="#555555", labelpad=4)
     axA_top.grid(False)
 
-    axA.legend(loc="upper left", bbox_to_anchor=(0.01, 0.83), fontsize=5.8, frameon=True, facecolor="white", edgecolor="#cccccc")
+    axA.legend(loc="upper left", bbox_to_anchor=(0.01, 0.83), fontsize=5.7, frameon=True, facecolor="white", edgecolor="#cccccc")
 
     # ==========================================================================
     # PANEL B: Pure 1x H100 Forward-Pass Inference Throughput (tok/s)
@@ -241,7 +210,6 @@ def build_figure() -> Path:
     ds_80 = [r["hidden_size"] for r in dl80_rows]
     tps_80 = [r["peak_full_tok_per_s"] / 1e3 for r in dl80_rows]
 
-    # Subtle horizontal lines for the 3 throughput tiers carried into Panel C
     tier_specs = [
         (512, "#1f78b4", "1.54M"),
         (768, "#e68a00", "736k"),
@@ -253,8 +221,7 @@ def build_figure() -> Path:
     axB.plot(ds_def, tps_def, "-o", color="#2b2d42", lw=1.9, markersize=4.6, markeredgecolor="white", zorder=4, label="Current L(d) rule (bf16 + Triton)")
     axB.plot(ds_80, tps_80, "D", color="#7b1fa2", markersize=5.2, markerfacecolor="white", markeredgewidth=1.4, zorder=5, label="Deeper d/L≈80 check (-11 to -20%)")
 
-    # Highlight the 3 Pareto ridge widths (d = 512, 768, 1024) + d = 1152 cliff
-    for td, col, lbl in tier_specs:
+    for td, col, _ in tier_specs:
         y = by_d[td]["peak_full_tok_per_s"] / 1e3
         axB.scatter([td], [y], s=66, color=col, edgecolors="black", lw=0.95, zorder=6)
 
@@ -345,7 +312,6 @@ def build_figure() -> Path:
     axC.axvline(1e22, color="#666666", ls=":", lw=1.0, alpha=0.75, zorder=1)
     axC.text(9.0e21, 1.0675, "1e22 hero", ha="right", va="bottom", fontsize=6.4, fontweight="bold", color="#555555")
 
-    # Plot 3 fixed-throughput model curves with solid (reliable <=2x), dashed (cautionary 2-4x), dotted (>4x)
     curve_defs = [
         (512, "#1f78b4", "≥1.5M tok/s (d=512, 0.63B)", [1.0, 2.0, 4.0], [(24, 3), (18, 7), (14, 8)]),
         (768, "#e68a00", "≥700k tok/s (d=768, 1.89B)", [1.0, 2.0, 3.23], [(-16, -11), (16, 8), (18, 9)]),
@@ -367,26 +333,22 @@ def build_figure() -> Path:
                 out.append(l_opt_fn(float(c)) + a_quad_nats * (math.log10(M) ** 2))
             return np.array(out)
 
-        # Segment 1: Reliable (M in [0.85, 2.0], clipped to <= 3.5e22)
         c1_lo = max(c_opt * 0.72, 6e18)
         c1_hi = min(c_2x, 3.5e22)
         if c1_hi > c1_lo:
             cs1 = np.logspace(math.log10(c1_lo), math.log10(c1_hi), 80)
             axC.plot(cs1, eval_curve(cs1), "-", color=col, lw=2.3, zorder=4, label=lbl)
 
-        # Segment 2: Cautionary (M in [2.0, 4.0], clipped to <= 3.5e22)
         c2_lo = min(c_2x, 3.5e22)
         c2_hi = min(c_4x, 3.5e22)
         if c2_hi > c2_lo * 1.02:
             cs2 = np.logspace(math.log10(c2_lo), math.log10(c2_hi), 60)
             axC.plot(cs2, eval_curve(cs2), "--", color=col, lw=1.8, alpha=0.88, zorder=4)
 
-        # Segment 3: Unreliable (M > 4.0, up to c_hi)
         if c_hi > c_4x * 1.02:
             cs3 = np.logspace(math.log10(c_4x), math.log10(c_hi), 40)
             axC.plot(cs3, eval_curve(cs3), ":", color=col, lw=1.4, alpha=0.6, zorder=3)
 
-        # Token count milestone dots & labels
         for m_val, (ox, oy) in zip(mark_ms, offsets, strict=True):
             c_pt = 10.0 ** ((a_d + math.log10(fpt) + math.log10(m_val)) / (1.0 - b_d))
             if c_pt > 3.5e22:
@@ -403,8 +365,6 @@ def build_figure() -> Path:
                 tag = f"{tag} (2×)"
             elif abs(m_val - 4.0) < 1e-3:
                 tag = f"{tag} (4×)"
-            else:
-                tag = f"{tag}"
             axC.annotate(
                 tag,
                 xy=(c_pt, L_pt),
@@ -417,14 +377,12 @@ def build_figure() -> Path:
                 color=col,
             )
 
-    # Overlay measured #662 runs for d=512 (1e19, 3e19) to anchor curves directly on real data
     for bk in ("1e19", "3e19"):
         pb = analysis["parabolas_seed2026"][bk]["val/novel_loss"]
         for w, loss in zip(pb["widths"], pb["losses"], strict=True):
             if int(w) == 512:
                 axC.scatter([BUD_VALS[bk]], [float(loss)], s=38, facecolors="white", edgecolors="#1f78b4", lw=1.35, zorder=7)
 
-    # Star for compute-optimal 1e22 d=1,152 (258k tok/s, 4.5T, 1.0830)
     axC.scatter([1e22], [l_opt_fn(1e22)], s=90, marker="*", color="#b01c1c", edgecolors="black", lw=0.8, zorder=7)
     axC.annotate(
         "1e22 hero tradeoff:\n• d=1,152: 258k/s, 4.5T (1.0830)\n• d=1,024: 409k/s, 6.2T (+0.4m!)\n• d=768: 736k/s, 14.6T (+5.4m)",
@@ -438,9 +396,8 @@ def build_figure() -> Path:
         arrowprops={"arrowstyle": "->", "color": "#555555", "lw": 0.9, "connectionstyle": "arc3,rad=-0.10"},
     )
 
-    # Line style legend key at bottom-left/top-right
     style_handles = [
-        Line2D([0], [0], color="#444444", lw=2.2, ls="-", label="Reliable (M ≤ 2×)"),
+        Line2D([0], [0], color="#444444", lw=2.2, ls="-", label="Reliable (≤2×)"),
         Line2D([0], [0], color="#444444", lw=1.8, ls="--", label="Cautionary (2–4×)"),
         Line2D([0], [0], color="#444444", lw=1.4, ls=":", label="Unreliable (>4×)"),
         Line2D([0], [0], color="#1f78b4", marker="o", ls="none", markersize=4.8, markerfacecolor="white", markeredgewidth=1.3, label="Measured d=512 runs"),
