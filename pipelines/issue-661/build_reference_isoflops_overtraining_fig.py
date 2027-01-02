@@ -287,12 +287,26 @@ def build_figure() -> Path:
     axB.set_yscale("log")
     axB.set_xlim(215, 1345)
     axB.set_ylim(175, 6200)
-    axB.set_xticks([256, 512, 768, 1024, 1280])
-    axB.set_xticklabels(["256", "512", "768", "1024", "1280"], fontsize=8.0)
+    tick_ds = [256, 512, 768, 1024, 1280]
+
+    def _fmt_p(n: float) -> str:
+        if n >= 1e9:
+            return f"{n / 1e9:.1f}B"
+        return f"{n / 1e6:.0f}M"
+
+    tick_lbls = []
+    for td in tick_ds:
+        tot_p = float(by_d[td]["total_params"])
+        act_p = float(by_d[td]["active_params"])
+        eff_p = math.sqrt(tot_p * act_p)
+        tick_lbls.append(f"{td}\n{_fmt_p(tot_p)}/{_fmt_p(act_p)}/{_fmt_p(eff_p)}")
+
+    axB.set_xticks(tick_ds)
+    axB.set_xticklabels(tick_lbls, fontsize=6.4, linespacing=1.18)
     axB.set_yticks([200, 400, 700, 1000, 2000, 5000])
     axB.set_yticklabels(["200k", "400k", "700k", "1M", "2M", "5M"], fontsize=8.0)
     axB.yaxis.set_minor_locator(ticker.NullLocator())
-    axB.set_xlabel("Model Width d  (d % 256 == 0 hits Tensor-Core ridges)", fontsize=8.5)
+    axB.set_xlabel("Model Width d  (tot / act / dense-eq params)", fontsize=8.4, labelpad=4)
     axB.set_ylabel("Pure Forward Throughput (tok/s, 1× H100)", fontsize=8.8)
     axB.set_title("B. Measured 1× H100 Forward Throughput", pad=10)
     axB.legend(loc="upper right", fontsize=6.1, frameon=True, facecolor="white", edgecolor="#cccccc")
@@ -422,7 +436,7 @@ def build_figure() -> Path:
         fontweight="bold",
         y=0.978,
     )
-    fig.subplots_adjust(left=0.048, right=0.988, top=0.775, bottom=0.125, wspace=0.25)
+    fig.subplots_adjust(left=0.048, right=0.988, top=0.775, bottom=0.145, wspace=0.25)
 
     svg_path = OUT_DIR / "fig_reference_isoflops_overtraining.svg"
     fig.savefig(svg_path, metadata={"Date": None})
