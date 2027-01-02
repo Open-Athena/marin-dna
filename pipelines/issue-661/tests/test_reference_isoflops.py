@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 from dataclasses import asdict
@@ -12,6 +13,10 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import torch
+from marin_dna.backends.ops import ConvBackendKind, MoeBackendKind, SsdBackendKind
+from marin_dna.models.bimamba_moe.configuration_bimamba_moe import BiMamba2MoeConfig
+from marin_dna.models.bimamba_moe.modeling_bimamba_moe import BiMamba2MoeForMaskedLM
 from marin_dna.models.bimamba_moe.scaling import ScalingHeuristic
 from marin_dna.training.data import (
     ParquetShardInfo,
@@ -36,6 +41,7 @@ from reference_isoflops.runner import (
     load_validation_dataset_for_seed,
     merge_resumed_step_rows,
 )
+from reference_isoflops.s3_bus import BusClient
 from reference_isoflops.scheduler import (
     ActiveJobRecord,
     PeerCapacity,
@@ -45,6 +51,7 @@ from reference_isoflops.scheduler import (
 from reference_isoflops.spec import (
     BRIDGE_EVAL_SEED,
     IsoFlopRunSpec,
+    build_deeper_holdout_d640_l8_spec,
     build_endpoint_extension_spec,
     build_narrow_width_extension_specs,
     build_production_manifest,
@@ -58,6 +65,7 @@ from reference_isoflops.submit import (
     build_gpu_submit_argv,
     resolve_topology_for_world_size,
 )
+from reference_isoflops.wandb_verify import REQUIRED_SUMMARY_KEYS, verify_and_optionally_backfill
 
 # Pinned 28-run table from spec.md: (budget, d, tokens_B_rounded, B, steps, L, capped)
 EXPECTED_SPEC_GRID: list[tuple[str, int, float, int, int, int, bool]] = [
@@ -1137,3 +1145,180 @@ def test_multi_epoch_sensitivity_compares_3e19_with_and_without_gt_300b() -> Non
     assert cmp_vn["with_multi_epoch"]["n_points"] == 9
     assert cmp_vn["without_multi_epoch"]["n_points"] == 7
     assert abs(cmp_vn["delta_l_opt_mnat"]) < 1.0
+
+
+def test_deeper_holdout_d640_l8_spec_model_instantiation_and_single_epoch_guard(
+    tmp_path: Path,
+) -> None:
+    spec = build_deeper_holdout_d640_l8_spec()
+    assert spec.run_id == "ext-c1p46e20-d640-l8"
+    assert spec.wandb_run_id == "mdna-exp661-ext-c1p46e20-d640-l8"
+    assert spec.hidden_size == 640
+    assert spec.num_hidden_layers == 8
+    assert spec.hidden_size / spec.num_hidden_layers == pytest.approx(80.0)
+    assert spec.moe_intermediate_size == 320
+    assert spec.shared_expert_intermediate_size == 640
+    assert spec.total_params == 1_311_817_280
+    assert spec.active_params == 73_186_880
+    assert spec.train_flops_per_token == 487_292_928
+    assert spec.global_batch_size == 896
+    assert spec.world_size == 128
+    assert spec.ep == 1
+    assert spec.activation_checkpointing is False
+    assert spec.microbatch_size == 7
+    assert spec.grad_accum_steps == 1
+    assert spec.total_steps == 40800
+    assert spec.warmup_steps == 408
+    assert spec.decay_steps == 8160
+    assert spec.decay_start_step == 32640
+    assert spec.realized_tokens == 40800 * 896 * 8192
+    assert spec.realized_tokens < 300_000_000_000
+    assert spec.allow_multi_epoch is False
+    assert spec.bcrit_capped is True
+    assert spec.temporary_checkpoint_every == 2500
+    assert (
+        spec.temporary_checkpoint_root
+        == "s3://marin-us-east-08a/tmp/ttl=1d/mdna-exp661/tmp/ext-c1p46e20-d640-l8"
+    )
+    assert (
+        spec.final_eval_checkpoint_root
+        == "s3://marin-us-east-08a/tmp/ttl=1d/mdna-exp661/final_eval/ext-c1p46e20-d640-l8"
+    )
+
+    # Exact ScalingHeuristic HP parity for hidden_size=640, tokens=realized_tokens.
+    rec = ScalingHeuristic().recommend(hidden_size=640, tokens=spec.realized_tokens)
+    assert rec.model_spec.num_hidden_layers == 7
+    assert spec.muonh_lr == pytest.approx(rec.train_config.muonh_lr)
+    assert spec.adam_lr == pytest.approx(rec.train_config.adam_lr)
+    assert spec.epsilon == pytest.approx(rec.train_config.epsilon)
+    assert spec.beta1 == pytest.approx(0.9426)
+    assert spec.beta2 == pytest.approx(0.98)
+    assert spec.muon_momentum == pytest.approx(0.8887)
+
+    # Checked-in spec JSON matches builder output round-trip.
+    checked_in = (
+        Path(__file__).resolve().parents[1] / "evidence" / "specs" / "ext-c1p46e20-d640-l8.json"
+    )
+    loaded = IsoFlopRunSpec.from_dict(json.loads(checked_in.read_text(encoding="utf-8")))
+    assert loaded == spec
+
+    # Verify TrainRunConfig and actual instantiated model use num_hidden_layers=8 (not default 7).
+    cfg = build_train_run_config(
+        loaded,
+        metrics_path=tmp_path / "metrics.jsonl",
+        wandb_api_key="test-key",
+        git_sha="deadbeef",
+        gpu_type="H100",
+    )
+    assert cfg.model_spec.num_hidden_layers == 8
+    assert cfg.model_spec.num_heads == 20
+    assert cfg.backend.ssd is SsdBackendKind.TRITON
+    assert cfg.backend.moe is MoeBackendKind.GROUPED_MM
+    assert cfg.backend.conv is ConvBackendKind.TRITON
+    assert cfg.lr_diagnostic is not None
+    assert cfg.validation is not None
+    assert cfg.validation.eval_every == 32640
+    assert cfg.checkpoint.save_final is True
+    assert cfg.checkpoint.temporary_every == 2500
+
+    hf_cfg = BiMamba2MoeConfig.from_spec(cfg.model_spec)
+    with torch.device("meta"):
+        model = BiMamba2MoeForMaskedLM(hf_cfg)
+    assert len(model.model.layers) == 8
+    assert sum(p.numel() for p in model.parameters()) == spec.total_params
+
+    # Single-epoch guard rejects >300B realized tokens when allow_multi_epoch is False.
+    with pytest.raises(ValueError, match="single-epoch 300B"):
+        IsoFlopRunSpec(
+            **{
+                **dataclasses.asdict(spec),
+                "realized_tokens": 300_000_000_001,
+            }
+        )
+
+
+def test_deeper_holdout_128_h100_topology_submit_and_analysis_isolation(tmp_path: Path) -> None:
+    spec = build_deeper_holdout_d640_l8_spec()
+    replicas, nproc = resolve_topology_for_world_size(spec.world_size)
+    assert (replicas, nproc) == (16, 8)
+
+    argv = build_gpu_submit_argv(
+        job_name="mdna-exp661-ext-c1p46e20-d640-l8",
+        bus_root="s3://marin-us-east-08a/tmp/ttl=7d/mdna-exp661/bus-prod",
+        spec_rels=["specs/ext-c1p46e20-d640-l8.json"],
+        target_cluster="cw-us-east-02a",
+        nproc_per_node=nproc,
+        replicas=replicas,
+        user="eczech",
+        priority="batch",
+        timeout_seconds=spec.timeout_seconds,
+        enable_wandb=spec.enable_wandb,
+        git_sha="deadbeef",
+        no_wait=True,
+    )
+    assert "--gpu" in argv and argv[argv.index("--gpu") + 1] == "H100x8"
+    assert "--replicas" in argv and argv[argv.index("--replicas") + 1] == "16"
+    assert "--priority" in argv and argv[argv.index("--priority") + 1] == "batch"
+    assert "--user" in argv and argv[argv.index("--user") + 1] == "eczech"
+    assert "--secret-behavior" in argv and argv[argv.index("--secret-behavior") + 1] == "isolate"
+    assert (
+        "--secret-ref" in argv and argv[argv.index("--secret-ref") + 1] == DEFAULT_WANDB_SECRET_REF
+    )
+    assert (
+        "exec uv run --locked --python-preference only-managed python -m reference_isoflops.submit launch-gang --nproc-per-node 8 --expect-replicas 16"
+        in argv[-1]
+    )
+
+    # Verify non-ladder holdout receipt does not perturb 33-run ladder analysis.
+    receipts_dir = Path(__file__).resolve().parents[1] / "evidence" / "run_receipts"
+    ladder_receipts = [
+        json.loads(rp.read_text(encoding="utf-8")) for rp in sorted(receipts_dir.glob("*.json"))
+    ]
+    fake_holdout_receipt = {
+        "run_id": spec.run_id,
+        "budget_label": spec.budget_label,
+        "run_kind": spec.run_kind,
+        "is_smoke": False,
+        "status": "completed",
+        "total_tokens": spec.realized_tokens,
+        "cumulative_gpu_hours": 450.0,
+        "final_val": {k: 1.05 for k in REQUIRED_SUMMARY_KEYS[:5]},
+        "wandb": {"run_id": spec.wandb_run_id},
+        "spec": spec.to_dict(),
+    }
+    out_with_holdout = analyze_receipts([*ladder_receipts, fake_holdout_receipt])
+    assert out_with_holdout["completed_runs"] == 33
+
+    # Verify wandb_verify checks holdout receipt alongside ladder runs.
+    bus = BusClient(str(tmp_path / "bus"))
+    bus.write_json(f"results/{spec.run_id}.json", fake_holdout_receipt)
+
+    class _FakeRun:
+        def __init__(self) -> None:
+            self.state = "finished"
+            self.url = (
+                f"https://forge.coreweave.com/wandb/eric-czech/marin-dna-2/runs/{spec.wandb_run_id}"
+            )
+            self.summary = {
+                "_step": spec.total_steps - 1,
+                **{k: 1.0 for k in REQUIRED_SUMMARY_KEYS},
+            }
+
+        def history(self, samples: int = 20, pandas: bool = False) -> list[dict[str, float]]:
+            return [{"_step": 0, "train/loss": 1.1}]
+
+    class _FakeApi:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
+        def run(self, path: str) -> _FakeRun:
+            assert path.endswith(spec.wandb_run_id)
+            return _FakeRun()
+
+    class _FakeWandb:
+        Api = _FakeApi
+
+    wb_summary = verify_and_optionally_backfill(bus=bus, api_key="dummy", wandb_module=_FakeWandb())
+    assert wb_summary["all_verified"] is True
+    assert wb_summary["verified_count"] == 1
+    assert wb_summary["runs"][0]["run_id"] == spec.run_id

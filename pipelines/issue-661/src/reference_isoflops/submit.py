@@ -23,6 +23,7 @@ from reference_isoflops.spec import (
     PINNED_SMOKE_TMP_ROOT,
     PINNED_TMP_ROOT,
     IsoFlopRunSpec,
+    build_deeper_holdout_d640_l8_spec,
     build_endpoint_extension_spec,
     build_narrow_width_extension_specs,
     build_production_manifest,
@@ -476,6 +477,14 @@ def main(argv: list[str] | None = None) -> int:
     p_narrow.add_argument("--bus-root", default=PINNED_PROD_BUS_ROOT)
     p_narrow.add_argument("--tmp-root", default=PINNED_TMP_ROOT)
 
+    p_holdout = sub.add_parser(
+        "stage-holdout-d640-l8",
+        help="Stage the single-epoch deeper-aspect-ratio holdout spec (ext-c1p46e20-d640-l8)",
+    )
+    p_holdout.add_argument("--bus-root", default=PINNED_PROD_BUS_ROOT)
+    p_holdout.add_argument("--tmp-root", default=PINNED_TMP_ROOT)
+    p_holdout.add_argument("--json-out", type=Path, default=None)
+
     p_smoke = sub.add_parser("stage-smoke", help="Stage Smoke A (d=832 EP1/EP8) and Smoke B (e2e)")
     p_smoke.add_argument("--bus-root", default=PINNED_SMOKE_BUS_ROOT)
     p_smoke.add_argument("--tmp-root", default=PINNED_SMOKE_TMP_ROOT)
@@ -595,6 +604,19 @@ def main(argv: list[str] | None = None) -> int:
             for rel in rels:
                 print(f"  {rel}")
             print(format_manifest_table(specs))
+            return 0
+
+        if args.cmd == "stage-holdout-d640-l8":
+            spec = build_deeper_holdout_d640_l8_spec(tmp_root=args.tmp_root)
+            if args.json_out is not None:
+                args.json_out.parent.mkdir(parents=True, exist_ok=True)
+                args.json_out.write_text(
+                    json.dumps(spec.to_dict(), indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+            rels = stage_specs_to_bus(bus, [spec])
+            print(f"Staged holdout spec {rels[0]} to {bus.root}")
+            print(format_manifest_table([spec]))
             return 0
 
         if args.cmd == "stage-smoke":

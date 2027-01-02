@@ -749,8 +749,14 @@ def build_train_run_config(
     gpu_type: str,
 ) -> TrainRunConfig:
     """Build exact TrainRunConfig with Triton/grouped_mm kernels and LrDiagnosticConfig."""
+    model_spec = spec.build_model_spec()
+    if model_spec.num_hidden_layers != spec.num_hidden_layers:
+        raise ValueError(
+            f"{spec.run_id}: model_spec.num_hidden_layers ({model_spec.num_hidden_layers}) "
+            f"!= spec.num_hidden_layers ({spec.num_hidden_layers})"
+        )
     return TrainRunConfig(
-        model_spec=spec.build_model_spec(),
+        model_spec=model_spec,
         data_prefix=spec.data_prefix,
         metrics_path=metrics_path,
         parallel=ParallelConfig(dp=spec.world_size, cp=1, ep=spec.ep),
@@ -858,6 +864,20 @@ def run_one_spec(
         git_sha=git_sha,
         gpu_type=gpu_type,
     )
+
+    if rank == 0:
+        ms_cfg = cfg.model_spec
+        print(
+            f"[reference_isoflops] START {spec.run_id} "
+            f"d={ms_cfg.hidden_size} L={ms_cfg.num_hidden_layers} "
+            f"d/L={ms_cfg.hidden_size / ms_cfg.num_hidden_layers:.2f} "
+            f"total_params={spec.total_params} active_params={spec.active_params} "
+            f"flops_per_tok={spec.train_flops_per_token} "
+            f"B={spec.global_batch_size} mb={spec.microbatch_size} ga={spec.grad_accum_steps} "
+            f"steps={spec.total_steps} decay_start={spec.decay_start_step} "
+            f"muonh_lr={spec.muonh_lr:.6f} adam_lr={spec.adam_lr:.6f}",
+            flush=True,
+        )
 
     t0 = time.perf_counter()
     train_out: dict[str, Any] | None = None

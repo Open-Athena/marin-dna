@@ -805,7 +805,13 @@ def analyze_receipts(
     pilot_runs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run full Reference IsoFLOPs analysis over completed receipts."""
-    completed = [r for r in receipts if r.get("status") == "completed" and not r.get("is_smoke")]
+    completed = [
+        r
+        for r in receipts
+        if r.get("status") == "completed"
+        and not r.get("is_smoke")
+        and str(r.get("budget_label")) in BUDGET_BY_LABEL
+    ]
     by_budget: dict[str, list[dict[str, Any]]] = {b.label: [] for b in PRODUCTION_BUDGETS}
     for r in completed:
         bl = str(r["budget_label"])

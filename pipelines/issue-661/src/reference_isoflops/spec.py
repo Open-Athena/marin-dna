@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 from typing import Any
 
+from marin_dna.models.bimamba_moe.flops import compute_flops
 from marin_dna.models.bimamba_moe.scaling import (
     DEFAULT_SEQ_LEN,
     ScalingHeuristic,
@@ -81,6 +82,7 @@ class RunKind(StrEnum):
 
     CORE_ISOFLOP = "core_isoflop"
     ENDPOINT_EXT = "endpoint_ext"
+    HOLDOUT_EVAL = "holdout_eval"
     SMOKE_D832 = "smoke_d832"
     SMOKE_E2E = "smoke_e2e"
 
@@ -705,6 +707,116 @@ def build_narrow_width_extension_specs(
             enable_wandb=enable_wandb,
         ),
     ]
+
+
+def build_deeper_holdout_d640_l8_spec(
+    *,
+    tmp_root: str = PINNED_TMP_ROOT,
+    data_prefix: str = PINNED_DATA_PREFIX,
+    val_prefix: str = PINNED_VAL_PREFIX,
+    enable_wandb: bool = True,
+    timeout_seconds: int = 36000,
+) -> IsoFlopRunSpec:
+    """Build the single-epoch deeper-aspect-ratio (d=640, L=8, d/L=80.0) holdout spec."""
+    hidden_size = 640
+    num_hidden_layers = 8
+    total_steps = 40800
+    expected_batch_size = 896
+    world_size = 128
+    microbatch_size = 7
+    grad_accum_steps = 1
+    seq_len = DEFAULT_SEQ_LEN
+    target_tokens = float(total_steps * expected_batch_size * seq_len)
+
+    heuristic = ScalingHeuristic()
+    rec = heuristic.recommend(hidden_size=hidden_size, tokens=target_tokens, seq_len=seq_len)
+    tc = rec.train_config
+    assert tc.decay_steps is not None
+    if tc.batch_size != expected_batch_size:
+        raise ValueError(
+            f"Expected capped batch_size={expected_batch_size} for ext-c1p46e20-d640-l8, "
+            f"got {tc.batch_size}"
+        )
+    if tc.num_steps != total_steps:
+        raise ValueError(
+            f"Expected num_steps={total_steps} for ext-c1p46e20-d640-l8, got {tc.num_steps}"
+        )
+
+    # Intentional deeper aspect-ratio deviation: override ONLY num_hidden_layers (7 -> 8).
+    ms = replace(rec.model_spec, num_hidden_layers=num_hidden_layers)
+    fb = compute_flops(ms)
+    realized_tokens = tc.num_steps * tc.batch_size * tc.seq_len
+    realized_flops = float(realized_tokens) * float(fb.train_flops_per_token)
+    decay_start = tc.num_steps - tc.decay_steps
+    capped = is_bcrit_capped(
+        heuristic,
+        tokens=tc.tokens,
+        batch_size=tc.batch_size,
+        seq_len=tc.seq_len,
+    )
+
+    run_id = "ext-c1p46e20-d640-l8"
+    tmp_norm = tmp_root.rstrip("/")
+    return IsoFlopRunSpec(
+        run_id=run_id,
+        budget_label="1p46e20",
+        target_flops=realized_flops,
+        is_held_out_budget=True,
+        run_kind=RunKind.HOLDOUT_EVAL.value,
+        hidden_size=ms.hidden_size,
+        num_hidden_layers=ms.num_hidden_layers,
+        moe_intermediate_size=ms.moe_intermediate_size,
+        shared_expert_intermediate_size=ms.shared_expert_intermediate_size,
+        num_experts=ms.num_experts,
+        num_experts_per_token=ms.num_experts_per_token,
+        initializer_range=ms.initializer_range,
+        conv_initializer_range=ms.conv_initializer_range,
+        total_params=fb.census.total_params,
+        active_params=fb.census.active_params,
+        train_flops_per_token=fb.train_flops_per_token,
+        target_tokens=tc.tokens,
+        realized_tokens=realized_tokens,
+        seq_len=tc.seq_len,
+        global_batch_size=tc.batch_size,
+        bcrit_capped=capped,
+        world_size=world_size,
+        ep=1,
+        activation_checkpointing=False,
+        microbatch_size=microbatch_size,
+        grad_accum_steps=grad_accum_steps,
+        total_steps=tc.num_steps,
+        warmup_steps=tc.warmup_steps,
+        decay_steps=tc.decay_steps,
+        decay_start_step=decay_start,
+        muonh_lr=tc.muonh_lr,
+        adam_lr=tc.adam_lr,
+        beta1=tc.beta1,
+        beta2=tc.beta2,
+        epsilon=tc.epsilon,
+        muon_momentum=tc.muon_momentum,
+        max_grad_norm=MAX_GRAD_NORM,
+        seed=TRAIN_SEED,
+        repeat_weight=REPEAT_WEIGHT,
+        mask_prob=MASK_PROB,
+        data_prefix=data_prefix,
+        val_prefix=val_prefix,
+        temporary_checkpoint_root=f"{tmp_norm}/tmp/{run_id}",
+        final_eval_checkpoint_root=f"{tmp_norm}/final_eval/{run_id}",
+        temporary_checkpoint_every=2500,
+        enable_validation=True,
+        enable_pre_cooldown_eval=True,
+        enable_seed42_bridge=True,
+        verify_reload_parity=False,
+        enable_lr_diagnostic=True,
+        enable_wandb=enable_wandb,
+        wandb_entity=WANDB_ENTITY,
+        wandb_project=WANDB_PROJECT,
+        wandb_run_id=f"{WANDB_RUN_PREFIX}{run_id}",
+        schedule_tier=1,
+        timeout_seconds=timeout_seconds,
+        is_smoke=False,
+        allow_multi_epoch=False,
+    )
 
 
 def build_smoke_a_specs(
