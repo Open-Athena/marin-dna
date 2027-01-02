@@ -1,0 +1,222 @@
+{
+  "dryrun_genomes": [
+    "GCF_000001215.4",
+    "NC_000913.3",
+    "NC_000917.1"
+  ],
+  "total_positions": 22340,
+  "total_pairs": 4170,
+  "total_sequences": 22340,
+  "sample_positions_evo2_rows": 122,
+  "fly_l6_identity_stats": {
+    "count": 150,
+    "aln_identity_min": 0.3709,
+    "aln_identity_median": 0.9366,
+    "aln_identity_max": 1.0,
+    "local_id_50bp_median": 0.9804,
+    "same_contig_frac": 0.7133
+  },
+  "prok_b3_midpoint_neg_median_dist_bp": 32.0,
+  "positions_by_genome_task": {
+    "GCF_000001215.4:B3": 600,
+    "GCF_000001215.4:B4": 600,
+    "GCF_000001215.4:L1": 500,
+    "GCF_000001215.4:L2": 500,
+    "GCF_000001215.4:L3": 500,
+    "GCF_000001215.4:L4": 500,
+    "GCF_000001215.4:L5": 500,
+    "GCF_000001215.4:L6": 300,
+    "GCF_000001215.4:P1": 10000,
+    "GCF_000001215.4:P2": 500,
+    "NC_000913.3:B3": 600,
+    "NC_000913.3:L1": 500,
+    "NC_000913.3:L2": 432,
+    "NC_000913.3:L3": 500,
+    "NC_000913.3:L6": 12,
+    "NC_000913.3:P1": 2000,
+    "NC_000917.1:B3": 600,
+    "NC_000917.1:L1": 500,
+    "NC_000917.1:L2": 196,
+    "NC_000917.1:L3": 500,
+    "NC_000917.1:P1": 2000
+  },
+  "pairs_by_genome_task": {
+    "GCF_000001215.4:B3": 300,
+    "GCF_000001215.4:B4": 300,
+    "GCF_000001215.4:L1": 250,
+    "GCF_000001215.4:L2": 250,
+    "GCF_000001215.4:L3": 250,
+    "GCF_000001215.4:L4": 250,
+    "GCF_000001215.4:L5": 250,
+    "GCF_000001215.4:L6": 150,
+    "GCF_000001215.4:P2": 250,
+    "NC_000913.3:B3": 300,
+    "NC_000913.3:L1": 250,
+    "NC_000913.3:L2": 216,
+    "NC_000913.3:L3": 250,
+    "NC_000913.3:L6": 6,
+    "NC_000917.1:B3": 300,
+    "NC_000917.1:L1": 250,
+    "NC_000917.1:L2": 98,
+    "NC_000917.1:L3": 250
+  },
+  "shard_summaries": {
+    "GCF_000001215.4": {
+      "assembly": "GCF_000001215.4",
+      "clade": "invertebrate",
+      "cv_fold": 2,
+      "domain": "eukaryota",
+      "elapsed_seconds": 23.84,
+      "excluded_short_replicons": [],
+      "l6_alignment_stats": {
+        "n_canonical_cds": 13968,
+        "n_matched_exon_fallback": 2,
+        "n_matched_primary": 151,
+        "n_no_hit": 177,
+        "n_pseudogenes_total": 330,
+        "n_sampled_pairs": 150,
+        "no_hit_rate": 0.5364
+      },
+      "num_pairs": 2250,
+      "num_positions": 14500,
+      "num_retained_contigs": 7,
+      "pairs_by_task": {
+        "B3": 300,
+        "B4": 300,
+        "L1": 250,
+        "L2": 250,
+        "L3": 250,
+        "L4": 250,
+        "L5": 250,
+        "L6": 150,
+        "P2": 250
+      },
+      "positions_by_task": {
+        "B3": 600,
+        "B4": 600,
+        "L1": 500,
+        "L2": 500,
+        "L3": 500,
+        "L4": 500,
+        "L5": 500,
+        "L6": 300,
+        "P1": 10000,
+        "P2": 500
+      },
+      "reconciliation_stats": {},
+      "source_split": "carbon_a_seen",
+      "species": "Drosophila melanogaster",
+      "species_tax_id": 7227
+    },
+    "NC_000913.3": {
+      "assembly": "NC_000913.3",
+      "clade": "bacteria",
+      "cv_fold": 2,
+      "domain": "bacteria",
+      "elapsed_seconds": 29.93,
+      "excluded_short_replicons": [],
+      "l6_alignment_stats": {
+        "n_canonical_cds": 4303,
+        "n_matched_exon_fallback": 0,
+        "n_matched_primary": 25,
+        "n_no_hit": 156,
+        "n_pseudogenes_total": 181,
+        "n_sampled_pairs": 6,
+        "no_hit_rate": 0.8619
+      },
+      "num_pairs": 1022,
+      "num_positions": 4044,
+      "num_retained_contigs": 1,
+      "pairs_by_task": {
+        "B3": 300,
+        "L1": 250,
+        "L2": 216,
+        "L3": 250,
+        "L6": 6
+      },
+      "positions_by_task": {
+        "B3": 600,
+        "L1": 500,
+        "L2": 432,
+        "L3": 500,
+        "L6": 12,
+        "P1": 2000
+      },
+      "reconciliation_stats": {
+        "hypothetical_cds_bp_pct": 0.0,
+        "only_in_gener_lbl_pct": 0.4924,
+        "only_in_refseq_gff_pct": 0.0043,
+        "per_replicon": [
+          {
+            "accession": "NC_000913.3",
+            "hypothetical_cds_bp_pct": 0.0,
+            "length_bp": 4641652,
+            "only_in_gener_lbl_pct": 0.4924,
+            "only_in_refseq_gff_pct": 0.0043
+          }
+        ]
+      },
+      "source_split": "generanno_prok",
+      "species": "Escherichia coli",
+      "species_tax_id": 562
+    },
+    "NC_000917.1": {
+      "assembly": "NC_000917.1",
+      "clade": "archaea",
+      "cv_fold": 1,
+      "domain": "archaea",
+      "elapsed_seconds": 9.54,
+      "excluded_short_replicons": [],
+      "l6_alignment_stats": {
+        "n_canonical_cds": 2476,
+        "n_matched_exon_fallback": 0,
+        "n_matched_primary": 3,
+        "n_no_hit": 37,
+        "n_pseudogenes_total": 40,
+        "n_sampled_pairs": 0,
+        "no_hit_rate": 0.925
+      },
+      "num_pairs": 898,
+      "num_positions": 3796,
+      "num_retained_contigs": 1,
+      "pairs_by_task": {
+        "B3": 300,
+        "L1": 250,
+        "L2": 98,
+        "L3": 250
+      },
+      "positions_by_task": {
+        "B3": 600,
+        "L1": 500,
+        "L2": 196,
+        "L3": 500,
+        "P1": 2000
+      },
+      "reconciliation_stats": {
+        "hypothetical_cds_bp_pct": 7.2081,
+        "only_in_gener_lbl_pct": 1.2661,
+        "only_in_refseq_gff_pct": 8.9083,
+        "per_replicon": [
+          {
+            "accession": "NC_000917.1",
+            "hypothetical_cds_bp_pct": 7.2081,
+            "length_bp": 2178400,
+            "only_in_gener_lbl_pct": 1.2661,
+            "only_in_refseq_gff_pct": 8.9083
+          }
+        ]
+      },
+      "source_split": "generanno_prok",
+      "species": "Archaeoglobus fulgidus",
+      "species_tax_id": 2234
+    }
+  },
+  "parquet_sizes_bytes": {
+    "pairs.parquet": 87278,
+    "positions.parquet": 349592,
+    "sample_positions_evo2.parquet": 605432,
+    "sequences.parquet": 90231557
+  },
+  "raw_files_retained": 0,
+  "primary_loader_verified": true
+}

@@ -1,0 +1,46 @@
+{
+  "commit_oid": "f76598c12aa590681610c43d79176a1ac2cd355c",
+  "files": [
+    {
+      "lfs_sha256": null,
+      "lfs_size": null,
+      "rfilename": ".gitattributes",
+      "size": 1519
+    },
+    {
+      "lfs_sha256": null,
+      "lfs_size": null,
+      "rfilename": "config.json",
+      "size": 764
+    },
+    {
+      "lfs_sha256": "32fd3db7511458fd9605d2cc3360e1a3a02fa86d33817781d0baba4d972b9c15",
+      "lfs_size": 7552079936,
+      "rfilename": "model.safetensors",
+      "size": 7552079936
+    },
+    {
+      "lfs_sha256": null,
+      "lfs_size": null,
+      "rfilename": "provenance.json",
+      "size": 4096
+    },
+    {
+      "lfs_sha256": null,
+      "lfs_size": null,
+      "rfilename": "tokenizer.json",
+      "size": 7321
+    },
+    {
+      "lfs_sha256": null,
+      "lfs_size": null,
+      "rfilename": "tokenizer_config.json",
+      "size": 293
+    }
+  ],
+  "open_athena_bucket_note": "403 Forbidden: 2FA required to access resources of open-athena; published to approved fallback model repo",
+  "private": false,
+  "repo_id": "marin-dna/marin-dna-exp659-d768_t128b-wsd-m1p25",
+  "s3_staged_uri": "s3://marin-us-east-08a/tmp/ttl=7d/mdna-exp664/stage/issue-659/d768_t128b-wsd-m1p25/step-30000",
+  "url": "https://huggingface.co/marin-dna/marin-dna-exp659-d768_t128b-wsd-m1p25"
+}

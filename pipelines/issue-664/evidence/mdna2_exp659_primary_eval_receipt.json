@@ -1,0 +1,44 @@
+{
+  "checkpoint": "marin-dna/marin-dna-exp659-d768_t128b-wsd-m1p25",
+  "command": "python -m marin_dna.evals.cds_ladder.evaluator --checkpoint marin-dna/marin-dna-exp659-d768_t128b-wsd-m1p25 --dataset marin-dna/evals-cds-ladder-v1 --batch-size 64 --device cuda",
+  "consensus_layer": "blocks.6",
+  "dataset": "marin-dna/evals-cds-ladder-v1",
+  "elapsed_seconds": 8576.0,
+  "overall": {
+    "domain_balanced_scalar": 0.9434607644805129,
+    "euk_ladder_macro": 0.9089080703078313,
+    "euk_macro": 0.9016321440552998,
+    "euk_task_scores": {
+      "L1": 0.9583055555555555,
+      "L2": 0.9810268874643876,
+      "L3": 0.9650722222222221,
+      "L4": 0.9464933333333333,
+      "L5": 0.9047499999999999,
+      "L6": 0.6978004232714885,
+      "P1": 0.857976586540111
+    },
+    "prok_ladder_macro": 0.9873288171095873,
+    "prok_macro": 0.985289384905726,
+    "prok_task_scores": {
+      "L1": 0.9805610948191593,
+      "L2": 0.9993119645252431,
+      "L3": 0.9821133919843598,
+      "P1": 0.9791710882941419
+    }
+  },
+  "parity_vs_step4a_logreg": {
+    "consensus_layer_match": true,
+    "euk_macro_abs_diff": 0.0,
+    "prok_macro_abs_diff": 0.0,
+    "scalar_abs_diff": 0.0
+  },
+  "probe_family": "logreg",
+  "selected_layers_by_fold": {
+    "0": "blocks.5",
+    "1": "blocks.5",
+    "2": "blocks.6",
+    "3": "blocks.6",
+    "4": "blocks.6"
+  },
+  "step": "4b_primary_evaluator_end_to_end_verification"
+}

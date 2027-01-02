@@ -1,0 +1,14 @@
+# Isolated environment for HuggingFaceBio/Carbon-A-1.2B (commit ee6359990109eef6adccfd19aba8ca64b48ae514)
+# Carbon-A requires transformers<5 for flash_attention_2 compatibility.
+torch>=2.7,<3
+transformers>=4.56,<5
+huggingface_hub>=0.34
+safetensors>=0.4.3
+numpy>=1.24
+biopython>=1.83,<2
+pyarrow>=18.0
+tqdm
+numba
+ninja
+# Install flash-attn separately with --no-build-isolation on CUDA hosts:
+#   uv pip install --no-build-isolation flash-attn

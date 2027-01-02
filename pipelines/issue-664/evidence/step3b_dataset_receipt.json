@@ -1,0 +1,256 @@
+{
+  "eukaryote_l6_eligibility_by_clade": {
+    "fungi": {
+      "eligible_ge50": 0,
+      "total_cv_species": 5
+    },
+    "invertebrate": {
+      "eligible_ge50": 9,
+      "total_cv_species": 10
+    },
+    "mammal": {
+      "eligible_ge50": 6,
+      "total_cv_species": 6
+    },
+    "other_vertebrate": {
+      "eligible_ge50": 8,
+      "total_cv_species": 8
+    },
+    "plant": {
+      "eligible_ge50": 4,
+      "total_cv_species": 5
+    },
+    "protozoa": {
+      "eligible_ge50": 4,
+      "total_cv_species": 5
+    }
+  },
+  "excluded_short_replicons": [
+    {
+      "accession": "NC_013965.1",
+      "length_bp": 6359,
+      "pct_of_genome_bp": 0.1585,
+      "type": "plasmid"
+    },
+    {
+      "accession": "NZ_CP012742.1",
+      "length_bp": 4944,
+      "pct_of_genome_bp": 0.2378,
+      "type": "plasmid"
+    },
+    {
+      "accession": "NZ_CP035290.1",
+      "length_bp": 4439,
+      "pct_of_genome_bp": 0.1782,
+      "type": "plasmid"
+    }
+  ],
+  "hf_commit_oid": "a27d2cf1c93923cda7e6a98978b7e5fbad80860b",
+  "hf_files": [
+    ".gitattributes",
+    "baselines/carbon_a_1.2b/metrics.parquet",
+    "baselines/carbon_a_1.2b/predictions.parquet",
+    "baselines/carbon_a_1.2b/summary.json",
+    "baselines/generanno_prok_0.5b/metrics.parquet",
+    "baselines/generanno_prok_0.5b/predictions.parquet",
+    "baselines/generanno_prok_0.5b/summary.json",
+    "manifest.json",
+    "pairs.parquet",
+    "positions.parquet",
+    "sample_positions_evo2.parquet",
+    "sequences.parquet"
+  ],
+  "hf_repo_id": "marin-dna/evals-cds-ladder-v1",
+  "hf_url": "https://huggingface.co/datasets/marin-dna/evals-cds-ladder-v1",
+  "l6_minimap2_config": {
+    "eukaryota_flags": [
+      "-x",
+      "splice",
+      "--secondary=yes",
+      "-N",
+      "500",
+      "-c"
+    ],
+    "min_aln_length_bp": 50,
+    "prokaryota_flags": [
+      "-x",
+      "asm20",
+      "-k",
+      "11",
+      "-w",
+      "5",
+      "-m",
+      "20",
+      "-n",
+      "2",
+      "--secondary=yes",
+      "-N",
+      "500",
+      "-c"
+    ]
+  },
+  "native_ceilings": {
+    "carbon_a_1.2b": {
+      "display_label": "Carbon-A-1.2B (98 kb, 6-mer)",
+      "gener_label_cds_parity": null,
+      "overall": {
+        "domain_balanced_scalar": null,
+        "euk_ladder_macro": 0.9720224432881625,
+        "euk_macro": 0.9691172037332658,
+        "euk_task_scores": {
+          "L1": 0.9954472222222223,
+          "L2": 0.9952592592592593,
+          "L3": 0.9881194444444444,
+          "L4": 0.9886433333333333,
+          "L5": 0.967,
+          "L6": 0.8976654004697153,
+          "P1": 0.9516857664038864
+        },
+        "prok_ladder_macro": null,
+        "prok_macro": null,
+        "prok_task_scores": {}
+      }
+    },
+    "generanno_prok_0.5b": {
+      "display_label": "GENERanno-prok-0.5b (8 kb, 1-bp)",
+      "gener_label_cds_parity": {
+        "archaea_mean_f1": 0.9177,
+        "bacteria_mean_f1": 0.9483,
+        "n_species": 64,
+        "prok_domain_mean_f1": 0.933
+      },
+      "overall": {
+        "domain_balanced_scalar": null,
+        "euk_ladder_macro": null,
+        "euk_macro": null,
+        "euk_task_scores": {},
+        "prok_ladder_macro": 0.9983925697200146,
+        "prok_macro": 0.9958141742978139,
+        "prok_task_scores": {
+          "L1": 0.9973949169110458,
+          "L2": 0.9994738968433285,
+          "L3": 0.9983088954056696,
+          "P1": 0.988078988031212
+        }
+      }
+    }
+  },
+  "num_genomes": 109,
+  "num_pairs": 138172,
+  "num_positions": 1014344,
+  "pairs_by_task": {
+    "B3": 30632,
+    "B4": 10210,
+    "L1": 26000,
+    "L2": 16402,
+    "L3": 25533,
+    "L4": 8510,
+    "L5": 3263,
+    "L6": 6846,
+    "P2": 10776
+  },
+  "positions_by_task": {
+    "B3": 61264,
+    "B4": 20420,
+    "L1": 52000,
+    "L2": 32804,
+    "L3": 51066,
+    "L4": 17020,
+    "L5": 6526,
+    "L6": 13692,
+    "P1": 738000,
+    "P2": 21552
+  },
+  "prokaryote_option_a_summary": {
+    "denominator": "2*length_strand_pooled",
+    "gate_pct": 0.5,
+    "l6_eligible_ge50_archaea": [
+      {
+        "assembly": "NZ_CP029289.2",
+        "n_pairs": 54,
+        "species": "Acidianus brierleyi"
+      }
+    ],
+    "l6_eligible_ge50_bacteria": [],
+    "l6_top12_prokaryotes": [
+      {
+        "assembly": "NZ_CP029289.2",
+        "domain": "archaea",
+        "n_pairs": 54,
+        "species": "Acidianus brierleyi"
+      },
+      {
+        "assembly": "NZ_CP033238.1",
+        "domain": "archaea",
+        "n_pairs": 49,
+        "species": "Saccharolobus solfataricus"
+      },
+      {
+        "assembly": "NC_003552.1",
+        "domain": "archaea",
+        "n_pairs": 33,
+        "species": "Methanosarcina acetivorans"
+      },
+      {
+        "assembly": "NC_015416.1",
+        "domain": "archaea",
+        "n_pairs": 27,
+        "species": "Methanothrix soehngenii"
+      },
+      {
+        "assembly": "NZ_CP064367.1",
+        "domain": "bacteria",
+        "n_pairs": 23,
+        "species": "Neisseria meningitidis"
+      },
+      {
+        "assembly": "NC_000911.1",
+        "domain": "bacteria",
+        "n_pairs": 21,
+        "species": "Synechocystis sp. PCC 6803"
+      },
+      {
+        "assembly": "NZ_LN831051.1",
+        "domain": "bacteria",
+        "n_pairs": 19,
+        "species": "Streptococcus pneumoniae"
+      },
+      {
+        "assembly": "NZ_CP012943.1",
+        "domain": "bacteria",
+        "n_pairs": 12,
+        "species": "Ralstonia solanacearum"
+      },
+      {
+        "assembly": "NC_013967.1",
+        "domain": "archaea",
+        "n_pairs": 12,
+        "species": "Haloferax volcanii"
+      },
+      {
+        "assembly": "NZ_CP046925.1",
+        "domain": "bacteria",
+        "n_pairs": 11,
+        "species": "Wolbachia endosymbiont of Drosophila melanogaster"
+      },
+      {
+        "assembly": "NC_021592.1",
+        "domain": "archaea",
+        "n_pairs": 9,
+        "species": "Ferroplasma acidarmanus"
+      },
+      {
+        "assembly": "NC_007796.1",
+        "domain": "archaea",
+        "n_pairs": 8,
+        "species": "Methanospirillum hungatei"
+      }
+    ],
+    "max_only_in_gener_in_pseudo_cds_pct": 3.033,
+    "max_only_in_gener_unexplained_pct": 0.0797,
+    "median_only_in_gener_in_pseudo_cds_pct": 0.3203,
+    "median_only_in_gener_unexplained_pct": 0.0064,
+    "n_genomes": 64
+  },
+  "step": "3b_full_109_genome_build_and_publish"
+}

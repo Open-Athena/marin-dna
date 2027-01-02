@@ -1,0 +1,57 @@
+{
+  "baseline_sha256": {
+    "carbon_a_1.2b": {
+      "metrics.parquet": "f204bbbd2220d4401ef61144dc9566cf71c003762986b9e75500d25ef8bc6c16",
+      "predictions.parquet": "d821271ef3492bf8e2a06f30e1701143b94628def8269c5214a60f611dfdd860",
+      "summary.json": "ebde44709341cc6bf3ce14b5339b77d05067d0f04b0c464a3d081b7895e68713"
+    },
+    "evo2_1b": {
+      "metrics.parquet": "5096ce7d741df44b4da1f934b3a03e2d886fd6a8cd2aba398e4c91fc579cbb84",
+      "predictions.parquet": "ee075412a1f7f88f70cb779ec0b5c7e7b682838528c19d7b1d46caab7282619a",
+      "summary.json": "e667151b14e4857c685ab9f02214b1f10d74588fed788b3c38ca413dec8b8017"
+    },
+    "evo2_7b": {
+      "metrics.parquet": "2e2c502517e4cd22707d4bd688724d70b1f745b899b22d38c8b5d64e99a749c1",
+      "predictions.parquet": "9356d742ba30d39e1bc83cdb5af766f716ab4b55d0c541a43750f58c6f4ebd8c",
+      "summary.json": "c009c111349aa2a487dd173b786c3879c8c410cde2d08ac0a6423cc469bb7af5"
+    },
+    "evo2_7b_8kb_ctrl": {
+      "metrics.parquet": "809df4d452ad6b31103e5bc773507258e20cc6ecaac99155e409c5bf52ec2798",
+      "predictions.parquet": "997c6c9559c429fb44812da9986d45f6dc9d289e17db0d5749fb031b3bd828b0",
+      "summary.json": "a25bacf5a3e413b9507657ff60438f73c8c33858264219ecc59108505b54b6d4"
+    },
+    "generanno_prok_0.5b": {
+      "metrics.parquet": "e5a3897caac4e8b68e63bd057593344d082c678576dce8e87399c45e180343cc",
+      "predictions.parquet": "23dfd5112bc35b4748fb89964bac147ab5bcb06e542fea5efbd7124dc9d315b2",
+      "summary.json": "245685463d78184b6ecfad220f415020944dd698c8314de1bafbf5b548585c6a"
+    }
+  },
+  "hf_commit_oid": "83f973434d34dfe5b4c9c28cb0ab3ba647d9fc61",
+  "hf_files": [
+    ".gitattributes",
+    "baselines/carbon_a_1.2b/metrics.parquet",
+    "baselines/carbon_a_1.2b/predictions.parquet",
+    "baselines/carbon_a_1.2b/summary.json",
+    "baselines/evo2_1b/metrics.parquet",
+    "baselines/evo2_1b/predictions.parquet",
+    "baselines/evo2_1b/summary.json",
+    "baselines/evo2_7b/metrics.parquet",
+    "baselines/evo2_7b/predictions.parquet",
+    "baselines/evo2_7b/summary.json",
+    "baselines/evo2_7b_8kb_ctrl/metrics.parquet",
+    "baselines/evo2_7b_8kb_ctrl/predictions.parquet",
+    "baselines/evo2_7b_8kb_ctrl/summary.json",
+    "baselines/generanno_prok_0.5b/metrics.parquet",
+    "baselines/generanno_prok_0.5b/predictions.parquet",
+    "baselines/generanno_prok_0.5b/summary.json",
+    "manifest.json",
+    "pairs.parquet",
+    "positions.parquet",
+    "sample_positions_evo2.parquet",
+    "sequences.parquet"
+  ],
+  "hf_repo_id": "marin-dna/evals-cds-ladder-v1",
+  "hf_url": "https://huggingface.co/datasets/marin-dna/evals-cds-ladder-v1",
+  "locked_probe_family": "logreg",
+  "step": "4b_publish_locked_baselines_to_hf"
+}

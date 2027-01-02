@@ -1,0 +1,140 @@
+{
+  "dcp_meta": {
+    "dcp_prefixes": [
+      "app.meta",
+      "app.model",
+      "app.optimizer"
+    ],
+    "num_dcp_model_keys": 211,
+    "step": 30000,
+    "total_flops": 8.604228243161088e+19,
+    "total_tokens": 125829120000
+  },
+  "export_git_sha": "",
+  "exported_at_unix": 1798734157.7032118,
+  "files": [
+    {
+      "bytes": 764,
+      "rel_path": "config.json",
+      "sha256": "415117dbb0d5d94faf27b9b44a4d8cf594c3a304597119d1d9a2728eda208623"
+    },
+    {
+      "bytes": 7552079936,
+      "rel_path": "model.safetensors",
+      "sha256": "32fd3db7511458fd9605d2cc3360e1a3a02fa86d33817781d0baba4d972b9c15"
+    },
+    {
+      "bytes": 7321,
+      "rel_path": "tokenizer.json",
+      "sha256": "84ed9dc799f41aea232bbead6683534b2a09261b3e173e64268d4c54438f7346"
+    },
+    {
+      "bytes": 293,
+      "rel_path": "tokenizer_config.json",
+      "sha256": "14333e4f6f3755e24d2a3270538e19ec0f80d1a548daa63ce1bd0f9cfd85186b"
+    }
+  ],
+  "metadata": {
+    "architecture": "d=768, L=8, E=256, k=4",
+    "checkpoint_step": 30000,
+    "final_val": {
+      "domain_loss": 1.0451129915446586,
+      "novel_loss": 1.131939016566207,
+      "phase1_loss": 1.069313746993782
+    },
+    "originating_issue": "#659",
+    "run_id": "d768_t128b-wsd-m1p25",
+    "total_steps": 30518,
+    "train_recipe": "128B tok core_wsd final-20% cooldown",
+    "wandb_run_id": "mdna-exp659-d768_t128b-wsd-m1p25"
+  },
+  "model_config": {
+    "_name_or_path": "",
+    "architectures": [
+      "BiMamba2MoeForMaskedLM"
+    ],
+    "bos_token_id": 2,
+    "chunk_size": 128,
+    "chunk_size_feed_forward": 0,
+    "conv_bias": true,
+    "conv_initializer_range": 0.02,
+    "d_conv": 4,
+    "d_state": 128,
+    "dtype": "float32",
+    "eos_token_id": 3,
+    "expand": 2,
+    "head_dim": 64,
+    "hidden_size": 768,
+    "id2label": {
+      "0": "LABEL_0",
+      "1": "LABEL_1"
+    },
+    "initializer_range": 0.058041744249469576,
+    "is_encoder_decoder": false,
+    "label2id": {
+      "LABEL_0": 0,
+      "LABEL_1": 1
+    },
+    "mask_token_id": 1,
+    "model_type": "bimamba2_moe",
+    "moe_intermediate_size": 384,
+    "ngroups": 1,
+    "norm_before_gate": false,
+    "num_experts": 256,
+    "num_experts_per_token": 4,
+    "num_heads": 24,
+    "num_hidden_layers": 8,
+    "output_attentions": false,
+    "output_hidden_states": false,
+    "pad_token_id": 0,
+    "problem_type": null,
+    "return_dict": true,
+    "rms_norm_eps": 1e-05,
+    "routing_renorm_sum": 2.5,
+    "shared_expert_intermediate_size": 768,
+    "tie_word_embeddings": false,
+    "transformers_version": "5.27.1",
+    "vocab_size": 64
+  },
+  "parameter_census": {
+    "active_matmul_conv_params": 104267776,
+    "active_non_embed_params": 104335232,
+    "active_params": 104384384,
+    "dense_equiv_params": 443825481.9713463,
+    "total_params": 1888012160
+  },
+  "schema_version": "mdna2-hf-checkpoint-provenance-v1",
+  "source_dcp_uri": "s3://marin-us-east-08a/tmp/ttl=1d/mdna-exp659/ckpt/d768_t128b-wsd-m1p25/step_00030000",
+  "source_git_sha": "454d1bad7f423f4bd3b7bc2285d48bd13069b4de",
+  "source_latest_json": {
+    "checkpoint_uri": "s3://marin-us-east-08a/tmp/ttl=1d/mdna-exp659/ckpt/d768_t128b-wsd-m1p25/step_00030000",
+    "git_sha": "454d1bad7f423f4bd3b7bc2285d48bd13069b4de",
+    "step": 30000,
+    "timestamp_unix": 1798697025.1365333,
+    "total_flops": 8.604228243161088e+19,
+    "total_tokens": 125829120000
+  },
+  "target_hf_uri": "s3://marin-us-east-08a/tmp/ttl=7d/mdna-exp664/stage/issue-659/d768_t128b-wsd-m1p25/step-30000",
+  "verification": {
+    "all_finite": true,
+    "dtypes": [
+      "torch.float32"
+    ],
+    "exact_tensor_sha256_match": true,
+    "forward_logits_exact_match": true,
+    "forward_logits_max_abs_diff": 0.0,
+    "forward_logits_sha256": "654d79ce4b62a39425481977f522b037b1dce0a4ad4fc86e4f5b0496635989a0",
+    "forward_logits_shape": [
+      1,
+      128,
+      64
+    ],
+    "forward_probe_seq_len": 128,
+    "num_state_dict_tensors": 211,
+    "passed": true,
+    "tokenizer_parity_exact": true,
+    "tokenizer_vocab_size": 64,
+    "total_params": 1888012160,
+    "total_state_elements": 1888014208
+  }
+}

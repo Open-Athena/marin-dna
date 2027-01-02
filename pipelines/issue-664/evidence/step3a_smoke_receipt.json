@@ -1,0 +1,59 @@
+{
+  "carbon_a_1.2b": {
+    "GCF_000001215.4": {
+      "elapsed_sec": 520.9,
+      "n_p1_positions": 10000,
+      "p1_pos_auroc": 0.9981,
+      "p1_strand_auprc": 0.9855,
+      "p1_strand_nt_f1_at_0p5": 0.9799,
+      "p1_strand_nt_prec_at_0p5": 0.9679,
+      "p1_strand_nt_rec_at_0p5": 0.9922,
+      "published_reference_nt_f1": 0.98,
+      "species": "Drosophila melanogaster"
+    },
+    "GCF_000146045.2": {
+      "elapsed_sec": 77.8,
+      "n_p1_positions": 10000,
+      "p1_pos_auroc": 0.9994,
+      "p1_strand_auprc": 0.9996,
+      "p1_strand_nt_f1_at_0p5": 0.9987,
+      "p1_strand_nt_prec_at_0p5": 0.9977,
+      "p1_strand_nt_rec_at_0p5": 0.9997,
+      "published_reference_nt_f1": 0.998,
+      "species": "Saccharomyces cerevisiae"
+    },
+    "attn_implementation": "flash_attention_2",
+    "pinned_revision": "ee6359990109eef6adccfd19aba8ca64b48ae514",
+    "raw_probs_format": "arrow"
+  },
+  "evo2_7b_schmojo_sample_positions": {
+    "accuracy_at_0p5": 0.877,
+    "auroc": 0.9406,
+    "classifier": "schmojo/evo2-exon-classifier",
+    "elapsed_sec": 106.2,
+    "layer": "blocks.26",
+    "n_rows": 122,
+    "notebook_audit": "Verified line-by-line against ArcInstitute/evo2@53f19599 notebooks/exon_classifier/exon_classifier.ipynb (Cells 3-7): exact forward_seq/reverse_seq order, blocks.26 final token [-1], float32 concat, 3D (1,1,8192) input to schmojo/evo2-exon-classifier, Cell 7 plotted legend AUROC=0.9406 & Accuracy@0.5=0.8770 (exact 4-decimal match).",
+    "pinned_revision": "53f195997257c56c00e5ef8d33a54f5baad143a6",
+    "published_notebook_accuracy_at_0p5": 0.877,
+    "published_notebook_auroc": 0.9406,
+    "vortex_note": "Workaround applied for Zymrael/vortex#83 custom_op namespace collision; evo2_1b_base requires Transformer Engine (prebuilt wheel staged for Step 4a)."
+  },
+  "generanno_prok_0.5b": {
+    "accession": "NC_000913.3",
+    "context_bp": 8192,
+    "elapsed_sec": 170.6,
+    "k": 1,
+    "overlap_bp": 512,
+    "p1_gener_label_cds_auprc": 0.9977,
+    "p1_gener_label_cds_f1_at_0p5": 0.9877,
+    "p1_refseq_gff3_auprc": 0.997,
+    "p1_refseq_gff3_f1_at_0p5": 0.9848,
+    "pinned_revision": "29a93db37ec8b9a44e41502de5dbb4e5cf630830",
+    "species": "Escherichia coli",
+    "upstream_argmax_agree_minus": 1.0,
+    "upstream_argmax_agree_plus": 1.0
+  },
+  "status": "PASSED",
+  "step": "3a_single_gpu_baseline_parity_smoke"
+}

@@ -1,0 +1,10 @@
+# Isolated environment for ArcInstitute/evo2 (commit 53f195997257c56c00e5ef8d33a54f5baad143a6)
+# Runs arcinstitute/evo2_1b_base, arcinstitute/evo2_7b_base, and schmojo/evo2-exon-classifier.
+evo2
+torch>=2.7,<3
+transformers>=4.51
+huggingface_hub>=0.34
+polars>=1.20
+pyarrow>=18.0
+scikit-learn>=1.6
+numpy>=1.24

@@ -1,0 +1,134 @@
+{
+  "conventions": {
+    "dense_estimate_formula": "6 * N_active * D_tokens",
+    "tokenization_note": "D_tokens counts actual model tokens, not raw base pairs: for 6-mer models (Carbon-A-1.2B / GENERator-1.2B), D_tokens = bp / 6; for 1-bp models (mdna2, Evo 2, GENERanno-prok), D_tokens = bp."
+  },
+  "description": "Primary-source training FLOPs, parameter counts, and token budgets for all models evaluated on marin-dna/evals-cds-ladder-v1.",
+  "models": {
+    "carbon_a_1.2b": {
+      "category": "supervised_ceiling",
+      "checkpoint": "HuggingFaceBio/Carbon-A-1.2B",
+      "context_bp": 98304,
+      "display_name": "Carbon-A-1.2B (98 kb, 6-mer, sup.)",
+      "notes": "Carbon-A-1.2B (1.154B params, k=6) adapts GENERator-eukaryote-1.2b-base (1.162B params, k=6, pretrained on 386B bp x 6 epochs = 2.316T bp / 6 = 386B 6-mer tokens -> 6ND = 2.69e21 FLOPs). Supervised CDS training uses HuggingFaceBio/Carbon-A-training-data (2,055 RefSeq assemblies, 44.27M x 98,304 bp windows = 4,352.18B augmented bp / 6 = 725.36B 6-mer tokens/epoch -> ~5.02e21 FLOPs per epoch; total SFT epochs unreported in bucket README/model card).",
+      "params": {
+        "pretrain_base_safetensors_total": 1162061824,
+        "safetensors_total": 1153656832
+      },
+      "pretrain_base": "GenerTeam/GENERator-eukaryote-1.2b-base",
+      "pretrain_bp_per_epoch": 386000000000,
+      "pretrain_epochs": 6,
+      "pretrain_flops_6nd": 2.69e+21,
+      "pretrain_tokens_6mer": 386000000000,
+      "sft_corpus_augmented_bp": 4352180000000,
+      "sft_corpus_windows": 44270000,
+      "sft_epochs_reported": null,
+      "sft_flops_6nd_per_epoch": 5.02e+21,
+      "sft_tokens_6mer_per_epoch": 725363333333,
+      "sources": [
+        "https://huggingface.co/HuggingFaceBio/Carbon-A-1.2B",
+        "https://huggingface.co/buckets/HuggingFaceBio/Carbon-A-training-data/resolve/README.md",
+        "https://www.biorxiv.org/content/10.64898/2026.10.20.760448v1",
+        "https://arxiv.org/abs/2502.07272"
+      ],
+      "tokenizer": "non-overlapping 6-mer (1 token = 6 bp)",
+      "train_flops": 2.69e+21,
+      "train_flops_display": "~2.7e21 pretrain + ~5.0e21/ep SFT",
+      "train_flops_kind": "6ND_pretrain_plus_sft_per_epoch"
+    },
+    "evo2_1b": {
+      "category": "frozen_backbone_probe",
+      "checkpoint": "arcinstitute/evo2_1b_base",
+      "context_bp": 8192,
+      "display_name": "Evo 2 1B-base (16 kb, 1-bp CLM)",
+      "eval_span_bp": 16383,
+      "notes": "Brixi et al. (2025/2026) report ~1B parameters pretrained on 1.0T single-nucleotide tokens at 8,192 context (no 1M midtraining stage). 6ND = 6 * 1e9 * 1.0e12 = 6.0e21 FLOPs.",
+      "params": {
+        "nominal": 1000000000
+      },
+      "relative_to_mdna2_exp659": 69.7,
+      "sources": [
+        "https://huggingface.co/arcinstitute/evo2_1b_base",
+        "https://www.nature.com/articles/s41586-026-10176-5",
+        "https://www.biorxiv.org/content/10.1101/2025.02.18.638918v1"
+      ],
+      "tokenizer": "1-bp (byte)",
+      "tokens_trained": 1000000000000,
+      "train_flops": 6e+21,
+      "train_flops_display": "~6.0e21 (6ND)",
+      "train_flops_kind": "6ND_estimate"
+    },
+    "evo2_7b": {
+      "category": "frozen_backbone_probe",
+      "checkpoint": "arcinstitute/evo2_7b_base",
+      "context_bp": 8192,
+      "display_name": "Evo 2 7B-base (16 kb, 1-bp CLM)",
+      "eval_span_bp": 16383,
+      "notes": "Brixi et al. (2025/2026) report 7B nominal parameters (32 layers, ~6.48B transformer/Hyena block parameters logged at load) pretrained on ~2.1T tokens at 8,192 context for the base checkpoint (2.4T total after 300B 1M-context midtraining for full evo2_7b). 6ND at nominal 7B x 2.1T = 8.82e22 FLOPs (8.16e22 at 6.48B block params; 1.01e23 at 2.4T tokens).",
+      "params": {
+        "block_params_logged": 6480000000,
+        "nominal": 7000000000
+      },
+      "relative_to_mdna2_exp659": 1025.1,
+      "sources": [
+        "https://huggingface.co/arcinstitute/evo2_7b_base",
+        "https://www.nature.com/articles/s41586-026-10176-5",
+        "https://www.biorxiv.org/content/10.1101/2025.02.18.638918v1"
+      ],
+      "tokenizer": "1-bp (byte)",
+      "tokens_trained": 2100000000000,
+      "tokens_trained_full_7b_with_midtrain": 2400000000000,
+      "train_flops": 8.82e+22,
+      "train_flops_display": "~8.8e22 (6ND)",
+      "train_flops_kind": "6ND_estimate"
+    },
+    "generanno_prok_0.5b": {
+      "category": "supervised_ceiling",
+      "checkpoint": "GenerTeam/GENERanno-prokaryote-0.5b-cds-annotator",
+      "context_bp": 8192,
+      "display_name": "GENERanno-prok-0.5b (8 kb, 1-bp, sup.)",
+      "notes": "GENERanno-prokaryote-0.5b-cds-annotator (493.3M params, k=1) fine-tunes GENERanno-prokaryote-0.5b-base (493.4M params, pretrained on 715B bp prokaryotic RefSeq DNA for 2 epochs = 1.43T 1-bp tokens -> 6ND = 4.23e21 FLOPs). Supervised CDS fine-tuning token/FLOP count is unreported in the HF model card.",
+      "params": {
+        "pretrain_base_safetensors_total": 493395200,
+        "safetensors_total": 493318400
+      },
+      "pretrain_base": "GenerTeam/GENERanno-prokaryote-0.5b-base",
+      "pretrain_bp_per_epoch": 715000000000,
+      "pretrain_epochs": 2,
+      "pretrain_flops_6nd": 4.23e+21,
+      "pretrain_tokens_1bp": 1430000000000,
+      "sft_flops_reported": null,
+      "sources": [
+        "https://huggingface.co/GenerTeam/GENERanno-prokaryote-0.5b-cds-annotator",
+        "https://huggingface.co/GenerTeam/GENERanno-prokaryote-0.5b-base",
+        "https://www.biorxiv.org/content/10.1101/2025.06.04.656517"
+      ],
+      "tokenizer": "1-bp (single nucleotide, k=1)",
+      "train_flops": 4.23e+21,
+      "train_flops_display": "~4.2e21 pretrain + SFT",
+      "train_flops_kind": "6ND_pretrain_plus_unreported_sft"
+    },
+    "mdna2_exp659": {
+      "category": "frozen_backbone_probe",
+      "checkpoint": "marin-dna/marin-dna-exp659-d768_t128b-wsd-m1p25",
+      "context_bp": 8192,
+      "display_name": "mdna2 #659 (8 kb, 1-bp MLM)",
+      "flops_per_token_exact": 683800000.0,
+      "notes": "Step 30,000 of 30,518 (d=768, L=8, E=256, k=4, core_wsd final-20% cooldown). Exact FLOPs from FlopBreakdown.train_flops_per_token (683.80 MFLOPs/tok x 125.83B tokens); full 30,518-step run is ~8.75e19 FLOPs / 128B tokens.",
+      "params": {
+        "active": 104400000,
+        "dense_equivalent": 443800000,
+        "total_safetensors": 1888014208
+      },
+      "sources": [
+        "Issue #659 DCP telemetry (step_00030000 provenance)",
+        "https://huggingface.co/marin-dna/marin-dna-exp659-d768_t128b-wsd-m1p25"
+      ],
+      "tokenizer": "1-bp (byte/char)",
+      "tokens_trained": 125830000000,
+      "train_flops": 8.604e+19,
+      "train_flops_display": "8.60e19 (exact)",
+      "train_flops_kind": "exact_telemetry"
+    }
+  }
+}
