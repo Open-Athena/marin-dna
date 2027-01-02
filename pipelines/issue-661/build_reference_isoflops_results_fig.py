@@ -601,13 +601,47 @@ def build_figure() -> Path:
     axC.annotate(
         f"Pilot 1e20\n({p_D_1e20:.0f}B, #643)",
         xy=(1e20, p_D_1e20),
-        xytext=(6.2e20, 40),
-        fontsize=6.7,
+        xytext=(6.2e20, 32),
+        fontsize=6.6,
         color="#555555",
         ha="center",
         va="center",
         arrowprops={"arrowstyle": "->", "color": "#777777", "lw": 0.85},
     )
+
+    # Overlay ext-c1p46e20-d640-l8 (single-epoch deeper d/L=80 check at 1.46e20, 299.5B)
+    d640_l8_path = HERE / "evidence" / "run_receipts" / "ext-c1p46e20-d640-l8.json"
+    d640_l8 = json.loads(d640_l8_path.read_text(encoding="utf-8")) if d640_l8_path.exists() else None
+    if d640_l8 is not None:
+        c_ext = float(d640_l8["total_flops"])
+        d_ext_b = float(d640_l8["total_tokens"]) / 1e9
+        axC.scatter(
+            [c_ext],
+            [d_ext_b],
+            s=82,
+            marker="*",
+            color="#7b1fa2",
+            edgecolors="black",
+            lw=0.7,
+            zorder=9,
+        )
+        axC.annotate(
+            f"d=640 L=8 (d/L=80)\n{d_ext_b:.0f}B @ 1.46e20",
+            xy=(c_ext, d_ext_b),
+            xytext=(1.8e20, 3400),
+            fontsize=6.4,
+            fontweight="bold",
+            color="#7b1fa2",
+            ha="center",
+            va="center",
+            bbox={
+                "boxstyle": "round,pad=0.16",
+                "facecolor": "#faf5fc",
+                "edgecolor": "#7b1fa2",
+                "alpha": 0.95,
+            },
+            arrowprops={"arrowstyle": "->", "color": "#7b1fa2", "lw": 0.9},
+        )
 
     axC.annotate(
         f"{d1e22_vl / 1e3:.1f}T (d={w1e22_vl})",
@@ -701,7 +735,7 @@ def build_figure() -> Path:
     # ==========================================================================
     # PANEL D: Optimal Loss Scaling Across All Four Headline 10:1 Metrics
     # ==========================================================================
-    c_loss = np.geomspace(8.2e17, 4.2e19, 120)
+    c_loss = np.geomspace(8.2e17, 2.0e20, 160)
     r_L_nov = np.array(
         [analysis["parabolas_seed2026"][k]["val/novel_loss"]["l_opt"] for k in BUD_KEYS],
         dtype=np.float64,
@@ -721,9 +755,9 @@ def build_figure() -> Path:
 
     h_ln = analysis["holdout_3e19"]["loss_val/novel_loss"]
     h_lp = analysis["holdout_3e19"]["loss_val/10to1/tier/novel/pooled_loss"]
-    y_rn_line = h_ln["fit_1e18_1e19"]["intercept_a"] - h_ln["fit_1e18_1e19"]["slope_b"] * np.log10(
-        c_loss
-    )
+    # All-4 val/novel_loss log-linear fit extrapolated cleanly through 1.46e20
+    fit4_ln = analysis["hero_1e22_projections"]["loss_val/novel_loss"]["log_linear_all4"]
+    y_rn_line = fit4_ln["intercept_a"] - fit4_ln["slope_b"] * np.log10(c_loss)
 
     # Historical #643 flat tier/novel ±2 SD ribbon (±1.60 mnat, not re-estimated)
     axD.fill_between(
@@ -758,13 +792,57 @@ def build_figure() -> Path:
         if draw_line:
             axD.plot(BUD_VALS, ys_m, "-", color=col, lw=1.9, zorder=3)
         axD.scatter(
-            BUD_VALS[:3], ys_m[:3], s=46, marker=mk, color=col, edgecolors="white", lw=0.6, zorder=6
+            BUD_VALS[:3], ys_m[:3], s=44, marker=mk, color=col, edgecolors="white", lw=0.6, zorder=6
         )
         axD.scatter(
-            [3e19], [ys_m[3]], s=70, marker=mk, facecolors="white", edgecolors=col, lw=2.0, zorder=7
+            [3e19], [ys_m[3]], s=66, marker=mk, facecolors="white", edgecolors=col, lw=2.0, zorder=7
         )
 
-    axD.axvline(3e19, color="#d95f02", ls=":", lw=1.1, alpha=0.72, zorder=1)
+    axD.axvline(3e19, color="#d95f02", ls=":", lw=1.0, alpha=0.65, zorder=1)
+
+    if d640_l8 is not None:
+        c_ext = float(d640_l8["total_flops"])
+        fv = d640_l8["final_val"]
+        axD.axvline(c_ext, color="#7b1fa2", ls=":", lw=1.05, alpha=0.65, zorder=1)
+        ext_pairs = [
+            (r_L_nov[3], float(fv["val/novel_loss"]), "#0f7a5c", False),
+            (r_L_prim[3], float(fv["val/loss"]), "#2b2d42", True),
+            (r_L_dom[3], float(fv["val/domain_loss"]), "#1f78b4", True),
+            (r_L_hom[3], float(fv["val/homologous_loss"]), "#b01c1c", True),
+        ]
+        for y3, y_ext, col, draw_conn in ext_pairs:
+            if draw_conn:
+                axD.plot([3e19, c_ext], [y3, y_ext], ":", color=col, lw=1.35, alpha=0.75, zorder=3)
+            axD.scatter(
+                [c_ext],
+                [y_ext],
+                s=92,
+                marker="*",
+                color=col,
+                edgecolors="black",
+                lw=0.65,
+                zorder=8,
+            )
+        pred_nov_ext = fit4_ln["intercept_a"] - fit4_ln["slope_b"] * math.log10(c_ext)
+        delta_nov_m = (float(fv["val/novel_loss"]) - pred_nov_ext) * 1e3
+        axD.annotate(
+            f"d=640 L=8 (d/L=80)\nnovel: {float(fv['val/novel_loss']):.4f} ({delta_nov_m:+.1f}m vs. fit)\n"
+            f"val/loss: {float(fv['val/loss']):.4f}",
+            xy=(c_ext, float(fv["val/novel_loss"])),
+            xytext=(2.15e20, 1.160),
+            ha="right",
+            va="center",
+            fontsize=6.2,
+            fontweight="bold",
+            color="#7b1fa2",
+            bbox={
+                "boxstyle": "round,pad=0.17",
+                "facecolor": "#faf5fc",
+                "edgecolor": "#7b1fa2",
+                "alpha": 0.96,
+            },
+            arrowprops={"arrowstyle": "->", "color": "#7b1fa2", "lw": 0.95},
+        )
 
     d_handles = [
         Line2D(
@@ -774,7 +852,7 @@ def build_figure() -> Path:
             color="#0f7a5c",
             ls="-",
             lw=1.9,
-            markersize=5.8,
+            markersize=5.6,
             label="val/novel_loss (log-linear fit)",
         ),
         Line2D(
@@ -784,7 +862,7 @@ def build_figure() -> Path:
             color="#2b2d42",
             ls="-",
             lw=1.9,
-            markersize=5.8,
+            markersize=5.6,
             label="val/loss (phase1)",
         ),
         Line2D(
@@ -794,7 +872,7 @@ def build_figure() -> Path:
             color="#1f78b4",
             ls="-",
             lw=1.9,
-            markersize=5.4,
+            markersize=5.2,
             label="val/domain_loss",
         ),
         Line2D(
@@ -804,8 +882,19 @@ def build_figure() -> Path:
             color="#b01c1c",
             ls="-",
             lw=1.9,
-            markersize=6.0,
+            markersize=5.8,
             label="val/homologous_loss",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="*",
+            color="#333333",
+            ls="none",
+            markersize=7.8,
+            markerfacecolor="#7b1fa2",
+            markeredgecolor="black",
+            label="d=640 L=8 (d/L=80, 1.46e20)",
         ),
         Line2D(
             [0],
@@ -823,10 +912,10 @@ def build_figure() -> Path:
         frameon=True,
         facecolor="#fafafa",
         edgecolor="#cccccc",
-        fontsize=6.7,
-        handlelength=1.8,
-        borderpad=0.33,
-        labelspacing=0.28,
+        fontsize=6.4,
+        handlelength=1.7,
+        borderpad=0.30,
+        labelspacing=0.25,
     )
 
     l1e22_ll = analysis["hero_1e22_projections"]["loss_val/novel_loss"]["pred_1e22_log_linear"]
@@ -834,18 +923,17 @@ def build_figure() -> Path:
     nov_d_small = max(nov_deltas)
     nov_d_large = min(nov_deltas)
     axD.text(
-        4.3e18,
-        1.1955,
-        f"val/novel_loss holdout: {h_ln['error_mnat']:+.2f} mnat ({h_ln['fit_1e18_1e19']['slope_mnat_per_decade']:.1f}m/dec)\n"
-        f"Flat tier/novel holdout: {h_lp['error_mnat']:+.2f} mnat (#643: −2.11m)\n"
+        6.5e18,
+        1.196,
+        f"3e19 novel holdout: {h_ln['error_mnat']:+.2f}m (flat: {h_lp['error_mnat']:+.2f}m)\n"
         f"Matched seed-42 novel ΔL*: {nov_d_small:.1f} to {nov_d_large:.1f}m | 1e22: {l1e22_ll:.4f}",
         ha="left",
         va="top",
-        fontsize=6.5,
+        fontsize=6.3,
         fontweight="bold",
         color="#0f7a5c",
         bbox={
-            "boxstyle": "round,pad=0.18",
+            "boxstyle": "round,pad=0.17",
             "facecolor": "#eef8f4",
             "edgecolor": "#0f7a5c",
             "alpha": 0.94,
@@ -853,25 +941,25 @@ def build_figure() -> Path:
     )
 
     axD.text(
-        2.10e19,
-        1.066,
+        2.45e19,
+        1.012,
         "Held-out 3e19\n(open markers)",
         ha="right",
         va="bottom",
-        fontsize=6.7,
+        fontsize=6.4,
         fontweight="bold",
         color="#b84a00",
     )
 
     axD.set_xscale("log")
-    axD.set_xlim(7.8e17, 4.3e19)
-    axD.set_ylim(1.064, 1.201)
-    axD.set_xticks([1e18, 3e18, 1e19, 3e19])
-    axD.set_xticklabels(["1e18", "3e18", "1e19", "3e19"], fontsize=8.4, fontweight="bold")
+    axD.set_xlim(7.8e17, 2.3e20)
+    axD.set_ylim(1.006, 1.201)
+    axD.set_xticks([1e18, 3e18, 1e19, 3e19, 1.46e20])
+    axD.set_xticklabels(["1e18", "3e18", "1e19", "3e19", "1.46e20"], fontsize=8.1, fontweight="bold")
     axD.xaxis.set_minor_locator(ticker.NullLocator())
     axD.set_xlabel("Compute Budget C (FLOPs, log scale)", fontsize=9.2)
     axD.set_ylabel("Fitted Optimal Loss L*(C) (10:1, nats)", fontsize=9.2)
-    axD.set_title("D. Optimal Loss Scaling Across All Four Headline Metrics", pad=8)
+    axD.set_title("D. Optimal Loss Scaling & 1.46e20 Deeper-Ratio Check", pad=8)
 
     # ==========================================================================
     # SHARED TOP LEGEND & TITLES
@@ -937,20 +1025,25 @@ def build_figure() -> Path:
     )
     tot_gh = analysis["total_realized_gpu_hours"]
     n_runs = analysis["completed_runs"]
-    n_ext = n_runs - 28
+    ext_gh = float(d640_l8["cumulative_gpu_hours"]) if d640_l8 is not None else 0.0
+    sub_txt = (
+        f"{n_runs} WSD runs ({tot_gh:,.0f} GPU-h) + 1 deeper 1.46e20 check ({ext_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h)"
+        if d640_l8 is not None
+        else f"{n_runs} WSD runs ({tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19"
+    )
     fig.text(
         0.5,
         0.956,
-        f"{n_runs} WSD runs ({tot_gh:,.0f} GPU-h) vs. Pilot's 32 runs (1,245 GPU-h) on matched 1e18–3e19",
+        sub_txt,
         ha="center",
         va="top",
-        fontsize=8.6,
+        fontsize=8.5,
         color="#333333",
     )
     fig.text(
         0.5,
         0.010,
-        f"Historical seed-noise bands (Panel B: ±1.23m, Panel D: ±1.60m) are #643 WSM+bf16 baselines (not re-estimated). All {n_runs} runs verified on OpenBao W&B.",
+        f"Historical seed-noise bands (Panel B: ±1.23m, Panel D: ±1.60m) are #643 WSM+bf16 baselines (not re-estimated). All {n_runs + (1 if d640_l8 else 0)} runs verified on OpenBao W&B.",
         ha="center",
         va="bottom",
         fontsize=7.4,
